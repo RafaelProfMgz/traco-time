@@ -13,7 +13,9 @@ const AGORA = new Date("2026-11-30T12:00:00Z");
 
 type Linha = ItemParaGravar & { justificativa_ajuste: string | null };
 
-function montar(opcoes: { permissoes?: string[]; obras?: number[]; origens?: number[]; existentes?: number; orcamento?: boolean } = {}) {
+function montar(opcoes: {
+  permissoes?: string[]; obras?: number[]; origens?: number[]; modelos?: number[]; existentes?: number; orcamento?: boolean;
+} = {}) {
   const chamadas: string[] = [];
   const estado = {
     orcamento: opcoes.orcamento === false ? undefined : { titulo: "T", pedido_texto: "P", observacao: null, status: "rascunho", validado_por: null } as OrcamentoAtual | undefined,
@@ -22,6 +24,7 @@ function montar(opcoes: { permissoes?: string[]; obras?: number[]; origens?: num
     criado: undefined as undefined | Parameters<OrcamentosTransacao["inserirOrcamento"]>[0],
     origens: [] as { item: string; origem: number }[],
     referencias: [] as { obra_id: number; similaridade: string }[],
+    comuns: [] as { modelo_versao_id: number; similaridade: string }[],
     mudancasOrcamento: [] as MudancasOrcamento[],
     mudancasItem: [] as MudancasItem[],
     permissao: "",
@@ -35,6 +38,8 @@ function montar(opcoes: { permissoes?: string[]; obras?: number[]; origens?: num
     inserirItens: async (_id, itens) => { estado.itens.push(...itens.map((i) => ({ ...i, justificativa_ajuste: null }))); chamadas.push("inserirItens"); },
     inserirOrigens: async (origens) => { estado.origens = origens; },
     inserirReferencias: async (_id, referencias) => { estado.referencias = referencias; },
+    modelosPublicados: async (pedidos) => pedidos.filter((id) => (opcoes.modelos ?? []).includes(id)),
+    inserirReferenciasComuns: async (_id, referencias) => { estado.comuns = referencias; chamadas.push("inserirReferenciasComuns"); },
     bloquearOrcamento: async () => estado.orcamento,
     atualizarOrcamento: async (_id, mudancas) => { estado.mudancasOrcamento.push(mudancas); },
     item: async (_o, id) => estado.itens.find((i) => i.id === id) as ItemAtual | undefined,
@@ -70,7 +75,7 @@ const item = (campos: Partial<ItemNovo> = {}): ItemNovo => ({
   estatistica_custo: "media", ajustado: false, n_obras: 3, origens: [], ...campos,
 });
 const novo = (campos: Partial<OrcamentoNovo> = {}): OrcamentoNovo =>
-  ({ titulo: "Galpão", pedido_texto: "Pedido", pedido_md: null, referencias: [], itens: [item()], ...campos });
+  ({ titulo: "Galpão", pedido_texto: "Pedido", pedido_md: null, referencias: [], referencias_comuns: [], itens: [item()], ...campos });
 
 test("toda escrita exige orcamento:criar", async () => {
   const { servico, estado } = montar();
@@ -192,4 +197,22 @@ test("item de outro orçamento ou inexistente dá 404 com a mensagem do legado",
 test("custoFixo mantém nulo e escreve quatro casas", () => {
   assert.equal(custoFixo(null), null);
   assert.equal(custoFixo("1"), "1.0000");
+});
+
+test("referência comum: só versão publicada do catálogo, gravada uma vez com a similaridade em fração", async () => {
+  const { servico, estado } = montar({ obras: [1], modelos: [7] });
+  await servico.criar(ator, undefined, ok(novo({
+    referencias: [{ obra_id: 1, similaridade: "80" }],
+    referencias_comuns: [{ modelo_versao_id: 7, similaridade: "90" }, { modelo_versao_id: 7, similaridade: "95" }],
+  })));
+  assert.deepEqual(estado.referencias, [{ obra_id: 1, similaridade: "0.8000" }]);
+  assert.deepEqual(estado.comuns, [{ modelo_versao_id: 7, similaridade: "0.9500" }]);
+});
+
+test("referência comum inexistente ou retirada dá 400 antes de gravar o orçamento", async () => {
+  const { servico, chamadas } = montar({ modelos: [7] });
+  await assert.rejects(() => servico.criar(ator, undefined, ok(novo({
+    referencias_comuns: [{ modelo_versao_id: 7, similaridade: "90" }, { modelo_versao_id: 8, similaridade: "90" }],
+  }))), (erro) => erro instanceof ErroAcesso && erro.status === 400 && erro.message === "Obra-modelo não encontrada no catálogo ou retirada");
+  assert.equal(chamadas.includes("inserirOrcamento"), false);
 });

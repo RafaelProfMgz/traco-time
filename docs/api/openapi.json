@@ -4647,6 +4647,12 @@
               }
             ],
             "title": "Total"
+          },
+          "referencias_comuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaComumDoOrcamento"
+            }
           }
         },
         "required": [
@@ -4658,6 +4664,7 @@
           "total",
           "pedido_texto",
           "referencias",
+          "referencias_comuns",
           "itens",
           "pode_ver_precos"
         ],
@@ -4767,6 +4774,13 @@
             "minLength": 1,
             "title": "Titulo",
             "type": "string"
+          },
+          "referencias_comuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaComumNova"
+            },
+            "maxItems": 50
           }
         },
         "required": [
@@ -9294,6 +9308,376 @@
         ],
         "title": "ValorDeFonte",
         "type": "object"
+      },
+      "ModeloDoCatalogo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id da versão (o que o orçamento cita em referencias_comuns)"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código estável da obra-modelo; cada versão tem o mesmo código"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "tipologia": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "porte_min_m2": {
+            "type": "string",
+            "nullable": false,
+            "description": "Início da faixa de porte, em m² (4 casas)"
+          },
+          "porte_max_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fim da faixa de porte, em m² (4 casas); null = sem limite superior"
+          },
+          "area_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Área da obra-modelo, em m² (4 casas); null = não informada"
+          },
+          "data_base": {
+            "type": "string",
+            "description": "Mês da data-base, AAAA-MM",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "origem": {
+            "type": "string",
+            "description": "De onde vêm os dados"
+          },
+          "autorizacao_uso": {
+            "type": "string",
+            "description": "Autorização de uso registrada pela curadoria"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "publicada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": false
+          },
+          "retirada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "Versão de obra-modelo do catálogo comum (igual para todas as empresas, sem preço).",
+        "required": [
+          "id",
+          "codigo",
+          "versao",
+          "titulo",
+          "tipologia",
+          "uf",
+          "porte_min_m2",
+          "porte_max_m2",
+          "area_m2",
+          "data_base",
+          "origem",
+          "autorizacao_uso",
+          "estado",
+          "publicada_em",
+          "retirada_em"
+        ]
+      },
+      "ModeloDoCatalogoDetalhe": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id da versão (o que o orçamento cita em referencias_comuns)"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código estável da obra-modelo; cada versão tem o mesmo código"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "tipologia": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "porte_min_m2": {
+            "type": "string",
+            "nullable": false,
+            "description": "Início da faixa de porte, em m² (4 casas)"
+          },
+          "porte_max_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fim da faixa de porte, em m² (4 casas); null = sem limite superior"
+          },
+          "area_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Área da obra-modelo, em m² (4 casas); null = não informada"
+          },
+          "data_base": {
+            "type": "string",
+            "description": "Mês da data-base, AAAA-MM",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "origem": {
+            "type": "string",
+            "description": "De onde vêm os dados"
+          },
+          "autorizacao_uso": {
+            "type": "string",
+            "description": "Autorização de uso registrada pela curadoria"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "publicada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": false
+          },
+          "retirada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "motivo_retirada": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantitativos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuantitativoDoModelo"
+            }
+          },
+          "fatores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FatorDoModelo"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "versao",
+          "titulo",
+          "tipologia",
+          "uf",
+          "porte_min_m2",
+          "porte_max_m2",
+          "area_m2",
+          "data_base",
+          "origem",
+          "autorizacao_uso",
+          "estado",
+          "publicada_em",
+          "retirada_em",
+          "motivo_retirada",
+          "quantitativos",
+          "fatores"
+        ]
+      },
+      "QuantitativoDoModelo": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "string",
+            "nullable": false,
+            "description": "Quantidade (4 casas)"
+          }
+        },
+        "required": [
+          "item",
+          "unidade",
+          "quantidade"
+        ]
+      },
+      "FatorDoModelo": {
+        "type": "object",
+        "properties": {
+          "servico": {
+            "type": "string",
+            "nullable": true
+          },
+          "insumo": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "por_unidade": {
+            "type": "string"
+          },
+          "fator": {
+            "type": "string",
+            "nullable": false,
+            "description": "Fator de consumo (10 casas)"
+          }
+        },
+        "description": "Consumo do insumo (em unidade) por unidade de referência (por_unidade).",
+        "required": [
+          "servico",
+          "insumo",
+          "unidade",
+          "por_unidade",
+          "fator"
+        ]
+      },
+      "ReferenciaComumDoOrcamento": {
+        "type": "object",
+        "properties": {
+          "modelo_versao_id": {
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "similaridade": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "Versão do catálogo comum citada; continua aqui depois de retirada.",
+        "required": [
+          "modelo_versao_id",
+          "codigo",
+          "versao",
+          "titulo",
+          "estado",
+          "similaridade"
+        ]
+      },
+      "ReferenciaComumNova": {
+        "type": "object",
+        "properties": {
+          "modelo_versao_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "similaridade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "description": "Versão publicada do catálogo comum (id de GET /catalogo/modelos).",
+        "required": [
+          "modelo_versao_id",
+          "similaridade"
+        ]
       }
     },
     "securitySchemes": {
@@ -17050,6 +17434,311 @@
         "tags": [
           "Administração"
         ]
+      }
+    },
+    "/catalogo/modelos": {
+      "get": {
+        "description": "**Permissão:** `obra:ver`\n\nVersões publicadas do catálogo comum de obras-modelo, iguais para qualquer empresa (só leitura).\nVersão retirada não aparece aqui, mas continua aberta por id.",
+        "operationId": "listar_modelos_catalogo_modelos_get",
+        "parameters": [
+          {
+            "name": "tipologia",
+            "required": false,
+            "in": "query",
+            "description": "Tipologia, sem diferenciar maiúsculas nem acentos",
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "nullable": true,
+              "description": "Tipologia, sem diferenciar maiúsculas nem acentos"
+            }
+          },
+          {
+            "name": "uf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO"
+              ],
+              "nullable": true
+            }
+          },
+          {
+            "name": "area_m2",
+            "required": false,
+            "in": "query",
+            "description": "Porte: só versões cuja faixa de porte contém esta área (m²)",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Porte: só versões cuja faixa de porte contém esta área (m²)"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModeloDoCatalogo"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Modelos Do Catalogo",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/catalogo/modelos/{modelo_versao_id}": {
+      "get": {
+        "description": "**Permissão:** `obra:ver`\n\nVersão de obra-modelo com quantitativos e fatores de consumo, publicada ou retirada (estado).",
+        "operationId": "detalhar_modelo_catalogo_modelos__modelo_versao_id__get",
+        "parameters": [
+          {
+            "name": "modelo_versao_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloDoCatalogoDetalhe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhar Modelo Do Catalogo",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "obra:ver"
       }
     }
   },

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import { anoCivil, dataCivil } from "./datas.sql";
+import { inteiroJson } from "./inteiro-json";
 import { documentosRevisados, itensRevisados } from "./itens-revisados.sql";
 
 const autor = "(SELECT coalesce(u.nome, u.email) FROM usuario u WHERE u.id = o.criado_por)";
@@ -44,6 +45,12 @@ export class OrcamentosPostgres {
       FROM orcamento_referencia r JOIN obra o ON o.id = r.obra_id AND o.empresa_id = r.empresa_id
       WHERE r.empresa_id = $1 AND r.orcamento_id = $2 ORDER BY r.similaridade DESC NULLS LAST, o.id
     `, [this.empresa, id])).rows;
+    const referenciasComuns = (await this.client.query<{ modelo_versao_id: string }>(`
+      SELECT v.id::text AS modelo_versao_id, v.codigo, v.versao, v.titulo, v.estado, r.similaridade
+      FROM orcamento_referencia r JOIN modelo_obra_versao v ON v.id = r.modelo_versao_id
+      WHERE r.empresa_id = $1 AND r.orcamento_id = $2 AND r.origem = 'comum'
+      ORDER BY r.similaridade DESC NULLS LAST, v.id
+    `, [this.empresa, id])).rows.map((r) => ({ ...r, modelo_versao_id: inteiroJson(r.modelo_versao_id) }));
     const itens = (await this.client.query<{ id: string }>(`
       SELECT id, descricao, unidade, quantidade, CASE WHEN $3 THEN custo_unitario END AS custo_unitario,
              estatistica, estatistica_custo, ajustado, n_obras
@@ -66,7 +73,7 @@ export class OrcamentosPostgres {
     }
     const { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, pedido_texto, observacao } = orcamento;
     return { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, n_itens: 0, itens_sem_custo: 0, cliente: null,
-      pedido_texto, observacao, referencias,
+      pedido_texto, observacao, referencias, referencias_comuns: referenciasComuns,
       itens: itens.map((item) => ({ ...item, origens: porItem.get(item.id) ?? [] })),
       pode_ver_precos: this.precos };
   }

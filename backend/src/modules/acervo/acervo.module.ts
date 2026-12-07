@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import type { Ator } from "../empresa/application/empresa.service";
 import { EmpresaModule } from "../empresa/empresa.module";
 import { AcervoService } from "./application/acervo.service";
+import { CatalogoService } from "./application/catalogo.service";
 import { FornecedoresService } from "./application/fornecedores.service";
 import { ImportacaoFornecedoresService } from "./application/importacao-fornecedores.service";
 import { ImportacaoPrecosService } from "./application/importacao-precos.service";
@@ -13,8 +14,10 @@ import { RevisaoLoteService } from "./application/revisao-lote.service";
 import type {
   FiltroPrecoDeReferencia, ObraDetalhada, ObraDoAcervo, PrecosDeReferencia,
 } from "./domain/publico";
+import type { FiltroCatalogo, ModeloDetalhado, ModeloDoCatalogo } from "./domain/catalogo";
 import type { PedidoDePrecos, PrecosDasLinhas } from "./domain/preco-por-linha";
 import { AcervoPostgres } from "./infra/acervo-postgres";
+import { CatalogoPostgres } from "./infra/catalogo-postgres";
 import { FornecedoresPostgres } from "./infra/fornecedores-postgres";
 import { ImportacaoFornecedoresPostgres } from "./infra/importacao-fornecedores-postgres";
 import { ImportacaoPrecosPostgres } from "./infra/importacao-precos-postgres";
@@ -25,6 +28,7 @@ import { PrecoPorLinhaPostgres } from "./infra/preco-por-linha-postgres";
 import { PrecosPostgres } from "./infra/precos-postgres";
 import { RevisaoLotePostgres } from "./infra/revisao-lote-postgres";
 import { AcervoController } from "./presentation/http/acervo.controller";
+import { CatalogoController } from "./presentation/http/catalogo.controller";
 import { FornecedoresController } from "./presentation/http/fornecedores.controller";
 import { HistoricoController } from "./presentation/http/historico.controller";
 import { ImportacaoFornecedoresController } from "./presentation/http/importacao-fornecedores.controller";
@@ -42,6 +46,9 @@ export type {
   SituacaoPreco,
 } from "./domain/preco-por-linha";
 export { FONTES_PADRAO, FONTES_PRECO } from "./domain/preco-por-linha";
+export type {
+  EstadoModelo, FatorDoModelo, FiltroCatalogo, ModeloDetalhado, ModeloDoCatalogo, QuantitativoDoModelo, Uf,
+} from "./domain/catalogo";
 
 /**
  * Interface pública do módulo de acervo para os outros módulos (injete `AcervoPublico`).
@@ -64,6 +71,18 @@ export abstract class AcervoPublico {
    * Pedido malformado (data-base, fonte desconhecida, linhas demais) lança `RangeError`.
    */
   abstract resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos): Promise<PrecosDasLinhas>;
+
+  /**
+   * Versões publicadas do catálogo comum (iguais para qualquer empresa), filtradas por tipologia, UF e porte. Exige `obra:ver`
+   * na empresa ativa só para autorizar o ator; o catálogo não depende da empresa. Retirada não aparece.
+   */
+  abstract listarModelos(ator: Ator, empresa: string, filtro: FiltroCatalogo, limite?: number): Promise<ModeloDoCatalogo[]>;
+
+  /**
+   * Versão do catálogo por id, publicada ou retirada (veja `estado` antes de citar num orçamento novo: só publicada é aceita).
+   * Inexistente lança `ErroAcesso` 404.
+   */
+  abstract detalharModelo(ator: Ator, empresa: string, modeloVersaoId: string): Promise<ModeloDetalhado>;
 }
 
 type ObraBruta = ObraDoAcervo & { itens?: { descricao: string; unidade: string | null; quantidade: string | null; nome_arquivo: string }[] };
@@ -77,6 +96,7 @@ const paraObra = (bruta: ObraBruta): ObraDoAcervo => ({
 class AcervoPublicoImpl extends AcervoPublico {
   constructor(
     private readonly acervo: AcervoService, private readonly precos: PrecosService, private readonly porLinha: PrecoPorLinhaService,
+    private readonly catalogo: CatalogoService,
   ) {
     super();
   }
@@ -101,13 +121,21 @@ class AcervoPublicoImpl extends AcervoPublico {
   resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos) {
     return this.porLinha.resolver(ator, empresa, pedido);
   }
+
+  listarModelos(ator: Ator, empresa: string, filtro: FiltroCatalogo, limite?: number) {
+    return this.catalogo.listar(ator, empresa, filtro, limite);
+  }
+
+  detalharModelo(ator: Ator, empresa: string, modeloVersaoId: string) {
+    return this.catalogo.detalhar(ator, empresa, modeloVersaoId);
+  }
 }
 
 @Module({
   imports: [EmpresaModule],
   exports: [AcervoPublico],
   controllers: [AcervoController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
-    OrcamentosController, RevisaoLoteController, PainelController],
+    OrcamentosController, RevisaoLoteController, PainelController, CatalogoController],
   providers: [
     AcervoPostgres,
     PrecosPostgres,
@@ -118,12 +146,14 @@ class AcervoPublicoImpl extends AcervoPublico {
     OrcamentosEscritaPostgres,
     PainelPostgres,
     PrecoPorLinhaPostgres,
+    CatalogoPostgres,
+    { provide: CatalogoService, inject: [CatalogoPostgres], useFactory: (leitura: CatalogoPostgres) => new CatalogoService(leitura) },
     { provide: PainelService, inject: [PainelPostgres], useFactory: (repositorio: PainelPostgres) => new PainelService(repositorio) },
     { provide: AcervoService, inject: [AcervoPostgres], useFactory: (leitura: AcervoPostgres) => new AcervoService(leitura) },
     {
-      provide: AcervoPublico, inject: [AcervoService, PrecosService, PrecoPorLinhaService],
-      useFactory: (acervo: AcervoService, precos: PrecosService, porLinha: PrecoPorLinhaService) =>
-        new AcervoPublicoImpl(acervo, precos, porLinha),
+      provide: AcervoPublico, inject: [AcervoService, PrecosService, PrecoPorLinhaService, CatalogoService],
+      useFactory: (acervo: AcervoService, precos: PrecosService, porLinha: PrecoPorLinhaService, catalogo: CatalogoService) =>
+        new AcervoPublicoImpl(acervo, precos, porLinha, catalogo),
     },
     {
       provide: PrecoPorLinhaService, inject: [PrecoPorLinhaPostgres],

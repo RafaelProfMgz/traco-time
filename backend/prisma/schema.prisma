@@ -1141,17 +1141,22 @@ model orcamento_planilha_item {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model orcamento_referencia {
-  orcamento_id                                                      String    @db.Uuid
-  obra_id                                                           Int
-  empresa_id                                                        String    @db.Uuid
-  similaridade                                                      Decimal?  @db.Decimal(5, 4)
-  empresa                                                           empresa   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_empresa_id_empresa")
-  obra_orcamento_referencia_empresa_id_obra_idToobra                obra      @relation("orcamento_referencia_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_mesma_empresa")
-  obra_orcamento_referencia_obra_idToobra                           obra      @relation("orcamento_referencia_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_obra")
-  orcamento_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento", fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_mesma_empresa")
-  orcamento_orcamento_referencia_orcamento_idToorcamento            orcamento @relation("orcamento_referencia_orcamento_idToorcamento", fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_orcamento")
+  orcamento_id                                                      String              @db.Uuid
+  obra_id                                                           Int?
+  empresa_id                                                        String              @db.Uuid
+  similaridade                                                      Decimal?            @db.Decimal(5, 4)
+  id                                                                BigInt              @id(map: "pk_orcamento_referencia") @default(autoincrement())
+  origem                                                            String?             @db.VarChar(10)
+  modelo_versao_id                                                  BigInt?
+  empresa                                                           empresa             @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_empresa_id_empresa")
+  modelo_obra_versao                                                modelo_obra_versao? @relation(fields: [modelo_versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_modelo_versao")
+  obra_orcamento_referencia_empresa_id_obra_idToobra                obra?               @relation("orcamento_referencia_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_mesma_empresa")
+  obra_orcamento_referencia_obra_idToobra                           obra?               @relation("orcamento_referencia_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_obra")
+  orcamento_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento           @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento", fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_mesma_empresa")
+  orcamento_orcamento_referencia_orcamento_idToorcamento            orcamento           @relation("orcamento_referencia_orcamento_idToorcamento", fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_orcamento")
 
-  @@id([orcamento_id, obra_id], map: "pk_orcamento_referencia")
+  @@unique([orcamento_id, modelo_versao_id], map: "uq_orcamento_referencia_modelo_versao", where: raw("(modelo_versao_id IS NOT NULL)"))
+  @@unique([orcamento_id, obra_id], map: "uq_orcamento_referencia_obra", where: raw("(obra_id IS NOT NULL)"))
   @@index([empresa_id], map: "ix_orcamento_referencia_empresa_id")
   @@index([obra_id], map: "ix_orcamento_referencia_obra_id")
 }
@@ -1448,4 +1453,58 @@ enum status_documento {
   concluido
   erro
   superado
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_versao {
+  id                       BigInt                     @id(map: "pk_modelo_obra_versao") @default(autoincrement())
+  codigo                   String                     @db.VarChar(60)
+  versao                   Int
+  titulo                   String                     @db.VarChar(200)
+  tipologia                String                     @db.VarChar(80)
+  uf                       String                     @db.Char(2)
+  porte_min_m2             Decimal                    @db.Decimal(18, 4)
+  porte_max_m2             Decimal?                   @db.Decimal(18, 4)
+  area_m2                  Decimal?                   @db.Decimal(18, 4)
+  data_base                DateTime                   @db.Date
+  origem                   String
+  autorizacao_uso          String
+  conteudo_sha256          String                     @db.VarChar(64)
+  estado                   String                     @default("publicada") @db.VarChar(10)
+  publicada_em             DateTime                   @default(now()) @db.Timestamptz(6)
+  retirada_em              DateTime?                  @db.Timestamptz(6)
+  motivo_retirada          String?
+  modelo_obra_fator        modelo_obra_fator[]
+  modelo_obra_quantitativo modelo_obra_quantitativo[]
+  orcamento_referencia     orcamento_referencia[]
+
+  @@unique([codigo, conteudo_sha256], map: "uq_modelo_obra_versao_codigo_conteudo")
+  @@unique([codigo, versao], map: "uq_modelo_obra_versao_codigo_versao")
+  @@index([uf, tipologia], map: "ix_modelo_obra_versao_publicada", where: raw("((estado)::text = 'publicada'::text)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_quantitativo {
+  versao_id          BigInt
+  ordem              Int
+  item               String             @db.VarChar(255)
+  unidade            String             @db.VarChar(20)
+  quantidade         Decimal            @db.Decimal(18, 4)
+  modelo_obra_versao modelo_obra_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_modelo_obra_quantitativo_versao")
+
+  @@id([versao_id, ordem], map: "pk_modelo_obra_quantitativo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_fator {
+  versao_id          BigInt
+  ordem              Int
+  servico            String?            @db.VarChar(255)
+  insumo             String             @db.VarChar(255)
+  unidade            String             @db.VarChar(20)
+  por_unidade        String             @db.VarChar(20)
+  fator              Decimal            @db.Decimal(20, 10)
+  modelo_obra_versao modelo_obra_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_modelo_obra_fator_versao")
+
+  @@id([versao_id, ordem], map: "pk_modelo_obra_fator")
 }

@@ -26,11 +26,18 @@ export interface ReferenciaNova {
   similaridade: string;
 }
 
+/** Versão do catálogo comum citada pelo orçamento (id de `GET /catalogo/modelos`). */
+export interface ReferenciaComumNova {
+  modelo_versao_id: number;
+  similaridade: string;
+}
+
 export interface OrcamentoNovo {
   titulo: string;
   pedido_texto: string;
   pedido_md: string | null;
   referencias: ReferenciaNova[];
+  referencias_comuns: ReferenciaComumNova[];
   itens: ItemNovo[];
 }
 

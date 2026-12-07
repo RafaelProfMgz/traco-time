@@ -28,7 +28,13 @@ export class ItemNovoDto {
   @ApiPropertyOptional({ type: "array", items: { type: "integer" }, maxItems: 500 }) origens?: number[];
 }
 
-@ApiExtraModels(ReferenciaNovaDto, ItemNovoDto)
+@ApiSchema({ name: "ReferenciaComumNova", description: "Versão publicada do catálogo comum (id de GET /catalogo/modelos)." })
+export class ReferenciaComumNovaDto {
+  @ApiProperty({ type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER }) modelo_versao_id!: number;
+  @ApiProperty(decimal(true, 100)) similaridade!: string | number;
+}
+
+@ApiExtraModels(ReferenciaNovaDto, ReferenciaComumNovaDto, ItemNovoDto)
 @ApiSchema({ name: "OrcamentoNovo" })
 export class OrcamentoNovoDto {
   @texto(1, 200) titulo!: string;
@@ -36,6 +42,8 @@ export class OrcamentoNovoDto {
   @opcional(20000) pedido_md?: string | null;
   @ApiPropertyOptional({ type: "array", items: { $ref: getSchemaPath(ReferenciaNovaDto) }, maxItems: 50 })
   referencias?: ReferenciaNovaDto[];
+  @ApiPropertyOptional({ type: "array", items: { $ref: getSchemaPath(ReferenciaComumNovaDto) }, maxItems: 50 })
+  referencias_comuns?: ReferenciaComumNovaDto[];
   @ApiProperty({ type: "array", items: { $ref: getSchemaPath(ItemNovoDto) }, minItems: 1, maxItems: 5000 })
   itens!: ItemNovoDto[];
 }
