@@ -19,17 +19,21 @@ import {
   ArquivoInvalidoFilter, PodePlanejar, ReceberAnexos, SCHEMA_MULTIPART, anexosDoEnvio, type ArquivoEnviado,
 } from "./anexos.http";
 import { RevisaoInvalida } from "../../domain/pedido";
-import { ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo } from "./planejamento.dto";
+import { ComposicoesIndisponiveis, DETALHE_COMPOSICOES_INDISPONIVEIS } from "../../domain/servicos";
 import {
-  ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
+  CalcularServicosDto, ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo,
+} from "./planejamento.dto";
+import {
+  CalculoDeServicosResposta, ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
 } from "./planejamento.response";
 
-type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel;
+type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel | ComposicoesIndisponiveis;
 
-@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro, LeituraIndisponivel)
+@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro, LeituraIndisponivel, ComposicoesIndisponiveis)
 export class DependenciaIndisponivelFilter implements ExceptionFilter<Indisponivel> {
   catch(erro: Indisponivel, host: ArgumentsHost) {
-    const detail = erro instanceof BuscaIndisponivel ? DETALHE_BUSCA_INDISPONIVEL
+    const detail = erro instanceof ComposicoesIndisponiveis ? DETALHE_COMPOSICOES_INDISPONIVEIS
+      : erro instanceof BuscaIndisponivel ? DETALHE_BUSCA_INDISPONIVEL
       : erro instanceof RankingIndisponivel ? DETALHE_RANKING_INDISPONIVEL
         : erro instanceof LeituraIndisponivel ? DETALHE_LEITURA_INDISPONIVEL : DETALHE_ASSISTENTE_INDISPONIVEL;
     host.switchToHttp().getResponse<Response>().status(503).json({ detail });
@@ -44,6 +48,7 @@ const DESCRICAO_ERRO: Record<number, string> = {
 };
 
 const DESCRICAO_503_ANEXOS = `${DESCRICAO_ERRO[503]}, ou leitura de anexos indisponível no momento`;
+const DESCRICAO_503_COMPOSICOES = `${DESCRICAO_ERRO[503]}, ou composições indisponíveis (\`{"detail": "${DETALHE_COMPOSICOES_INDISPONIVEIS}"}\`)`;
 
 /** 422 do assistente: erro de validação do corpo ou `{"detail": string}` para anexo inválido ou ilegível. */
 const ApiResposta422ComAnexos = () => ApiResponse({
@@ -58,6 +63,7 @@ const ApiResposta422ComAnexos = () => ApiResponse({
 
 function ApiPlanejamento(
   operationId: string, summary: string, detalhe: string, corpo: Type<unknown>, resposta: Type<unknown>, comAnexos = false,
+  descricao503 = comAnexos ? DESCRICAO_503_ANEXOS : DESCRICAO_ERRO[503],
 ) {
   return applyDecorators(
     ApiOperation({ operationId, summary, description: `**Permissão:** \`${PERMISSAO_PLANEJAR}\`\n\n${detalhe}` }),
@@ -66,9 +72,16 @@ function ApiPlanejamento(
     ApiBody({ type: corpo, required: true }),
     ApiResponse({ status: 200, description: "Successful Response", type: resposta }),
     ...[400, 401, 403].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: ErroPlanejamento })),
-    ApiResponse({ status: 503, description: comAnexos ? DESCRICAO_503_ANEXOS : DESCRICAO_ERRO[503], type: ErroPlanejamento }),
+    ApiResponse({ status: 503, description: descricao503, type: ErroPlanejamento }),
     comAnexos ? ApiResposta422ComAnexos() : ApiResposta422(),
   );
+}
+
+/** Entrada recusada pelo domínio vira o erro de validação público, sobre `loc`. */
+function revisaoInvalida(erro: RevisaoInvalida) {
+  return new UnprocessableEntityException({
+    detail: [{ type: "value_error", loc: erro.loc, msg: `Value error, ${erro.message}`, input: serializavel(erro.entrada), ctx: { error: {} } }],
+  });
 }
 
 /** O 422 do serviço de similaridade para entrada sem saída finita vira o erro de validação público, sobre o corpo recebido. */
@@ -160,10 +173,31 @@ export class PlanejamentoController {
     try {
       return this.planejamento.revisarPedido(acesso, revisao, correcoes, especificacoes);
     } catch (erro) {
-      if (!(erro instanceof RevisaoInvalida)) throw erro;
-      throw new UnprocessableEntityException({
-        detail: [{ type: "value_error", loc: erro.loc, msg: `Value error, ${erro.message}`, input: serializavel(erro.entrada), ctx: { error: {} } }],
-      });
+      if (erro instanceof RevisaoInvalida) throw revisaoInvalida(erro);
+      throw erro;
+    }
+  }
+
+  @Post("servicos/calcular")
+  @HttpCode(200)
+  @ApiPlanejamento(
+    "calcular_servicos_planejamento_servicos_calcular_post", "Calcular Servicos",
+    "Serviços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\n"
+      + "O servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\n"
+      + "parâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\n"
+      + "coeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\n"
+      + "somam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\n"
+      + "pendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.",
+    CalcularServicosDto, CalculoDeServicosResposta, false, DESCRICAO_503_COMPOSICOES,
+  )
+  async calcularServicos(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {
+    const acesso = await this.planejamento.acessar(ator, empresa);
+    const dto = await validarCorpo(CalcularServicosDto, corpo);
+    try {
+      return await this.planejamento.calcularServicos(ator, acesso, dto);
+    } catch (erro) {
+      if (erro instanceof RevisaoInvalida) throw revisaoInvalida(erro);
+      throw erro;
     }
   }
 }

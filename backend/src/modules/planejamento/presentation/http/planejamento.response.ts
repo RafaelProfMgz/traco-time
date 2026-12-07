@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
 import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../../domain/pedido";
 import { BASES, CAMPOS_CHAVES } from "../../domain/planejamento";
+import {
+  ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
+} from "../../domain/servicos";
 
 const texto = (nullable = false) => ApiProperty({ type: String, nullable });
 
@@ -45,8 +48,8 @@ export class ObraSemelhanteResposta {
   @ApiProperty({ type: () => ObraReferenciaResposta }) obra!: ObraReferenciaResposta;
   @ApiProperty({ type: String, enum: [...ORIGENS], description: "`privada`: obra da empresa. `comum`: obra-modelo do catálogo comum." })
   origem!: string;
-  @ApiProperty({ type: String, nullable: true, description: "Versão da obra-modelo citada. Nulo na obra privada." })
-  modelo_versao_id!: string | null;
+  @ApiProperty({ type: "integer", nullable: true, description: "Versão da obra-modelo citada. Nulo na obra privada." })
+  modelo_versao_id!: number | null;
   @ApiProperty({ type: "integer", minimum: 0, maximum: 100 }) similaridade!: number;
   @ApiProperty({ type: () => [CampoComparadoResposta] }) comparados!: CampoComparadoResposta[];
   @ApiProperty({ type: [String], description: "Campos do pedido sem valor na obra" }) ausentes!: string[];
@@ -248,4 +251,114 @@ export class RespostaDoAssistenteResposta {
   @ApiPropertyOptional({ type: () => CamposConsolidadosResposta }) campos?: CamposConsolidadosResposta;
   @ApiPropertyOptional({ type: () => [PendenciaDoPedidoResposta] }) pendencias?: PendenciaDoPedidoResposta[];
   @ApiPropertyOptional({ type: () => PedidoRevisavelResposta }) pedido?: PedidoRevisavelResposta;
+}
+
+const QUANTIDADE = "Decimal em texto com 4 casas";
+
+@ApiSchema({ name: "AjusteManualDoServico", description: "Quantidade adotada à mão, na unidade da composição, com o motivo." })
+export class AjusteManualDoServicoResposta {
+  @ApiProperty({ type: String, pattern: "^\\d{1,12}(\\.\\d{1,6})?$", description: "Decimal em texto, zero ou mais" }) quantidade!: string;
+  @ApiProperty({ type: String, minLength: 3, maxLength: 500 }) justificativa!: string;
+}
+
+@ApiSchema({ name: "ParametroDaMedicao", description: "Medida do pedido usada na conta, com a natureza que ela tinha na revisão." })
+export class ParametroDaMedicaoResposta {
+  @ApiProperty({ type: String, enum: [...CAMPOS_DO_PEDIDO] }) campo!: string;
+  @ApiProperty({ type: String, description: "Decimal em texto na unidade normalizada" }) valor!: string;
+  @ApiProperty({ type: String, nullable: true }) unidade!: string | null;
+  @ApiProperty({ type: String, enum: [...NATUREZAS] }) natureza!: string;
+}
+
+@ApiSchema({ name: "OrigemDoServico", description: "Composição usada: id, versão vigente na data-base e se é da empresa ou da base comum." })
+export class OrigemDoServicoResposta {
+  @ApiProperty({ type: "integer" }) composicao_id!: number;
+  @texto() codigo!: string;
+  @texto() descricao!: string;
+  @ApiProperty({ type: "integer" }) versao!: number;
+  @ApiProperty({ type: String, enum: [...ORIGENS_COMPOSICAO] }) origem!: string;
+  @texto() unidade!: string;
+  @ApiProperty({ type: String, format: "date" }) vigente_desde!: string;
+  @ApiProperty({ type: String, enum: [...USOS_DE_CUSTO] }) usa_custo!: string;
+}
+
+@ApiSchema({ name: "ContribuicaoDoInsumo", description: "Uma composição e um item que somaram nesta linha." })
+export class ContribuicaoDoInsumoResposta {
+  @ApiProperty({ type: String, description: "Código da composição que traz o item" }) composicao!: string;
+  @ApiProperty({ type: "integer" }) composicao_versao!: number;
+  @ApiProperty({ type: String, description: "Por unidade da composição" }) coeficiente!: string;
+  @ApiProperty({ type: String, nullable: true }) perda_pct!: string | null;
+  @ApiProperty({ type: Boolean, description: "Falso quando a perda já está no coeficiente ou não foi informada" }) perda_aplicada!: boolean;
+  @ApiProperty({ type: String, description: QUANTIDADE }) quantidade!: string;
+}
+
+@ApiSchema({
+  name: "InsumoCalculado",
+  description: "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade. Composição filha `filhos` entra "
+    + "pelos itens dela; `fechado` entra como uma linha de serviço.",
+})
+export class InsumoCalculadoResposta {
+  @ApiProperty({ type: String, enum: [...TIPOS_DE_ITEM] }) tipo!: string;
+  @texto() codigo!: string;
+  @texto() descricao!: string;
+  @texto() unidade!: string;
+  @ApiProperty({ type: String, description: QUANTIDADE }) quantidade!: string;
+  @ApiProperty({ type: () => [ContribuicaoDoInsumoResposta] }) origens!: ContribuicaoDoInsumoResposta[];
+}
+
+@ApiSchema({ name: "HorasDaEspecialidade" })
+export class HorasDaEspecialidadeResposta {
+  @ApiProperty({ type: String, nullable: true, description: "Nulo quando a composição não informa" }) especialidade!: string | null;
+  @ApiProperty({ type: String, description: QUANTIDADE }) horas!: string;
+}
+
+@ApiSchema({
+  name: "PendenciaDoServico",
+  description: "O que falta para avançar, localizado no serviço e, quando cabe, na composição, no item ou no campo do pedido.",
+})
+export class PendenciaDoServicoResposta {
+  @ApiProperty({ type: String, enum: [...TIPOS_DE_PENDENCIA] }) tipo!: string;
+  @texto() servico!: string;
+  @texto(true) composicao!: string | null;
+  @texto(true) item!: string | null;
+  @ApiProperty({ type: String, nullable: true, enum: [...CAMPOS_DO_PEDIDO] }) campo!: string | null;
+  @texto() mensagem!: string;
+}
+
+@ApiSchema({ name: "ServicoCalculado" })
+export class ServicoCalculadoResposta {
+  @texto() codigo!: string;
+  @ApiProperty({ type: String, nullable: true, enum: [...REGRAS_DE_MEDICAO] }) medicao!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: `${QUANTIDADE}. Nulo sem regra ou com medida pendente.` })
+  quantidade_calculada!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: `${QUANTIDADE}. A do ajuste manual, se houver; senão a calculada.` })
+  quantidade_adotada!: string | null;
+  @texto(true) unidade!: string | null;
+  @texto(true) formula!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: "A conta feita, com os valores" }) conta!: string | null;
+  @ApiProperty({ type: () => [ParametroDaMedicaoResposta] }) parametros!: ParametroDaMedicaoResposta[];
+  @ApiProperty({ type: () => AjusteManualDoServicoResposta, nullable: true }) ajuste_manual!: AjusteManualDoServicoResposta | null;
+  @ApiProperty({ type: () => OrigemDoServicoResposta, nullable: true, description: "Nulo quando a composição não foi encontrada" })
+  origem!: OrigemDoServicoResposta | null;
+  @ApiProperty({
+    type: String, nullable: true, enum: ["composicao", "insumos"],
+    description: "`composicao`: preço da composição fechada. `insumos`: soma das linhas de `insumos`. Nulo sem composição.",
+  }) custo_pela!: string | null;
+  @ApiProperty({ type: () => [InsumoCalculadoResposta] }) insumos!: InsumoCalculadoResposta[];
+  @ApiProperty({ type: () => [HorasDaEspecialidadeResposta] }) horas_por_especialidade!: HorasDaEspecialidadeResposta[];
+  @ApiProperty({ ...REVISAO_ID, nullable: true, description: "Hash da regra e das medidas usadas. Nulo sem regra de medição." })
+  chave_medicao!: string | null;
+  @ApiProperty({
+    type: String, nullable: true, enum: ["inalterado", "medida_alterada"],
+    description: "Comparação com `chave_medicao_anterior`. Nulo quando ela não veio.",
+  }) recalculo!: string | null;
+  @ApiProperty({ type: () => [PendenciaDoServicoResposta] }) pendencias!: PendenciaDoServicoResposta[];
+}
+
+@ApiSchema({ name: "CalculoDeServicos" })
+export class CalculoDeServicosResposta {
+  @ApiProperty({ ...REVISAO_ID, description: "SHA-256 da entrada normalizada: a mesma solicitação dá o mesmo id" }) geracao_id!: string;
+  @ApiProperty(REVISAO_ID) revisao_id!: string;
+  @ApiProperty({ type: String, format: "date" }) data_base!: string;
+  @ApiProperty({ type: () => [ServicoCalculadoResposta] }) servicos!: ServicoCalculadoResposta[];
+  @ApiProperty({ type: [String], description: "Serviços cuja medida mudou desde `chave_medicao_anterior`" }) afetados!: string[];
 }

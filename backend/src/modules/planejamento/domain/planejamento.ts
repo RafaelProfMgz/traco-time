@@ -67,7 +67,7 @@ export interface FonteIndisponivel {
 
 /** Versão publicada do catálogo comum vista pelo Planejar: o rótulo e os campos comparáveis. */
 export interface ModeloComum {
-  modelo_versao_id: string;
+  modelo_versao_id: number;
   titulo: string;
   tipologia: string;
   uf: string;
@@ -84,7 +84,7 @@ export type ObraSemelhante = {
   ausentes: string[];
 } & (
   | { obra: ObraReferencia; origem: "privada"; modelo_versao_id: null }
-  | { obra: ObraDoModelo; origem: "comum"; modelo_versao_id: string }
+  | { obra: ObraDoModelo; origem: "comum"; modelo_versao_id: number }
 );
 
 export interface ObrasSemelhantes {
@@ -117,6 +117,18 @@ export interface ResultadoRanking {
 export class BuscaIndisponivel extends Error {
   constructor(motivo = DETALHE_BUSCA_INDISPONIVEL) {
     super(motivo);
+  }
+}
+
+export const MENSAGEM_COMUM_SEM_PERMISSAO = "Sem permissão para consultar a base comum";
+
+/**
+ * A fonte comum recusou o ator (403). Em `ambas` vira fonte indisponível com esta mensagem; em `comum`, a única fonte,
+ * o 403 original (`causa`) volta ao cliente.
+ */
+export class ComumSemPermissao extends BuscaIndisponivel {
+  constructor(readonly causa: Error) {
+    super(MENSAGEM_COMUM_SEM_PERMISSAO);
   }
 }
 
