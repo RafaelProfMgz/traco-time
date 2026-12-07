@@ -624,7 +624,7 @@
       "Body_perguntar_ao_assistente_planejamento_assistente_post": {
         "properties": {
           "anexos": {
-            "description": "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O assistente lê o texto sob demanda e não guarda o arquivo.",
+            "description": "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O texto é lido antes da busca e o arquivo não é guardado.",
             "items": {
               "contentMediaType": "application/octet-stream",
               "type": "string"
@@ -6464,6 +6464,10 @@
       },
       "RespostaDoAssistente": {
         "properties": {
+          "campos": {
+            "$ref": "#/components/schemas/CamposConsolidados",
+            "description": "As mesmas chaves de `chaves`, com unidade e origem de cada valor"
+          },
           "chaves": {
             "$ref": "#/components/schemas/ChavesDoPedido-Output",
             "description": "Chaves que a IA montou para a busca"
@@ -6488,6 +6492,14 @@
           "modelo": {
             "title": "Modelo",
             "type": "string"
+          },
+          "pendencias": {
+            "description": "Conflitos entre fontes e anexos não lidos ou cortados. Vazia quando não há.",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoPedido"
+            },
+            "title": "Pendencias",
+            "type": "array"
           },
           "resposta": {
             "anyOf": [
@@ -8597,6 +8609,179 @@
           "atualizado_em",
           "metricas"
         ],
+        "type": "object"
+      },
+      "CampoConsolidado": {
+        "properties": {
+          "origens": {
+            "description": "Fontes que informaram o valor. Vazia quando a fonte não foi indicada.",
+            "items": {
+              "$ref": "#/components/schemas/OrigemDoCampo"
+            },
+            "title": "Origens",
+            "type": "array"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "m², t ou m; nulo para campo sem unidade",
+            "title": "Unidade"
+          },
+          "valor": {
+            "description": "O mesmo valor de `chaves`",
+            "title": "Valor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valor",
+          "unidade",
+          "origens"
+        ],
+        "title": "CampoConsolidado",
+        "type": "object"
+      },
+      "CamposConsolidados": {
+        "description": "Chaves da busca com unidade e origem. Campo sem valor ou em conflito fica de fora.",
+        "properties": {
+          "tipologia": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "area": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "capacidade": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "comprimento": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "largura": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "altura": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "fundacao": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "uf": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          }
+        },
+        "title": "CamposConsolidados",
+        "type": "object"
+      },
+      "OrigemDoCampo": {
+        "description": "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome.",
+        "properties": {
+          "anexo": {
+            "description": "Número do anexo, na ordem do envio",
+            "maximum": 3,
+            "minimum": 1,
+            "title": "Anexo",
+            "type": "integer"
+          },
+          "fonte": {
+            "enum": [
+              "pedido",
+              "anexo"
+            ],
+            "title": "Fonte",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fonte"
+        ],
+        "title": "OrigemDoCampo",
+        "type": "object"
+      },
+      "PendenciaDoPedido": {
+        "description": "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). `leitura`: anexo ilegível ou leitor fora do ar. `leitura_cortada`: só o início do anexo foi lido.",
+        "properties": {
+          "campo": {
+            "enum": [
+              "tipologia",
+              "area",
+              "capacidade",
+              "comprimento",
+              "largura",
+              "altura",
+              "fundacao",
+              "uf"
+            ],
+            "title": "Campo",
+            "type": "string"
+          },
+          "mensagem": {
+            "title": "Mensagem",
+            "type": "string"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDoCampo"
+          },
+          "tipo": {
+            "enum": [
+              "conflito",
+              "leitura",
+              "leitura_cortada"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          },
+          "valores": {
+            "items": {
+              "$ref": "#/components/schemas/ValorDeFonte"
+            },
+            "title": "Valores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tipo",
+          "mensagem"
+        ],
+        "title": "PendenciaDoPedido",
+        "type": "object"
+      },
+      "ValorDeFonte": {
+        "properties": {
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDoCampo"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade"
+          },
+          "valor": {
+            "title": "Valor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valor",
+          "unidade",
+          "origem"
+        ],
+        "title": "ValorDeFonte",
         "type": "object"
       }
     },

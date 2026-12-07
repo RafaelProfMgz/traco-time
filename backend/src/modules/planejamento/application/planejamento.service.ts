@@ -7,15 +7,19 @@ import {
 } from "../domain/assistente";
 import { aplicarBdi, calcularQuantitativo, converterUnidade } from "../domain/calculos";
 import {
-  APLICAR_BDI, CALCULAR_QUANTITATIVO, COMPARAR_OBRAS, CONSULTAR_PRECOS, CONVERTER_UNIDADE, DETALHAR_OBRA, ErroFerramenta,
-  FERRAMENTAS_DE_CALCULO, ITENS_FALTANTES, LER_ANEXO, LIMITE_CHAMADAS, LIMITE_ITENS_OBRA, MAX_RODADAS,
-  MENSAGEM_LIMITE_CHAMADAS, OBRAS_PARECIDAS, SECAO_PRECOS, filtroDePreco, idDeObra, idsDeObras, indiceDoAnexo,
-  jsonPlano, nomeDoAnexo, notaDosAnexos, textoDoAnexo, type Anexo,
+  MAX_TOKENS_ENTENDIMENTO_COM_ANEXOS, consolidar, fontesDoModelo, mensagemDoPedido, montarBuscaComFontes, pedidoDigitado,
+  pendenciasDeLeitura, type CamposConsolidados, type LeituraDeAnexo, type Pendencia,
+} from "../domain/consolidacao";
+import {
+  APLICAR_BDI, AnexoIndisponivel, CALCULAR_QUANTITATIVO, COMPARAR_OBRAS, CONSULTAR_PRECOS, CONVERTER_UNIDADE, DETALHAR_OBRA,
+  ErroFerramenta, FERRAMENTAS_DE_CALCULO, ITENS_FALTANTES, LER_ANEXO, LIMITE_CHAMADAS, LIMITE_ITENS_OBRA, MAX_RODADAS,
+  MENSAGEM_LIMITE_CHAMADAS, MENSAGEM_SEM_TEXTO, OBRAS_PARECIDAS, SECAO_PRECOS, filtroDePreco, idDeObra, idsDeObras,
+  indiceDoAnexo, jsonPlano, nomeDoAnexo, textoDoAnexo, type Anexo,
 } from "../domain/ferramentas";
 import { itensFaltantes } from "../domain/itens-faltantes";
 import {
-  BuscaIndisponivel, IaErro, PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito, atributosDaObra,
-  atributosDoPedido, chavesJson, medidasDoPedido, recompor, type Chaves, type ObrasSemelhantes,
+  BuscaIndisponivel, IaErro, LeituraIndisponivel, LeituraPendente, PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito,
+  atributosDaObra, atributosDoPedido, chavesJson, medidasDoPedido, recompor, type Chaves, type ObrasSemelhantes,
 } from "../domain/planejamento";
 import type { Acesso, DependenciasPlanejamento } from "./portas";
 
@@ -24,6 +28,9 @@ export interface RespostaDoAssistente extends ObrasSemelhantes {
   chaves: Chaves;
   resposta: string | null;
   modelo: string;
+  /** As mesmas chaves da busca, com unidade e origem de cada valor. */
+  campos: CamposConsolidados;
+  pendencias: Pendencia[];
 }
 
 export class PlanejamentoService {
@@ -47,24 +54,43 @@ export class PlanejamentoService {
   }
 
   /**
-   * Pedido livre: a IA monta as chaves, a busca e o ranking acham as obras e a IA comenta, podendo consultar as
-   * ferramentas (até `LIMITE_CHAMADAS` por pergunta). Falha da IA no entendimento lança `IaErro`; falha no comentário
-   * deixa `resposta` nula com a lista válida; falha de ferramenta volta ao modelo como erro, nunca como resultado vazio.
+   * Pedido livre: os anexos são lidos primeiro, a IA monta as chaves com o texto digitado e o conteúdo lido, o
+   * serviço consolida as fontes (conflito vira pendência), a busca e o ranking acham as obras com essas chaves e a IA
+   * comenta, podendo consultar as ferramentas (até `LIMITE_CHAMADAS` por pergunta). Sem texto digitado e sem anexo
+   * legível lança `LeituraPendente`, ou `LeituraIndisponivel` se o leitor estiver fora do ar. Falha da IA no
+   * entendimento lança `IaErro`; falha no comentário deixa `resposta` nula com a lista válida; falha de ferramenta volta
+   * ao modelo como erro, nunca como resultado vazio.
    */
   async assistente(ator: Ator, acesso: Acesso, pergunta: string, anexos: Anexo[] = []): Promise<RespostaDoAssistente> {
+    const leituras = await this.lerAnexos(anexos);
+    const digitado = anexos.length ? pedidoDigitado(pergunta) : pergunta;
+    const lidas = leituras.filter(({ estado }) => estado === "lida");
+    if (anexos.length && !digitado && !lidas.length) {
+      if (leituras.some(({ estado }) => estado === "indisponivel")) throw new LeituraIndisponivel();
+      throw new LeituraPendente(`Não há texto legível nos anexos (${leituras.map(({ nome, erro }) => `${nome}: ${erro?.message}`).join("; ")}). `
+        + "Digite o pedido ou envie um arquivo com texto selecionável.");
+    }
+
     const tipologias = await this.d.dados.tipologias(ator, acesso, LIMITE_TIPOLOGIAS);
     const ferramentas = this.ferramentasDaPergunta(acesso, anexos.length > 0);
     const comPrecos = ferramentas.some(({ name }) => name === CONSULTAR_PRECOS.name || name === APLICAR_BDI.name);
     const instrucoes = sistema(contextoDaEmpresa(tipologias), comPrecos ? [SECAO_PRECOS] : []);
 
+    const montar = anexos.length
+      ? montarBuscaComFontes([...(digitado ? ["pedido"] : []), ...lidas.map(({ numero }) => `anexo ${numero}`)])
+      : MONTAR_BUSCA;
     const primeira = await this.d.modelo.conversar(
-      instrucoes, [{ role: "user", content: [{ text: pergunta + notaDosAnexos(anexos) }] }], [MONTAR_BUSCA],
-      { forcar: MONTAR_BUSCA.name, maxTokens: MAX_TOKENS_ENTENDIMENTO },
+      instrucoes, [{ role: "user", content: [{ text: anexos.length ? mensagemDoPedido(digitado, leituras) : pergunta }] }], [montar],
+      { forcar: montar.name, maxTokens: anexos.length ? MAX_TOKENS_ENTENDIMENTO_COM_ANEXOS : MAX_TOKENS_ENTENDIMENTO },
     );
-    const uso = usoDaFerramenta(primeira.mensagem, MONTAR_BUSCA.name);
+    const uso = usoDaFerramenta(primeira.mensagem, montar.name);
     const entrada = uso && ehObjeto(uso.input) ? uso.input : {};
     const entendimento = aparar(entrada.entendimento ? textoPython(entrada.entendimento) : "") || pergunta;
-    const chaves = await chavesDaIa(entrada, pergunta, this.d.validarChaves);
+    const fontes = (anexos.length ? fontesDoModelo(entrada, digitado, leituras) : null)
+      ?? [{ origem: anexos.length ? null : { fonte: "pedido" as const }, dados: entrada }];
+    const consolidado = await consolidar(fontes, entrada, pergunta, this.d.validarChaves);
+    const { chaves } = consolidado;
+    const pendencias = [...pendenciasDeLeitura(leituras), ...consolidado.pendencias];
 
     const resultado = await this.semelhantes(ator, acesso, chaves);
 
@@ -74,10 +100,11 @@ export class PlanejamentoService {
       chaves_da_busca: chavesParaIa(chaves),
       faixa_usada: resultado.fator_faixa,
       obras_semelhantes: resumoDasObras(resultado, tecnico, Boolean(this.d.acervo)),
-      ...(anexos.length ? { anexos: anexos.map((anexo, indice) => ({ numero: indice + 1, nome: nomeDoAnexo(anexo.nome) })) } : {}),
+      ...(anexos.length ? { anexos: leituras.map(({ numero, nome }) => ({ numero, nome })) } : {}),
+      ...(pendencias.length ? { pendencias_do_pedido: jsonPlano(pendencias as unknown as Json) } : {}),
     };
     const mensagens: Mensagem[] = [{ role: "user", content: [{ text: instrucaoDaResposta(dados) }] }];
-    const sessao: Sessao = { ator, acesso, pergunta, anexos, textos: new Map(), precosLiberados: false };
+    const sessao: Sessao = { ator, acesso, pergunta, anexos, leituras, precosLiberados: false };
     let resposta: string | null = null;
     let chamadas = 0;
     try {
@@ -114,7 +141,25 @@ export class PlanejamentoService {
       chaves: chavesJson(chaves),
       resposta,
       modelo: this.d.nomeDoModelo,
+      campos: consolidado.campos,
+      pendencias,
     };
+  }
+
+  /** Lê cada anexo uma vez, antes da busca. Arquivo ilegível ou leitor fora do ar viram estado; erro inesperado propaga. */
+  private async lerAnexos(anexos: Anexo[]): Promise<LeituraDeAnexo[]> {
+    return Promise.all(anexos.map(async (anexo, indice): Promise<LeituraDeAnexo> => {
+      const base = { numero: indice + 1, nome: nomeDoAnexo(anexo.nome) };
+      if (!this.d.anexos) return { ...base, estado: "indisponivel", erro: new AnexoIndisponivel() };
+      try {
+        const texto = await this.d.anexos.ler(anexo.nome, anexo.conteudo);
+        return aparar(texto) ? { ...base, estado: "lida", texto } : { ...base, estado: "ilegivel", erro: new ErroFerramenta(MENSAGEM_SEM_TEXTO) };
+      } catch (erro) {
+        if (erro instanceof AnexoIndisponivel) return { ...base, estado: "indisponivel", erro };
+        if (erro instanceof ErroFerramenta) return { ...base, estado: "ilegivel", erro };
+        throw erro;
+      }
+    }));
   }
 
   private ferramentasDaPergunta(acesso: Acesso, comAnexos: boolean): Ferramenta[] {
@@ -224,14 +269,9 @@ export class PlanejamentoService {
   }
 
   private async executarAnexo(sessao: Sessao, entrada: Record<string, unknown>): Promise<Json> {
-    const indice = indiceDoAnexo(entrada.anexo, sessao.anexos);
-    const anexo = sessao.anexos[indice];
-    let texto = sessao.textos.get(indice);
-    if (texto === undefined) {
-      texto = await (this.d.anexos as NonNullable<DependenciasPlanejamento["anexos"]>).ler(anexo.nome, anexo.conteudo);
-      sessao.textos.set(indice, texto);
-    }
-    return { anexo: nomeDoAnexo(anexo.nome), ...textoDoAnexo(texto) };
+    const leitura = sessao.leituras[indiceDoAnexo(entrada.anexo, sessao.anexos)];
+    if (leitura.texto === undefined) throw leitura.erro ?? new ErroFerramenta(MENSAGEM_SEM_TEXTO);
+    return { anexo: leitura.nome, ...textoDoAnexo(leitura.texto) };
   }
 
   private acervo() {
@@ -270,8 +310,8 @@ interface Sessao {
   acesso: Acesso;
   pergunta: string;
   anexos: Anexo[];
-  /** Texto já extraído de cada anexo, para não reler o mesmo arquivo na pergunta. */
-  textos: Map<number, string>;
+  /** Leitura feita antes da busca, na mesma ordem dos anexos: `ler_anexo` não relê o arquivo. */
+  leituras: LeituraDeAnexo[];
   /** Uma consulta de preço devolveu valores ou o BDI foi aplicado: só então o comentário pode citar preço. */
   precosLiberados: boolean;
 }

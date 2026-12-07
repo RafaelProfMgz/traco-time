@@ -79,15 +79,18 @@ export class RankingFalso implements Ranking {
 }
 
 export type Resposta = { mensagem: Mensagem; parada: string | undefined } | Error;
+/** Resposta calculada a partir do que o modelo recebeu, para simular a leitura do pedido. */
+export type RespostaCalculada = (mensagens: Mensagem[]) => Resposta;
 
 /** Bedrock falso: responde em ordem, e lança `IaErro` quando a fila acaba ou o item é um erro. */
 export class ModeloFalso implements ModeloLinguagem {
   readonly chamadas: { sistema: string; mensagens: Mensagem[]; ferramentas?: Ferramenta[]; opcoes: ConversaOpcoes }[] = [];
-  constructor(readonly respostas: Resposta[] = []) {}
+  constructor(readonly respostas: (Resposta | RespostaCalculada)[] = []) {}
 
   async conversar(sistema: string, mensagens: Mensagem[], ferramentas: Ferramenta[] | undefined, opcoes: ConversaOpcoes) {
     this.chamadas.push({ sistema, mensagens: structuredClone(mensagens), ferramentas, opcoes });
-    const proxima = this.respostas.shift();
+    const item = this.respostas.shift();
+    const proxima = typeof item === "function" ? item(structuredClone(mensagens)) : item;
     if (!proxima) throw new IaErro("Bedrock indisponível");
     if (proxima instanceof Error) throw proxima;
     return proxima;
