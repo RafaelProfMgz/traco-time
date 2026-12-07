@@ -145,7 +145,7 @@ test("PostgreSQL real: minhas só traz a obra da própria empresa, mesmo com o �
 test("PostgreSQL real: comum traz a mesma versão publicada para A, B e a empresa vazia C", opcoes, async () => {
   for (const lado of Object.values(lados)) {
     const r = await buscar(servico, lado, "comum");
-    assert.deepEqual(r.lista, [["comum", null, versaoId]]);
+    assert.deepEqual(r.lista, [["comum", null, Number(versaoId)]]);
     assert.equal(r.semelhantes[0].obra.nome, "Galpão-modelo de teste");
     assert.deepEqual(r.fontes_indisponiveis, []);
   }
@@ -153,9 +153,9 @@ test("PostgreSQL real: comum traz a mesma versão publicada para A, B e a empres
 
 test("PostgreSQL real: ambas põe a privada primeiro e completa com o catálogo; C recebe só o modelo", opcoes, async () => {
   const { A, B, C } = lados;
-  assert.deepEqual((await buscar(servico, A, "ambas")).lista, [["privada", A.obra, null], ["comum", null, versaoId]]);
-  assert.deepEqual((await buscar(servico, B, "ambas")).lista, [["privada", B.obra, null], ["comum", null, versaoId]]);
-  assert.deepEqual((await buscar(servico, C, "ambas")).lista, [["comum", null, versaoId]]);
+  assert.deepEqual((await buscar(servico, A, "ambas")).lista, [["privada", A.obra, null], ["comum", null, Number(versaoId)]]);
+  assert.deepEqual((await buscar(servico, B, "ambas")).lista, [["privada", B.obra, null], ["comum", null, Number(versaoId)]]);
+  assert.deepEqual((await buscar(servico, C, "ambas")).lista, [["comum", null, Number(versaoId)]]);
 });
 
 test("PostgreSQL real: catálogo fora do ar vira fonte indisponível em ambas e 503 em comum", opcoes, async () => {
@@ -172,5 +172,5 @@ test("PostgreSQL real: versão retirada some da base comum", opcoes, async () =>
   })));
   await comoDono((db) => retirar(db, outra.id, "teste de retirada"));
   const r = await buscar(servico, lados.C, "comum");
-  assert.deepEqual(r.lista, [["comum", null, versaoId]]);
+  assert.deepEqual(r.lista, [["comum", null, Number(versaoId)]]);
 });

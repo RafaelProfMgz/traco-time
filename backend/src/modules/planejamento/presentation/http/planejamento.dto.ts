@@ -6,7 +6,8 @@ import { IsPydanticDecimal } from "../../../../infra/http/pydantic";
 import type { ValidarChaves } from "../../domain/assistente";
 import { MAX_ESPECIFICACOES } from "../../domain/pedido";
 import { BASES, BASE_PADRAO, type Base, type Chaves } from "../../domain/planejamento";
-import { PedidoRevisavelResposta } from "./planejamento.response";
+import { MAX_SERVICOS, REGRAS_DE_MEDICAO } from "../../domain/servicos";
+import { AjusteManualDoServicoResposta, PedidoRevisavelResposta } from "./planejamento.response";
 
 const UF = /^[A-Z]{2}$/;
 
@@ -84,6 +85,36 @@ export class RevisarPedidoDto {
     description: "Substitui a lista de especificações, todas como confirmadas. Ausente mantém a lista anterior.",
   })
   @IsOptional() @IsArray() especificacoes?: unknown[];
+}
+
+@ApiSchema({
+  name: "ServicoACalcular",
+  description: "Serviço pelo código da composição, com a regra de medição, a quantidade adotada à mão ou as duas (a adotada vale e a "
+    + "calculada fica como alternativa).",
+})
+export class ServicoACalcularDto {
+  @ApiProperty({ type: String, minLength: 1, maxLength: 60, description: "Código da composição da empresa ou da base comum" }) codigo!: string;
+  @ApiPropertyOptional({
+    type: String, nullable: true, enum: [...REGRAS_DE_MEDICAO],
+    description: "`area_x_espessura`: área × espessura do pedido, em m³. `verba`: 1 vb fixo (ex.: mobilização), não escala com a área.",
+  }) medicao?: string | null;
+  @ApiPropertyOptional({ type: () => AjusteManualDoServicoResposta, nullable: true }) ajuste_manual?: AjusteManualDoServicoResposta | null;
+  @ApiPropertyOptional({
+    type: String, nullable: true, pattern: REVISAO.source,
+    description: "`chave_medicao` do cálculo anterior deste serviço: diz se a medida mudou e se um ajuste manual precisa de conciliação.",
+  }) chave_medicao_anterior?: string | null;
+}
+
+@ApiSchema({ name: "CalcularServicos" })
+export class CalcularServicosDto {
+  @ApiProperty({ type: () => PedidoRevisavelResposta, description: "A revisão do pedido como o servidor a devolveu" })
+  @IsObject() revisao!: Record<string, unknown>;
+
+  @ApiProperty({ type: String, format: "date", description: "Data-base `AAAA-MM-DD`: escolhe a versão vigente de cada composição" })
+  @IsString() data_base!: string;
+
+  @ApiProperty({ type: () => [ServicoACalcularDto], minItems: 1, maxItems: MAX_SERVICOS })
+  @IsArray() servicos!: unknown[];
 }
 
 @ApiSchema({ name: "PerguntaAoAssistente" })

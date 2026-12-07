@@ -9,6 +9,7 @@ import { PlanejamentoService } from "./application/planejamento.service";
 import { AcervoDoModulo } from "./infra/acervo-planejamento";
 import { CandidatosDaBusca } from "./infra/candidatos-busca";
 import { CatalogoDoAcervo } from "./infra/catalogo-comum";
+import { ComposicoesAindaIndisponiveis } from "./infra/composicoes-acervo";
 import { ItensDaBusca } from "./infra/itens-busca";
 import { LeitorDeAnexoDePedidos } from "./infra/leitor-anexo";
 import { ModeloBedrock } from "./infra/modelo-linguagem";
@@ -37,6 +38,7 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
         itens: new ItensDaBusca(busca),
         acervo: new AcervoDoModulo(acervo),
         catalogo: new CatalogoDoAcervo(acervo),
+        composicoes: new ComposicoesAindaIndisponiveis(),
         anexos: new LeitorDeAnexoDePedidos(pedidos),
         ranking: new SimilaridadeHttp({
           url: config.similaridadeUrl,

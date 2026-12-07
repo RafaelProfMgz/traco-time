@@ -6,8 +6,9 @@ import {
   type CampoNumerico, type Chaves, type ModeloComum, type ObraReferencia, type ResultadoRanking,
 } from "../domain/planejamento";
 import { ErroFerramenta, type FiltroPreco, type ObraDoAcervo, type PrecoDeReferencia } from "../domain/ferramentas";
+import { ComposicoesIndisponiveis, type Composicao } from "../domain/servicos";
 import type {
-  Acervo, Acesso, Candidatos, Catalogo, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
+  Acervo, Acesso, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
 } from "./portas";
 
 export const EMPRESA_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -69,12 +70,14 @@ export class CandidatosFalsos implements Candidatos {
 /** Catálogo comum falso: as mesmas versões para qualquer empresa, filtradas pela tipologia. */
 export class CatalogoFalso implements Catalogo {
   indisponivel = false;
+  falha?: Error;
   readonly chamadas: { empresa: string; tipologia: string; limite: number }[] = [];
   constructor(readonly modelosDoCatalogo: ModeloComum[] = []) {}
 
   async modelos(_: Ator, acesso: Acesso, tipologia: string, limite: number) {
     this.chamadas.push({ empresa: acesso.empresa, tipologia, limite });
     if (this.indisponivel) throw new BuscaIndisponivel("catálogo fora do ar");
+    if (this.falha) throw this.falha;
     return this.modelosDoCatalogo.filter((m) => m.tipologia.toLowerCase() === tipologia.toLowerCase()).slice(0, limite);
   }
 }
@@ -203,5 +206,19 @@ export class LeitorFalso implements LeitorDeAnexo {
     const falha = this.falhas.get(nome);
     if (falha) throw falha;
     return this.textos[nome] ?? "";
+  }
+}
+
+/** Composições falsas por empresa (e `comum` para todas): devolve só os códigos pedidos, como o acervo. */
+export class ComposicoesFalsas implements ComposicoesPort {
+  indisponivel = false;
+  readonly chamadas: { empresa: string; filtro: FiltroDeComposicoes }[] = [];
+  constructor(readonly porEmpresa: Record<string, Composicao[]> = {}) {}
+
+  async obterComposicoes(_: Ator, empresa: string, filtro: FiltroDeComposicoes) {
+    this.chamadas.push({ empresa, filtro: structuredClone(filtro) });
+    if (this.indisponivel) throw new ComposicoesIndisponiveis();
+    const visiveis = [...(this.porEmpresa.comum ?? []), ...(this.porEmpresa[empresa] ?? [])];
+    return new Map(visiveis.filter(({ codigo }) => filtro.codigos.includes(codigo)).map((c) => [c.codigo, structuredClone(c)]));
   }
 }

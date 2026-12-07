@@ -4,6 +4,7 @@ import type { FiltroPreco, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia } from
 import type {
   AtributosRanking, CampoNumerico, CandidatoRanking, ModeloComum, ObraReferencia, ResultadoRanking,
 } from "../domain/planejamento";
+import type { Composicao, OrigemComposicao } from "../domain/servicos";
 
 export interface Acesso {
   empresa: string;
@@ -86,6 +87,22 @@ export interface LeitorDeAnexo {
   ler(nome: string, conteudo: Buffer): Promise<string>;
 }
 
+export interface FiltroDeComposicoes {
+  codigos: string[];
+  /** `AAAA-MM-DD`: a versão vigente nessa data. */
+  data_base: string;
+  /** Sem a lista, a empresa e a base comum. */
+  origens?: OrigemComposicao[];
+}
+
+/**
+ * Composições versionadas da empresa ou da base comum, pela interface pública do acervo. Código sem composição vigente
+ * não aparece no mapa. Fonte fora do ar lança `ComposicoesIndisponiveis`; nunca devolve mapa vazio no lugar da falha.
+ */
+export interface ComposicoesPort {
+  obterComposicoes(ator: Ator, empresa: string, filtro: FiltroDeComposicoes): Promise<Map<string, Composicao>>;
+}
+
 export interface DependenciasPlanejamento {
   dados: PlanejamentoDados;
   candidatos: Candidatos;
@@ -99,6 +116,8 @@ export interface DependenciasPlanejamento {
   anexos?: LeitorDeAnexo;
   /** Sem o catálogo, as bases `comum` e `ambas` dão a fonte comum como indisponível. */
   catalogo?: Catalogo;
+  /** Sem as composições, o cálculo de serviços responde 503. */
+  composicoes?: ComposicoesPort;
   /** Chave do HMAC que identifica a revisão do pedido (`PLANEJAMENTO_REVISAO_SEGREDO`). */
   segredoDaRevisao: string;
   validarChaves: ValidarChaves;

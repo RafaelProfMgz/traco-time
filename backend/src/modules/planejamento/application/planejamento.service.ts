@@ -17,13 +17,17 @@ import {
   indiceDoAnexo, jsonPlano, nomeDoAnexo, textoDoAnexo, type Anexo,
 } from "../domain/ferramentas";
 import { itensFaltantes } from "../domain/itens-faltantes";
-import { pedidoDasFontes, revisar, type PedidoRevisavel, type Resultado } from "../domain/pedido";
+import { lerRevisao, pedidoDasFontes, revisar, type PedidoRevisavel, type Resultado } from "../domain/pedido";
 import {
-  BASE_PADRAO, BuscaIndisponivel, IaErro, LIMITE_MODELOS, LeituraIndisponivel, LeituraPendente, MENSAGEM_FONTE, MINIMO_REFERENCIAS,
+  BASE_PADRAO, BuscaIndisponivel, ComumSemPermissao, IaErro, LIMITE_MODELOS, LeituraIndisponivel, LeituraPendente, MENSAGEM_FONTE, MINIMO_REFERENCIAS,
   PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito, atributosDaObra, atributosDoModelo, atributosDoPedido, chavesJson,
   idsPrivados, lacunasDasChaves, medidasDoPedido, recompor, recomporModelos, type Base, type Chaves, type FonteIndisponivel,
   type ObraSemelhante, type ObrasSemelhantes,
 } from "../domain/planejamento";
+import {
+  ComposicoesIndisponiveis, MAX_PROFUNDIDADE, calcularServicos, codigosDasFilhas, lerPedidoDeCalculo, type CalculoDeServicos,
+  type Composicao, type PedidoDeCalculo,
+} from "../domain/servicos";
 import type { Acesso, DependenciasPlanejamento } from "./portas";
 
 export interface RespostaDoAssistente extends ObrasSemelhantes {
@@ -75,8 +79,9 @@ export class PlanejamentoService {
       try {
         comuns = (await this.comuns(ator, acesso, chaves)).slice(0, vagas);
       } catch (erro) {
+        if (base === "comum" && erro instanceof ComumSemPermissao) throw erro.causa;
         if (!(erro instanceof BuscaIndisponivel) || base === "comum" || fontes_indisponiveis.length) throw erro;
-        fontes_indisponiveis.push({ fonte: "comum", mensagem: MENSAGEM_FONTE.comum });
+        fontes_indisponiveis.push({ fonte: "comum", mensagem: erro instanceof ComumSemPermissao ? erro.message : MENSAGEM_FONTE.comum });
       }
     }
     return { semelhantes: [...privadas, ...comuns], fator_faixa, base, fontes_indisponiveis, lacunas };
@@ -208,6 +213,36 @@ export class PlanejamentoService {
   /** Nova revisão do pedido com as correções do usuário. A empresa é a do acesso, nunca a do corpo. */
   revisarPedido(acesso: Acesso, revisao: unknown, correcoes: unknown, especificacoes: unknown): { pedido: PedidoRevisavel; invalidados: Resultado[] } {
     return revisar(revisao, correcoes, especificacoes, acesso.empresa, this.d.segredoDaRevisao);
+  }
+
+  /**
+   * Serviços, insumos e horas a partir da revisão do pedido (HMAC conferido na empresa ativa) e das composições vigentes
+   * na data-base. Falha das composições lança `ComposicoesIndisponiveis`; entrada inválida lança `RevisaoInvalida`.
+   */
+  async calcularServicos(ator: Ator, acesso: Acesso, corpo: { revisao: unknown; data_base: unknown; servicos: unknown }): Promise<CalculoDeServicos> {
+    const pedido = lerRevisao(corpo.revisao, acesso.empresa, this.d.segredoDaRevisao);
+    const entrada = lerPedidoDeCalculo(corpo);
+    return calcularServicos(pedido, entrada, await this.composicoesDaArvore(ator, acesso, entrada), acesso.empresa);
+  }
+
+  /** As composições pedidas e as filhas, um nível por chamada, até `MAX_PROFUNDIDADE`. Código pedido uma vez só. */
+  private async composicoesDaArvore(ator: Ator, acesso: Acesso, entrada: PedidoDeCalculo) {
+    const porta = this.d.composicoes;
+    if (!porta) throw new ComposicoesIndisponiveis();
+    const achadas = new Map<string, Composicao>();
+    const pedidos = new Set<string>();
+    let faltam = entrada.servicos.map(({ codigo }) => codigo);
+    for (let nivel = 0; faltam.length && nivel <= MAX_PROFUNDIDADE; nivel++) {
+      for (const codigo of faltam) pedidos.add(codigo);
+      const resposta = await porta.obterComposicoes(ator, acesso.empresa, { codigos: faltam, data_base: entrada.data_base });
+      const novas = faltam.flatMap((codigo) => {
+        const composicao = resposta.get(codigo);
+        if (composicao) achadas.set(codigo, composicao);
+        return composicao ?? [];
+      });
+      faltam = codigosDasFilhas(novas).filter((codigo) => !pedidos.has(codigo));
+    }
+    return achadas;
   }
 
   /** Lê cada anexo uma vez, antes da busca. Arquivo ilegível ou leitor fora do ar viram estado; erro inesperado propaga. */
