@@ -1,0 +1,118 @@
+{
+  "versao_fixture": "traco-gabarito-piso-v1",
+  "finalidade": "Três empresas fictícias do piloto: A e B com acervos privados diferentes, C vazia, mais uma obra-modelo do catálogo comum.",
+  "empresas": [
+    {
+      "id_fixture": "empresa-a",
+      "nome": "Alvorada Construções Fictícias",
+      "usuarios": [
+        { "id_fixture": "usuario-a-admin", "nome": "Téo Arantes", "email": "teo.alvorada@example.test", "grupo": "administrador" },
+        { "id_fixture": "usuario-a-orcamentista", "nome": "Bia Rocha", "email": "bia.alvorada@example.test", "grupo": "orcamentista" },
+        { "id_fixture": "usuario-a-leitor", "nome": "Davi Prado", "email": "davi.alvorada@example.test", "grupo": "leitor" }
+      ],
+      "obras": [
+        {
+          "id_fixture": "obra-a-galpao-200",
+          "nome": "Galpão Ponteiro",
+          "tipologia": "Galpão",
+          "cidade": "Campo Imaginário",
+          "uf": "MT",
+          "area_m2": "200.0000",
+          "status": "aprovado",
+          "itens": [
+            { "descricao": "Concreto de teste", "unidade": "m³", "quantidade": "20.0000" },
+            { "descricao": "Mão de obra de teste", "unidade": "h", "quantidade": "10.0000" }
+          ]
+        },
+        {
+          "id_fixture": "obra-a-galpao-1000",
+          "nome": "Galpão Bússola",
+          "tipologia": "Galpão",
+          "cidade": "Campo Imaginário",
+          "uf": "MT",
+          "area_m2": "1000.0000",
+          "status": "aprovado",
+          "itens": [
+            { "descricao": "Concreto de teste", "unidade": "m³", "quantidade": "100.0000" },
+            { "descricao": "Mão de obra de teste", "unidade": "h", "quantidade": "50.0000" }
+          ]
+        }
+      ]
+    },
+    {
+      "id_fixture": "empresa-b",
+      "nome": "Baluarte Engenharia de Ensaio",
+      "usuarios": [
+        { "id_fixture": "usuario-b-admin", "nome": "Lis Moura", "email": "lis.baluarte@example.test", "grupo": "administrador" },
+        { "id_fixture": "usuario-b-orcamentista", "nome": "Rui Tavares", "email": "rui.baluarte@example.test", "grupo": "orcamentista" }
+      ],
+      "obras": [
+        {
+          "id_fixture": "obra-b-galpao-1000",
+          "nome": "Galpão Farol",
+          "tipologia": "Galpão",
+          "cidade": "Serra Postiça",
+          "uf": "MT",
+          "area_m2": "1000.0000",
+          "status": "aprovado",
+          "observacao": "Mesma tipologia, área e UF do pedido: se aparecer para A ou C, há vazamento entre empresas.",
+          "itens": [
+            { "descricao": "Concreto exclusivo da Baluarte", "unidade": "m³", "quantidade": "120.0000" }
+          ]
+        },
+        {
+          "id_fixture": "obra-b-deposito",
+          "nome": "Depósito Âncora",
+          "tipologia": "Depósito",
+          "cidade": "Serra Postiça",
+          "uf": "GO",
+          "area_m2": "600.0000",
+          "status": "aprovado",
+          "itens": [
+            { "descricao": "Telha de ensaio da Baluarte", "unidade": "m²", "quantidade": "650.0000" }
+          ]
+        }
+      ]
+    },
+    {
+      "id_fixture": "empresa-c",
+      "nome": "Cerrado Obras Vazias",
+      "usuarios": [
+        { "id_fixture": "usuario-c-admin", "nome": "Noa Pires", "email": "noa.cerrado@example.test", "grupo": "administrador" }
+      ],
+      "obras": []
+    }
+  ],
+  "catalogo_comum": {
+    "obras_modelo": [
+      {
+        "id_fixture": "modelo-galpao-1000",
+        "nome": "Galpão-modelo de teste",
+        "versao": "1",
+        "tipologia": "Galpão",
+        "regiao": "Centro-Oeste",
+        "uf": "MT",
+        "faixa_porte_m2": { "min": "500.0000", "max": "2000.0000" },
+        "area_m2": "1000.0000",
+        "data_base": "2026-01",
+        "autorizacao_uso": "Dado fictício criado para o repositório público",
+        "origem": "gabarito-piso.json",
+        "servicos": [
+          {
+            "servico": "servico-piso-concreto",
+            "composicao": "composicao-piso-teste",
+            "fatores_por_m2": [
+              { "insumo": "insumo-concreto-teste", "unidade": "m³/m²", "fator": "0.1000" },
+              { "insumo": "insumo-mao-de-obra-teste", "unidade": "h/m²", "fator": "0.0500" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "visibilidade_esperada": {
+    "empresa-a": { "obras_privadas": ["obra-a-galpao-200", "obra-a-galpao-1000"], "obras_modelo": ["modelo-galpao-1000"] },
+    "empresa-b": { "obras_privadas": ["obra-b-galpao-1000", "obra-b-deposito"], "obras_modelo": ["modelo-galpao-1000"] },
+    "empresa-c": { "obras_privadas": [], "obras_modelo": ["modelo-galpao-1000"] }
+  }
+}
