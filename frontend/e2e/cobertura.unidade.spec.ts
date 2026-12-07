@@ -16,21 +16,21 @@ test("0 de 2 com custo: sem preço, valor ausente", () => {
 
 test("1 de 2 com R$ 100,00: subtotal conhecido", () => {
   expect(coberturaDasLinhas([cem, semCusto])).toEqual({ estado: "parcial", precificados: 1, pendentes: 1, valor: "100.00" });
-  expect(rotulo([cem, semCusto])).toBe("Subtotal conhecido R$ 100,00 · 1 item pendente");
+  expect(rotulo([cem, semCusto])).toBe("Subtotal conhecido: R$ 100,00 · 1 item pendente");
 });
 
 test("1 de 2 com zero confirmado: subtotal conhecido de R$ 0,00", () => {
   expect(coberturaDasLinhas([zero, semCusto]).valor).toBe("0.00");
-  expect(rotulo([zero, semCusto])).toBe("Subtotal conhecido R$ 0,00 · 1 item pendente");
+  expect(rotulo([zero, semCusto])).toBe("Subtotal conhecido: R$ 0,00 · 1 item pendente");
 });
 
 test("2 de 2 com R$ 100,00 e zero confirmado: custo total", () => {
   expect(coberturaDasLinhas([cem, zero]).estado).toBe("completo");
-  expect(rotulo([cem, zero])).toBe("Custo total R$ 100,00 · 2 de 2 itens precificados");
+  expect(rotulo([cem, zero])).toBe("Custo total: R$ 100,00 · 2 de 2 itens precificados");
 });
 
 test("2 de 2 com zero confirmado: custo total de R$ 0,00", () => {
-  expect(rotulo([zero, zero])).toBe("Custo total R$ 0,00 · 2 de 2 itens precificados");
+  expect(rotulo([zero, zero])).toBe("Custo total: R$ 0,00 · 2 de 2 itens precificados");
 });
 
 test("linha excluída fica fora do subtotal e das pendências", () => {
@@ -58,8 +58,13 @@ test("contadores da lista dão a mesma cobertura", () => {
   expect(coberturaDosContadores(2, 0, "100.00").estado).toBe("completo");
 });
 
+test("quantidade ou custo em formato inválido conta como pendente", () => {
+  expect(coberturaDasLinhas([cem, { quantidade: "abc", custoUnitario: "10" }, { quantidade: "1", custoUnitario: "1,5" }])).toEqual({ estado: "parcial", precificados: 1, pendentes: 2, valor: "100.00" });
+  expect(coberturaDasLinhas([{ quantidade: "", custoUnitario: "10" }]).estado).toBe("sem_preco");
+});
+
 test("singular e orçamento sem itens", () => {
-  expect(rotulo([cem])).toBe("Custo total R$ 100,00 · 1 de 1 item precificado");
+  expect(rotulo([cem])).toBe("Custo total: R$ 100,00 · 1 de 1 item precificado");
   expect(rotulo([semCusto])).toBe("Sem preço informado · 1 item pendente");
   expect(rotulo([])).toBe("Sem preço informado · nenhum item");
 });

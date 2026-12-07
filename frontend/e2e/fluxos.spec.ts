@@ -198,7 +198,7 @@ test("Início: sem orçamentos mostra os primeiros passos; com rascunho do Plane
   await expect(page.getByRole("heading", { name: "Primeiros passos" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Importar fornecedores" })).toHaveAttribute("href", "/fornecedores?importar=1");
 
-  await page.evaluate(() => sessionStorage.setItem("traco:projetar", JSON.stringify({ turnos: [], texto: "Galpão de 2.000 m² no Paraná" })));
+  await page.evaluate((empresa) => sessionStorage.setItem("traco:projetar", JSON.stringify({ empresa, turnos: [], texto: "Galpão de 2.000 m² no Paraná" })), EMPRESA.id);
   await page.reload();
   const bloco = page.getByRole("region", { name: "Continuar de onde parou" });
   await expect(bloco).toContainText("Galpão de 2.000 m² no Paraná");

@@ -1,13 +1,17 @@
 import type { ObraDeReferenciaDoAcervo } from "@/lib/acervo";
 import { ApiErro, chamarApi, consultarAcervo } from "@/lib/api";
-import { extrairChaves, gerarMarkdown, lacunasDoPedido } from "@/lib/extracao";
+import { extrairChaves, gerarMarkdown, lacunasDoPedido, ROTULOS, UNIDADES, type Extracao } from "@/lib/extracao";
+import { aplicarRespostas, camposRefinados, chavesConfirmadas, descreverOrigens, type Respostas } from "@/lib/refinamento";
 import type {
+  CampoConsolidado,
+  CampoDaBusca,
   ChavesPedido,
   Fundacao,
   ItemOrcamento,
   ItemPlanilha,
   Obra,
   ObraSemelhante,
+  PendenciaDoPedido,
   ResultadoPlanejamento,
   Tipologia,
 } from "@/lib/tipos";
@@ -162,6 +166,8 @@ type RespostaDoAssistente = {
   };
   resposta: string | null;
   semelhantes: SemelhanteDaApi[];
+  campos?: Partial<Record<CampoDaBusca, CampoConsolidado>>;
+  pendencias?: PendenciaDoPedido[];
 };
 
 function deSemelhanteDaApi(s: SemelhanteDaApi): ObraSemelhante {
@@ -179,46 +185,57 @@ async function perguntarAoAssistente(
   pedido: string,
   cidade: string | null,
   anexos: File[],
-): Promise<{ chaves: ChavesPedido; entendimento: string; resposta: string | null; semelhantes: ObraSemelhante[] }> {
+): Promise<Pick<ResultadoPlanejamento, "chaves" | "campos" | "pendencias" | "semelhantes"> & { entendimento: string; resposta: string | null }> {
   const pergunta = pedido.slice(0, 2000);
   const formulario = new FormData();
   formulario.append("pergunta", pergunta);
   for (const anexo of anexos) formulario.append("anexos", anexo);
   const corpo = anexos.length ? formulario : { pergunta };
   const r = await chamarApi<RespostaDoAssistente>(empresa, "/planejamento/assistente", "POST", corpo);
+  const chaves: ChavesPedido = {
+    tipologia: r.chaves.tipologia as Tipologia,
+    area: numero(r.chaves.area),
+    capacidade: numero(r.chaves.capacidade),
+    comprimento: numero(r.chaves.comprimento),
+    largura: numero(r.chaves.largura),
+    altura: numero(r.chaves.altura),
+    fundacao: r.chaves.fundacao as Fundacao | null,
+    uf: r.chaves.uf,
+    cidade,
+  };
   return {
     entendimento: r.entendimento,
     resposta: r.resposta,
     semelhantes: r.semelhantes.map(deSemelhanteDaApi),
-    chaves: {
-      tipologia: r.chaves.tipologia as Tipologia,
-      area: numero(r.chaves.area),
-      capacidade: numero(r.chaves.capacidade),
-      comprimento: numero(r.chaves.comprimento),
-      largura: numero(r.chaves.largura),
-      altura: numero(r.chaves.altura),
-      fundacao: r.chaves.fundacao as Fundacao | null,
-      uf: r.chaves.uf,
-      cidade,
-    },
+    chaves: chavesConfirmadas(chaves, r.campos, r.pendencias),
+    campos: r.campos,
+    pendencias: r.pendencias ?? [],
   };
 }
 
 /** Sem IA: chaves pela extração local e lista por /planejamento/semelhantes. */
-async function planejarSemIa(empresa: string, extracao: ReturnType<typeof extrairChaves>, lacunas: string[]) {
-  if (!extracao.chaves.tipologia) {
+async function planejarSemIa(empresa: string, chaves: ChavesPedido, lacunas: string[]) {
+  if (!chaves.tipologia) {
     throw new ErroPedido(
       "Não identifiquei a tipologia da obra. Informe, por exemplo: armazém graneleiro, silo metálico, barracão industrial, galpão de classificação, casa de máquinas ou unidade de beneficiamento de grãos.",
       lacunas,
     );
   }
-  if (!temChaveComparavel(extracao.chaves)) {
+  if (!temChaveComparavel(chaves)) {
     throw new ErroPedido(
       "O pedido não traz medidas para comparar. Informe área, capacidade, dimensões, UF ou tipo de fundação.",
       lacunas,
     );
   }
-  return buscarSemelhantes(empresa, extracao.chaves);
+  return buscarSemelhantes(empresa, chaves);
+}
+
+async function comItens(empresa: string, semelhantes: ObraSemelhante[]) {
+  const detalhadas = await Promise.all(
+    semelhantes.slice(0, MAXIMO_DETALHADAS).map((s) => detalhar(empresa, s.obra.id)),
+  );
+  const porId = new Map(detalhadas.map((o) => [o.id, o]));
+  return semelhantes.map((s) => ({ ...s, obra: porId.get(s.obra.id) ?? s.obra }));
 }
 
 export async function planejar(empresa: string, pedido: string, anexos: File[] = []): Promise<ResultadoPlanejamento> {
@@ -233,9 +250,11 @@ export async function planejar(empresa: string, pedido: string, anexos: File[] =
   let entendimento: string | null = null;
   let respostaIa: string | null = null;
   let semelhantes: ObraSemelhante[];
+  let campos: ResultadoPlanejamento["campos"];
+  let pendencias: ResultadoPlanejamento["pendencias"];
   try {
     const ia = await perguntarAoAssistente(empresa, texto || PEDIDO_NOS_ANEXOS, extracao.chaves.cidade, anexos);
-    ({ chaves, entendimento, semelhantes } = ia);
+    ({ chaves, entendimento, semelhantes, campos, pendencias } = ia);
     respostaIa = ia.resposta;
   } catch (erro) {
     // IA fora do ar: segue com a extração local, a lista continua funcionando.
@@ -243,23 +262,66 @@ export async function planejar(empresa: string, pedido: string, anexos: File[] =
     const conteudos = await Promise.all(anexos.map((anexo) => lerArquivoDoPedido(empresa, anexo)));
     extracao = extrairChaves([texto, ...conteudos].filter(Boolean).join("\n\n"));
     chaves = extracao.chaves;
-    semelhantes = await planejarSemIa(empresa, extracao, lacunasDoPedido(extracao.chaves));
+    semelhantes = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves));
   }
-  const lacunas = lacunasDoPedido(chaves);
-  const detalhadas = await Promise.all(
-    semelhantes.slice(0, MAXIMO_DETALHADAS).map((s) => detalhar(empresa, s.obra.id)),
-  );
-  const porId = new Map(detalhadas.map((o) => [o.id, o]));
 
   return {
     pedido: texto || `${PEDIDO_NOS_ANEXOS} ${anexos.map((anexo) => anexo.name).join(", ")}`,
     chaves,
     markdown: gerarMarkdown({ ...extracao, chaves }),
-    lacunas,
-    semelhantes: semelhantes.map((s) => ({ ...s, obra: porId.get(s.obra.id) ?? s.obra })),
+    lacunas: lacunasDoPedido(chaves),
+    semelhantes: await comItens(empresa, semelhantes),
     tempoMs: Math.round(performance.now() - inicio),
     entendimento,
     respostaIa,
+    campos,
+    pendencias,
+  };
+}
+
+/** Texto das respostas, uma por linha ("UF: MT"), para o balão da conversa e o pedido salvo. */
+export function textoDasRespostas(respostas: Respostas) {
+  return (Object.entries(respostas) as [keyof ChavesPedido, string | undefined][])
+    .flatMap(([campo, valor]) => (valor?.trim() ? [`${ROTULOS[campo]}: ${valor.trim()}`] : []))
+    .join("\n");
+}
+
+/**
+ * Refina o mesmo pedido: parte das chaves consolidadas do turno anterior, aplica só os campos respondidos
+ * e refaz o ranking por /planejamento/semelhantes (igual com ou sem IA, sem reenviar os anexos).
+ */
+export async function refinarPlanejamento(
+  empresa: string,
+  anterior: ResultadoPlanejamento,
+  respostas: Respostas,
+): Promise<ResultadoPlanejamento> {
+  const inicio = performance.now();
+  const { chaves, alterados } = aplicarRespostas(anterior.chaves, respostas);
+  const semelhantes = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves));
+  const { campos, pendencias } = camposRefinados(anterior, chaves, alterados);
+  const trechos: Extracao["trechos"] = {};
+  for (const campo of Object.keys(ROTULOS) as (keyof ChavesPedido)[]) {
+    if (chaves[campo] === null) continue;
+    const origens = campo === "cidade" ? undefined : campos[campo]?.origens;
+    if (alterados.includes(campo)) trechos[campo] = `Resposta: ${respostas[campo]?.trim()}`;
+    else if (origens?.length) trechos[campo] = descreverOrigens(origens);
+  }
+  return {
+    pedido: [anterior.pedido, textoDasRespostas(respostas)].filter(Boolean).join("\n"),
+    chaves,
+    markdown: gerarMarkdown({ chaves, trechos }),
+    lacunas: lacunasDoPedido(chaves),
+    semelhantes: await comItens(empresa, semelhantes),
+    tempoMs: Math.round(performance.now() - inicio),
+    entendimento: `Refiz a busca com ${(Object.keys(ROTULOS) as (keyof ChavesPedido)[])
+      .flatMap((campo) => {
+        const valor = chaves[campo];
+        return valor === null ? [] : [`${ROTULOS[campo]} ${typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor}${UNIDADES[campo] ? ` ${UNIDADES[campo]}` : ""}`];
+      })
+      .join(", ")}.`,
+    respostaIa: null,
+    campos,
+    pendencias,
   };
 }
 
