@@ -59,6 +59,22 @@ export type ChavesPedido = {
   fundacao: Fundacao | null;
 };
 
+/** Campos que a busca recebe e que o assistente consolida (sem a cidade). */
+export type CampoDaBusca = Exclude<keyof ChavesPedido, "cidade">;
+
+/** De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome. */
+export type OrigemDoCampo = { fonte: "pedido" | "anexo"; anexo?: number; nome?: string };
+
+export type CampoConsolidado = { valor: string; unidade: string | null; origens: OrigemDoCampo[] };
+
+export type PendenciaDoPedido = {
+  tipo: "conflito" | "leitura" | "leitura_cortada";
+  mensagem: string;
+  campo?: CampoDaBusca;
+  origem?: OrigemDoCampo;
+  valores?: { valor: string; unidade: string | null; origem: OrigemDoCampo }[];
+};
+
 export type ObraSemelhante = {
   obra: Obra;
   /** 0 a 100 */
@@ -114,6 +130,10 @@ export type ResultadoPlanejamento = {
   entendimento: string | null;
   /** Referências e dicas em markdown; o que não veio da base vem marcado como (estimativa). */
   respostaIa: string | null;
+  /** Valor, unidade e origem de cada chave consolidada pelo assistente. Ausente na busca sem IA. */
+  campos?: Partial<Record<CampoDaBusca, CampoConsolidado>>;
+  /** Conflitos entre fontes e anexos não lidos ou cortados. Campo em conflito fica nulo em `chaves`. */
+  pendencias?: PendenciaDoPedido[];
 };
 
 export type ItemOrcamento = {

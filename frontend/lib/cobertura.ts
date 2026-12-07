@@ -20,10 +20,11 @@ const PRECISAO_PYTHON = 28;
 const [ZERO, UM, DOIS, DEZ] = [0, 1, 2, 10].map(BigInt);
 const potencia = (n: number) => DEZ ** BigInt(n);
 
-function lerDecimal(texto: string): Decimal {
+/** null quando o texto não é um decimal: a linha conta como pendente em vez de derrubar a tela. */
+function lerDecimal(texto: string): Decimal | null {
   const partes = DECIMAL.exec(texto.trim());
   const [, sinal = "", inteira = "", fracao = "", expoente = "0"] = partes ?? [];
-  if (!partes || !`${inteira}${fracao}`) throw new Error(`Decimal inválido: ${texto}`);
+  if (!partes || !`${inteira}${fracao}`) return null;
   const magnitude = BigInt(`${inteira}${fracao}`);
   return { coeficiente: sinal === "-" ? -magnitude : magnitude, expoente: Number(expoente) - fracao.length };
 }
@@ -78,13 +79,13 @@ export function coberturaDasLinhas(linhas: readonly LinhaDeCusto[], valorGravado
   let soma: Decimal | undefined;
   for (const linha of linhas) {
     if (linha.incluido === false) continue;
-    if (linha.quantidade === null || linha.custoUnitario === null) {
+    const q = linha.quantidade === null ? null : lerDecimal(linha.quantidade);
+    const c = linha.custoUnitario === null ? null : lerDecimal(linha.custoUnitario);
+    if (!q || !c) {
       pendentes++;
       continue;
     }
     precificados++;
-    const q = lerDecimal(linha.quantidade);
-    const c = lerDecimal(linha.custoUnitario);
     const produto = arredondarSignificativos({ coeficiente: q.coeficiente * c.coeficiente, expoente: q.expoente + c.expoente });
     soma = soma ? arredondarSignificativos(somar(soma, produto)) : produto;
   }
@@ -115,5 +116,5 @@ export function textoDaCobertura(c: Cobertura): TextoDaCobertura {
   const detalhe = c.estado === "parcial"
     ? itens(c.pendentes, "item pendente", "itens pendentes")
     : `${c.precificados} de ${itens(total, "item precificado", "itens precificados")}`;
-  return { estado: c.estado, titulo, valor, detalhe, completo: `${titulo} ${valor ?? "não identificado"} · ${detalhe}` };
+  return { estado: c.estado, titulo, valor, detalhe, completo: `${titulo}: ${valor ?? "não identificado"} · ${detalhe}` };
 }
