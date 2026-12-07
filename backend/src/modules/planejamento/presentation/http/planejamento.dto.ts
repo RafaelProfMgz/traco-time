@@ -1,12 +1,15 @@
 import { UnprocessableEntityException } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsArray, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { legacyValidation } from "../../../../infra/http/http";
 import { IsPydanticDecimal } from "../../../../infra/http/pydantic";
 import type { ValidarChaves } from "../../domain/assistente";
+import { MAX_ESPECIFICACOES } from "../../domain/pedido";
 import type { Chaves } from "../../domain/planejamento";
+import { PedidoRevisavelResposta } from "./planejamento.response";
 
 const UF = /^[A-Z]{2}$/;
+const REVISAO = /^[0-9a-f]{64}$/;
 const medida = (maximo: number, description?: string) => ApiPropertyOptional({
   anyOf: [{ type: "number", minimum: 0, maximum: maximo }, { type: "string" }, { type: "null" }],
   ...(description ? { description } : {}),
@@ -28,6 +31,53 @@ export class ChavesDoPedidoDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, pattern: UF.source })
   @IsOptional() @IsString() @Matches(UF) uf?: string | null;
+
+  @ApiPropertyOptional({
+    type: String, nullable: true, pattern: REVISAO.source,
+    description: "Revisão do pedido que originou estas chaves. Só volta na resposta, para rastreio; não muda a busca.",
+  })
+  @IsOptional() @IsString() @Matches(REVISAO) revisao_id?: string | null;
+}
+
+@ApiSchema({
+  name: "CorrecaoDoCampo",
+  description: "Valor dado pelo usuário. Medida em número ou texto pt-BR (`1.000`, `0,10`), com a unidade junto ou em `unidade`.",
+})
+export class CorrecaoDoCampoDto {
+  @ApiProperty({ anyOf: [{ type: "string" }, { type: "number" }] }) valor!: string | number;
+  @ApiPropertyOptional({ type: String, nullable: true, description: "m, cm, mm, m², ha, t ou kg. Sem unidade vale a do campo." })
+  unidade?: string | null;
+}
+
+const correcao = () => ApiPropertyOptional({ type: () => CorrecaoDoCampoDto, nullable: true });
+
+@ApiSchema({ name: "CorrecoesDoPedido", description: "Só os campos corrigidos ou confirmados. `null` apaga o campo, que volta a ser lacuna." })
+export class CorrecoesDoPedidoDto {
+  @correcao() tipologia?: CorrecaoDoCampoDto | null;
+  @correcao() cidade?: CorrecaoDoCampoDto | null;
+  @correcao() uf?: CorrecaoDoCampoDto | null;
+  @correcao() area?: CorrecaoDoCampoDto | null;
+  @correcao() comprimento?: CorrecaoDoCampoDto | null;
+  @correcao() largura?: CorrecaoDoCampoDto | null;
+  @correcao() altura?: CorrecaoDoCampoDto | null;
+  @correcao() espessura?: CorrecaoDoCampoDto | null;
+  @correcao() capacidade?: CorrecaoDoCampoDto | null;
+  @correcao() fundacao?: CorrecaoDoCampoDto | null;
+}
+
+@ApiSchema({ name: "RevisarPedido" })
+export class RevisarPedidoDto {
+  @ApiProperty({ type: () => PedidoRevisavelResposta, description: "A revisão anterior completa, como o servidor a devolveu" })
+  @IsObject() revisao!: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: () => CorrecoesDoPedidoDto })
+  @IsOptional() @IsObject() correcoes?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    type: String, isArray: true, maxItems: MAX_ESPECIFICACOES,
+    description: "Substitui a lista de especificações, todas como confirmadas. Ausente mantém a lista anterior.",
+  })
+  @IsOptional() @IsArray() especificacoes?: unknown[];
 }
 
 @ApiSchema({ name: "PerguntaAoAssistente" })

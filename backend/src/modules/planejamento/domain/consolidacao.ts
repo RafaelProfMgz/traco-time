@@ -116,7 +116,8 @@ export function fontesDoModelo(entrada: Record<string, unknown>, digitado: strin
   return fontes;
 }
 
-const normalizar = (texto: string) => aparar(texto).normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").toLowerCase();
+/** Texto sem acento, sem espaço repetido e em minúsculas, para comparar valores de fontes diferentes. */
+export const normalizar = (texto: string) => aparar(texto).normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").toLowerCase();
 
 function chaveDeComparacao(campo: CampoChave, valor: string) {
   return (CAMPOS_NUMERICOS as readonly string[]).includes(campo) ? String(Number(valor)) : normalizar(valor);

@@ -877,6 +877,19 @@
             "description": "Em metros",
             "title": "Largura"
           },
+          "revisao_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Revisão do pedido que originou estas chaves. Só volta na resposta, para rastreio; não muda a busca.",
+            "title": "Revisao Id"
+          },
           "tipologia": {
             "maxLength": 80,
             "minLength": 1,
@@ -4489,6 +4502,12 @@
             "description": "Faixa usada no pré-filtro: medidas entre valor ÷ fator e valor × fator. Nulo = sem filtro de medida (toda a tipologia foi ranqueada).",
             "title": "Fator Faixa"
           },
+          "revisao_id": {
+            "description": "O `revisao_id` enviado no pedido, devolvido para rastreio. Só vem quando foi enviado.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Revisao Id",
+            "type": "string"
+          },
           "semelhantes": {
             "items": {
               "$ref": "#/components/schemas/ObraSemelhante"
@@ -6462,6 +6481,494 @@
         "title": "RegistroHistorico",
         "type": "object"
       },
+      "EvidenciaDoCampo": {
+        "type": "object",
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "enum": [
+              "pedido",
+              "anexo",
+              "usuario"
+            ]
+          },
+          "anexo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "aba": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Linha no texto lido do anexo"
+          },
+          "trecho": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Linha da fonte onde o valor aparece"
+          }
+        },
+        "description": "De onde veio o valor: `pedido` (texto digitado), `anexo` (número, nome e, quando o leitor permite, página, aba, linha do texto lido e trecho) ou `usuario` (corrigido ou reenviado pelo usuário, sem evidência que o servidor possa reconferir).",
+        "required": [
+          "fonte"
+        ]
+      },
+      "ValorDoPedido": {
+        "type": "object",
+        "properties": {
+          "valor_original": {
+            "type": "string",
+            "description": "Como estava na fonte ou como o usuário digitou (ex.: `1.000`, `0,10`)"
+          },
+          "unidade_original": {
+            "type": "string",
+            "nullable": true
+          },
+          "valor": {
+            "type": "string",
+            "description": "Decimal em texto na unidade normalizada (medidas) ou texto aparado"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "m²",
+              "m",
+              "t"
+            ],
+            "description": "Nulo em campo de texto"
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ],
+            "description": "`declarado`: dito pelo usuário. `extraido`: achado no texto do anexo. `inferido`: o modelo informou, mas o valor não aparece no texto da fonte. `confirmado`: o usuário confirmou ou corrigiu."
+          },
+          "origem": {
+            "$ref": "#/components/schemas/EvidenciaDoCampo"
+          }
+        },
+        "required": [
+          "valor_original",
+          "unidade_original",
+          "valor",
+          "unidade",
+          "natureza",
+          "origem"
+        ]
+      },
+      "CamposDoPedido": {
+        "type": "object",
+        "properties": {
+          "tipologia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "cidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "uf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "area": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "comprimento": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "largura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "altura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "espessura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "capacidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "fundacao": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          }
+        },
+        "description": "Todos os campos, sempre presentes. Nulo = lacuna ou conflito, nunca estimativa.",
+        "required": [
+          "tipologia",
+          "cidade",
+          "uf",
+          "area",
+          "comprimento",
+          "largura",
+          "altura",
+          "espessura",
+          "capacidade",
+          "fundacao"
+        ]
+      },
+      "EspecificacaoDoPedido": {
+        "type": "object",
+        "properties": {
+          "texto": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ]
+          },
+          "origem": {
+            "$ref": "#/components/schemas/EvidenciaDoCampo"
+          }
+        },
+        "required": [
+          "texto",
+          "natureza",
+          "origem"
+        ]
+      },
+      "ConflitoDoPedido": {
+        "type": "object",
+        "properties": {
+          "campo": {
+            "type": "string",
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "valores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValorDoPedido"
+            }
+          }
+        },
+        "description": "Pergunta ao usuário: as fontes deram valores diferentes. Cada valor vem com a sua origem.",
+        "required": [
+          "campo",
+          "mensagem",
+          "valores"
+        ]
+      },
+      "PedidoRevisavel": {
+        "type": "object",
+        "properties": {
+          "revisao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "revisao_anterior": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "nullable": true
+          },
+          "campos": {
+            "$ref": "#/components/schemas/CamposDoPedido"
+          },
+          "especificacoes": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EspecificacaoDoPedido"
+            }
+          },
+          "conflitos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflitoDoPedido"
+            }
+          },
+          "lacunas": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tipologia",
+                "cidade",
+                "uf",
+                "area",
+                "comprimento",
+                "largura",
+                "altura",
+                "espessura",
+                "capacidade",
+                "fundacao"
+              ]
+            }
+          }
+        },
+        "description": "Pedido identificado por revisão. `revisao_id` é o SHA-256 do conteúdo normalizado e da empresa: a mesma entrada dá a mesma revisão. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
+        "required": [
+          "revisao_id",
+          "revisao_anterior",
+          "campos",
+          "especificacoes",
+          "conflitos",
+          "lacunas"
+        ]
+      },
+      "RevisaoDoPedido": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "$ref": "#/components/schemas/PedidoRevisavel"
+          },
+          "invalidados": {
+            "type": "array",
+            "description": "Resultados que dependiam de um valor que mudou e precisam ser refeitos (ex.: espessura invalida `volume`).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "semelhantes",
+                "volume",
+                "itens_por_m2",
+                "precos"
+              ]
+            }
+          }
+        },
+        "required": [
+          "pedido",
+          "invalidados"
+        ]
+      },
+      "CorrecaoDoCampo": {
+        "type": "object",
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "m, cm, mm, m², ha, t ou kg. Sem unidade vale a do campo."
+          }
+        },
+        "description": "Valor dado pelo usuário. Medida em número ou texto pt-BR (`1.000`, `0,10`), com a unidade junto ou em `unidade`.",
+        "required": [
+          "valor"
+        ]
+      },
+      "CorrecoesDoPedido": {
+        "type": "object",
+        "properties": {
+          "tipologia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "cidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "uf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "area": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "comprimento": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "largura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "altura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "espessura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "capacidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "fundacao": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          }
+        },
+        "description": "Só os campos corrigidos ou confirmados. `null` apaga o campo, que volta a ser lacuna."
+      },
+      "RevisarPedido": {
+        "type": "object",
+        "properties": {
+          "revisao": {
+            "description": "A revisão anterior completa, como o servidor a devolveu",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PedidoRevisavel"
+              }
+            ]
+          },
+          "correcoes": {
+            "$ref": "#/components/schemas/CorrecoesDoPedido"
+          },
+          "especificacoes": {
+            "maxItems": 20,
+            "description": "Substitui a lista de especificações, todas como confirmadas. Ausente mantém a lista anterior.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revisao"
+        ]
+      },
       "RespostaDoAssistente": {
         "properties": {
           "campos": {
@@ -6492,6 +6999,10 @@
           "modelo": {
             "title": "Modelo",
             "type": "string"
+          },
+          "pedido": {
+            "$ref": "#/components/schemas/PedidoRevisavel",
+            "description": "O pedido com cada medida, unidade, origem e natureza, identificado por revisão"
           },
           "pendencias": {
             "description": "Conflitos entre fontes e anexos não lidos ou cortados. Vazia quando não há.",
@@ -14015,6 +14526,116 @@
           }
         ],
         "summary": "Perguntar Ao Assistente",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/pedido/revisar": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nCorrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\nRecebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\nconteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\nrevisão com os resultados invalidados. O pedido não é guardado: como o servidor não reconfere anexo aqui, valor\n`extraido` reenviado vira `declarado` com origem `usuario`. Mesma entrada, mesma revisão.",
+        "operationId": "revisar_pedido_planejamento_pedido_revisar_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisarPedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoDoPedido"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revisar Pedido",
         "tags": [
           "Planejamento"
         ],

@@ -40,6 +40,13 @@ export const MONTAR_BUSCA: Ferramenta = {
         altura: { type: "number", description: "Em metros" },
         fundacao: { type: "string", description: "Tipo de fundação" },
         uf: { type: "string", description: "Sigla da UF, 2 letras maiúsculas" },
+        cidade: { type: "string", description: "Cidade da obra" },
+        espessura: { type: "number", description: "Espessura do piso ou da laje, em metros" },
+        especificacoes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Especificações técnicas do pedido (material, resistência, acabamento), copiadas do texto, uma por item",
+        },
       },
       required: ["entendimento", "tipologia"],
     },
