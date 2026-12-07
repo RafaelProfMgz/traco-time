@@ -184,7 +184,7 @@ test("assistente: entendimento, chaves, ferramenta de itens, trava de preço e l
 
   const r = await servico.assistente(ATOR, A, "Quero um galpão de 1000 m² em SP");
 
-  assert.deepEqual(Object.keys(r), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias"]);
+  assert.deepEqual(Object.keys(r), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido"]);
   assert.equal(r.entendimento, "Galpão de mil metros");
   assert.deepEqual(r.chaves, { ...VAZIAS, tipologia: "Galpão industrial", area: "1000", uf: "SP" });
   assert.equal(r.resposta, `### Referências\n${AVISO_PRECO}\n### Dicas\nConfira o concreto`);

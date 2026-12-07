@@ -160,7 +160,7 @@ test("HTTP assistente: Bedrock fora do ar é 503; pergunta inválida é 422; res
   const ok = await chamar("assistente", { pergunta: "galpão de 1000 m²" });
   assert.equal(ok.status, 200);
   const corpo = ok.corpo as Record<string, unknown>;
-  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias"]);
+  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido"]);
   assert.deepEqual(corpo.campos, {
     tipologia: { valor: "Galpão", unidade: null, origens: [{ fonte: "pedido" }] },
     area: { valor: "1000.5", unidade: "m²", origens: [{ fonte: "pedido" }] },
@@ -282,4 +282,54 @@ test("HTTP assistente JSON: sem token é 401 e sem permissão é 403 antes de ch
   const semPermissao = await chamar("assistente", { pergunta: "galpão de 1000 m²" }, { Authorization: "Bearer valido", "X-Empresa-Id": EMPRESA_B });
   assert.deepEqual([semPermissao.status, semPermissao.corpo], [403, { detail: "Sem permissão" }]);
   assert.equal(modelo.chamadas.length, 0);
+});
+
+test("HTTP pedido/revisar: corrige o pedido do assistente na empresa do contexto; revisão alterada é 422", async (t) => {
+  const { app, chamar, modelo } = await subir();
+  t.after(() => app.close());
+  modelo.respostas.push(
+    { mensagem: { role: "assistant", content: [{ toolUse: { toolUseId: "t", name: "montar_busca",
+      input: { entendimento: "Um galpão", tipologia: "Galpão", area: 1000, espessura: 0.1 } } }] }, parada: "tool_use" },
+    { mensagem: { role: "assistant", content: [{ text: "ok" }] }, parada: "end_turn" },
+  );
+  const assistente = await chamar("assistente", { pergunta: "Galpão de 1.000 m², piso de 10 cm" });
+  const pedido = (assistente.corpo as { pedido: Record<string, unknown> & { campos: Record<string, unknown> } }).pedido;
+  assert.deepEqual(pedido.campos.espessura, {
+    valor_original: "10", unidade_original: "cm", valor: "0.1", unidade: "m", natureza: "declarado",
+    origem: { fonte: "pedido", trecho: "Galpão de 1.000 m², piso de 10 cm" },
+  });
+
+  const corpo = { revisao: pedido, correcoes: { uf: { valor: "MT" }, espessura: { valor: "0,12", unidade: "m" } }, empresa: EMPRESA_B };
+  const ok = await chamar("pedido/revisar", corpo);
+  assert.equal(ok.status, 200);
+  const revisado = ok.corpo as { pedido: { revisao_anterior: string; revisao_id: string; campos: Record<string, { valor: string } | null> }; invalidados: string[] };
+  assert.deepEqual(Object.keys(revisado), ["pedido", "invalidados"]);
+  assert.equal(revisado.pedido.revisao_anterior, pedido.revisao_id);
+  assert.deepEqual([revisado.pedido.campos.uf?.valor, revisado.pedido.campos.espessura?.valor, revisado.pedido.campos.area?.valor], ["MT", "0.12", "1000"]);
+  assert.deepEqual(revisado.invalidados, ["semelhantes", "volume", "precos"]);
+  assert.deepEqual((await chamar("pedido/revisar", corpo)).corpo, ok.corpo);
+
+  const alterado = await chamar("pedido/revisar", { revisao: { ...pedido, campos: { ...pedido.campos, uf: null, area: null } } });
+  assert.equal(alterado.status, 422);
+  assert.deepEqual((alterado.corpo as { detail: { type: string; loc: unknown[] }[] }).detail.map(({ type, loc }) => [type, loc]),
+    [["value_error", ["body", "revisao", "revisao_id"]]]);
+
+  const invalido = await chamar("pedido/revisar", { revisao: pedido, correcoes: { area: { valor: "muito" } } });
+  assert.deepEqual((invalido.corpo as { detail: { loc: unknown[] }[] }).detail.map(({ loc }) => loc), [["body", "correcoes", "area", "valor"]]);
+  assert.equal((await chamar("pedido/revisar", { correcoes: {} })).status, 422);
+
+  const semPermissao = await chamar("pedido/revisar", corpo, { Authorization: "Bearer valido", "X-Empresa-Id": EMPRESA_B });
+  assert.equal(semPermissao.status, 403);
+  assert.equal((await chamar("pedido/revisar", corpo, {})).status, 401);
+});
+
+test("HTTP semelhantes: revisao_id do pedido volta na resposta para rastreio", async (t) => {
+  const { app, chamar } = await subir();
+  t.after(() => app.close());
+  const revisao = "a".repeat(64);
+  const ok = await chamar("semelhantes", { tipologia: "Galpão", revisao_id: revisao });
+  assert.equal(ok.status, 200);
+  assert.equal((ok.corpo as { revisao_id: string }).revisao_id, revisao);
+  const invalido = await chamar("semelhantes", { tipologia: "Galpão", revisao_id: "abc" });
+  assert.deepEqual((invalido.corpo as { detail: { loc: unknown[] }[] }).detail.map(({ loc }) => loc), [["body", "revisao_id"]]);
 });

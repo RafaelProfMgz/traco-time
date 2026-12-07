@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
+import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../../domain/pedido";
 
 const texto = (nullable = false) => ApiProperty({ type: String, nullable });
 
@@ -42,10 +43,14 @@ export class ObraSemelhanteResposta {
 const FATOR_FAIXA = "Faixa usada no pré-filtro: medidas entre valor ÷ fator e valor × fator. "
   + "Nulo = sem filtro de medida (toda a tipologia foi ranqueada).";
 
+const REVISAO_ID = { type: String, pattern: "^[0-9a-f]{64}$" } as const;
+
 @ApiSchema({ name: "ObrasSemelhantes" })
 export class ObrasSemelhantesResposta {
   @ApiProperty({ type: () => [ObraSemelhanteResposta] }) semelhantes!: ObraSemelhanteResposta[];
   @ApiPropertyOptional({ type: Number, nullable: true, description: FATOR_FAIXA }) fator_faixa?: number | null;
+  @ApiPropertyOptional({ ...REVISAO_ID, description: "O `revisao_id` enviado no pedido, devolvido para rastreio. Só vem quando foi enviado." })
+  revisao_id?: string;
 }
 
 @ApiSchema({ name: "ChavesDoPedido-Output", description: "Chaves extraídas do pedido. Nulo = não informado (nunca é preenchido com estimativa)." })
@@ -110,6 +115,87 @@ export class PendenciaDoPedidoResposta {
   @ApiPropertyOptional({ type: () => [ValorDeFonteResposta] }) valores?: ValorDeFonteResposta[];
 }
 
+@ApiSchema({
+  name: "EvidenciaDoCampo",
+  description: "De onde veio o valor: `pedido` (texto digitado), `anexo` (número, nome e, quando o leitor permite, página, aba, "
+    + "linha do texto lido e trecho) ou `usuario` (corrigido ou reenviado pelo usuário, sem evidência que o servidor possa reconferir).",
+})
+export class EvidenciaDoCampoResposta {
+  @ApiProperty({ type: String, enum: ["pedido", "anexo", "usuario"] }) fonte!: string;
+  @ApiPropertyOptional({ type: "integer", minimum: 1, maximum: 3 }) anexo?: number;
+  @ApiPropertyOptional({ type: String }) nome?: string;
+  @ApiPropertyOptional({ type: "integer", minimum: 1 }) pagina?: number;
+  @ApiPropertyOptional({ type: String }) aba?: string;
+  @ApiPropertyOptional({ type: "integer", minimum: 1, description: "Linha no texto lido do anexo" }) linha?: number;
+  @ApiPropertyOptional({ type: String, maxLength: 200, description: "Linha da fonte onde o valor aparece" }) trecho?: string;
+}
+
+const NATUREZA = "`declarado`: dito pelo usuário. `extraido`: achado no texto do anexo. `inferido`: o modelo informou, mas o valor "
+  + "não aparece no texto da fonte. `confirmado`: o usuário confirmou ou corrigiu.";
+
+@ApiSchema({ name: "ValorDoPedido" })
+export class ValorDoPedidoResposta {
+  @ApiProperty({ type: String, description: "Como estava na fonte ou como o usuário digitou (ex.: `1.000`, `0,10`)" }) valor_original!: string;
+  @ApiProperty({ type: String, nullable: true }) unidade_original!: string | null;
+  @ApiProperty({ type: String, description: "Decimal em texto na unidade normalizada (medidas) ou texto aparado" }) valor!: string;
+  @ApiProperty({ type: String, nullable: true, enum: ["m²", "m", "t"], description: "Nulo em campo de texto" }) unidade!: string | null;
+  @ApiProperty({ type: String, enum: [...NATUREZAS], description: NATUREZA }) natureza!: string;
+  @ApiProperty({ type: () => EvidenciaDoCampoResposta }) origem!: EvidenciaDoCampoResposta;
+}
+
+const valorDoPedido = () => ApiProperty({ type: () => ValorDoPedidoResposta, nullable: true });
+
+@ApiSchema({ name: "CamposDoPedido", description: "Todos os campos, sempre presentes. Nulo = lacuna ou conflito, nunca estimativa." })
+export class CamposDoPedidoResposta {
+  @valorDoPedido() tipologia!: ValorDoPedidoResposta | null;
+  @valorDoPedido() cidade!: ValorDoPedidoResposta | null;
+  @valorDoPedido() uf!: ValorDoPedidoResposta | null;
+  @valorDoPedido() area!: ValorDoPedidoResposta | null;
+  @valorDoPedido() comprimento!: ValorDoPedidoResposta | null;
+  @valorDoPedido() largura!: ValorDoPedidoResposta | null;
+  @valorDoPedido() altura!: ValorDoPedidoResposta | null;
+  @valorDoPedido() espessura!: ValorDoPedidoResposta | null;
+  @valorDoPedido() capacidade!: ValorDoPedidoResposta | null;
+  @valorDoPedido() fundacao!: ValorDoPedidoResposta | null;
+}
+
+@ApiSchema({ name: "EspecificacaoDoPedido" })
+export class EspecificacaoDoPedidoResposta {
+  @ApiProperty({ type: String, maxLength: 200 }) texto!: string;
+  @ApiProperty({ type: String, enum: [...NATUREZAS] }) natureza!: string;
+  @ApiProperty({ type: () => EvidenciaDoCampoResposta }) origem!: EvidenciaDoCampoResposta;
+}
+
+@ApiSchema({ name: "ConflitoDoPedido", description: "Pergunta ao usuário: as fontes deram valores diferentes. Cada valor vem com a sua origem." })
+export class ConflitoDoPedidoResposta {
+  @ApiProperty({ type: String, enum: [...CAMPOS_DO_PEDIDO] }) campo!: string;
+  @ApiProperty({ type: String }) mensagem!: string;
+  @ApiProperty({ type: () => [ValorDoPedidoResposta] }) valores!: ValorDoPedidoResposta[];
+}
+
+@ApiSchema({
+  name: "PedidoRevisavel",
+  description: "Pedido identificado por revisão. `revisao_id` é o SHA-256 do conteúdo normalizado e da empresa: a mesma entrada "
+    + "dá a mesma revisão. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
+})
+export class PedidoRevisavelResposta {
+  @ApiProperty(REVISAO_ID) revisao_id!: string;
+  @ApiProperty({ ...REVISAO_ID, nullable: true }) revisao_anterior!: string | null;
+  @ApiProperty({ type: () => CamposDoPedidoResposta }) campos!: CamposDoPedidoResposta;
+  @ApiProperty({ type: () => [EspecificacaoDoPedidoResposta], maxItems: MAX_ESPECIFICACOES }) especificacoes!: EspecificacaoDoPedidoResposta[];
+  @ApiProperty({ type: () => [ConflitoDoPedidoResposta] }) conflitos!: ConflitoDoPedidoResposta[];
+  @ApiProperty({ type: String, isArray: true, enum: [...CAMPOS_DO_PEDIDO] }) lacunas!: string[];
+}
+
+@ApiSchema({ name: "RevisaoDoPedido" })
+export class RevisaoDoPedidoResposta {
+  @ApiProperty({ type: () => PedidoRevisavelResposta }) pedido!: PedidoRevisavelResposta;
+  @ApiProperty({
+    type: String, isArray: true, enum: [...RESULTADOS],
+    description: "Resultados que dependiam de um valor que mudou e precisam ser refeitos (ex.: espessura invalida `volume`).",
+  }) invalidados!: string[];
+}
+
 @ApiSchema({ name: "RespostaDoAssistente" })
 export class RespostaDoAssistenteResposta {
   @ApiProperty({ type: () => [ObraSemelhanteResposta] }) semelhantes!: ObraSemelhanteResposta[];
@@ -124,4 +210,5 @@ export class RespostaDoAssistenteResposta {
   @texto() modelo!: string;
   @ApiPropertyOptional({ type: () => CamposConsolidadosResposta }) campos?: CamposConsolidadosResposta;
   @ApiPropertyOptional({ type: () => [PendenciaDoPedidoResposta] }) pendencias?: PendenciaDoPedidoResposta[];
+  @ApiPropertyOptional({ type: () => PedidoRevisavelResposta }) pedido?: PedidoRevisavelResposta;
 }

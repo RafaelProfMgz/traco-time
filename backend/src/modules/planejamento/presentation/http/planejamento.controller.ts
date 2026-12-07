@@ -18,8 +18,11 @@ import {
 import {
   ArquivoInvalidoFilter, PodePlanejar, ReceberAnexos, SCHEMA_MULTIPART, anexosDoEnvio, type ArquivoEnviado,
 } from "./anexos.http";
-import { ChavesDoPedidoDto, PerguntaAoAssistenteDto, chavesDoDto, validarCorpo } from "./planejamento.dto";
-import { ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta } from "./planejamento.response";
+import { RevisaoInvalida } from "../../domain/pedido";
+import { ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo } from "./planejamento.dto";
+import {
+  ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
+} from "./planejamento.response";
 
 type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel;
 
@@ -96,9 +99,10 @@ export class PlanejamentoController {
   )
   async semelhantes(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {
     const acesso = await this.planejamento.acessar(ator, empresa);
-    const chaves = chavesDoDto(await validarCorpo(ChavesDoPedidoDto, corpo));
+    const dto = await validarCorpo(ChavesDoPedidoDto, corpo);
     try {
-      return await this.planejamento.semelhantes(ator, acesso, chaves);
+      const resultado = await this.planejamento.semelhantes(ator, acesso, chavesDoDto(dto));
+      return dto.revisao_id ? { ...resultado, revisao_id: dto.revisao_id } : resultado;
     } catch (erro) {
       if (erro instanceof RankingNaoFinito) throw naoFinito(corpo);
       throw erro;
@@ -136,6 +140,30 @@ export class PlanejamentoController {
       if (erro instanceof RankingNaoFinito) throw naoFinito(corpo);
       if (erro instanceof LeituraPendente) throw new UnprocessableEntityException({ detail: erro.message });
       throw erro;
+    }
+  }
+
+  @Post("pedido/revisar")
+  @HttpCode(200)
+  @ApiPlanejamento(
+    "revisar_pedido_planejamento_pedido_revisar_post", "Revisar Pedido",
+    "Corrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\n"
+      + "Recebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\n"
+      + "conteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\n"
+      + "revisão com os resultados invalidados. O pedido não é guardado: como o servidor não reconfere anexo aqui, valor\n"
+      + "`extraido` reenviado vira `declarado` com origem `usuario`. Mesma entrada, mesma revisão.",
+    RevisarPedidoDto, RevisaoDoPedidoResposta,
+  )
+  async revisar(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {
+    const acesso = await this.planejamento.acessar(ator, empresa);
+    const { revisao, correcoes, especificacoes } = await validarCorpo(RevisarPedidoDto, corpo);
+    try {
+      return this.planejamento.revisarPedido(acesso, revisao, correcoes, especificacoes);
+    } catch (erro) {
+      if (!(erro instanceof RevisaoInvalida)) throw erro;
+      throw new UnprocessableEntityException({
+        detail: [{ type: "value_error", loc: erro.loc, msg: `Value error, ${erro.message}`, input: serializavel(erro.entrada), ctx: { error: {} } }],
+      });
     }
   }
 }

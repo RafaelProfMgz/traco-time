@@ -8,15 +8,16 @@ import {
 import { aplicarBdi, calcularQuantitativo, converterUnidade } from "../domain/calculos";
 import {
   MAX_TOKENS_ENTENDIMENTO_COM_ANEXOS, consolidar, fontesDoModelo, mensagemDoPedido, montarBuscaComFontes, pedidoDigitado,
-  pendenciasDeLeitura, type CamposConsolidados, type LeituraDeAnexo, type Pendencia,
+  pendenciasDeLeitura, type CamposConsolidados, type LeituraDeAnexo, type Origem, type Pendencia,
 } from "../domain/consolidacao";
 import {
   APLICAR_BDI, AnexoIndisponivel, CALCULAR_QUANTITATIVO, COMPARAR_OBRAS, CONSULTAR_PRECOS, CONVERTER_UNIDADE, DETALHAR_OBRA,
-  ErroFerramenta, FERRAMENTAS_DE_CALCULO, ITENS_FALTANTES, LER_ANEXO, LIMITE_CHAMADAS, LIMITE_ITENS_OBRA, MAX_RODADAS,
+  ErroFerramenta, FERRAMENTAS_DE_CALCULO, ITENS_FALTANTES, LER_ANEXO, LIMITE_CHAMADAS, LIMITE_ITENS_OBRA, LIMITE_TEXTO_ANEXO, MAX_RODADAS,
   MENSAGEM_LIMITE_CHAMADAS, MENSAGEM_SEM_TEXTO, OBRAS_PARECIDAS, SECAO_PRECOS, filtroDePreco, idDeObra, idsDeObras,
   indiceDoAnexo, jsonPlano, nomeDoAnexo, textoDoAnexo, type Anexo,
 } from "../domain/ferramentas";
 import { itensFaltantes } from "../domain/itens-faltantes";
+import { pedidoDasFontes, revisar, type PedidoRevisavel, type Resultado } from "../domain/pedido";
 import {
   BuscaIndisponivel, IaErro, LeituraIndisponivel, LeituraPendente, PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito,
   atributosDaObra, atributosDoPedido, chavesJson, medidasDoPedido, recompor, type Chaves, type ObrasSemelhantes,
@@ -31,6 +32,8 @@ export interface RespostaDoAssistente extends ObrasSemelhantes {
   /** As mesmas chaves da busca, com unidade e origem de cada valor. */
   campos: CamposConsolidados;
   pendencias: Pendencia[];
+  /** O pedido com cada medida, unidade, origem e natureza, identificado por revisão. */
+  pedido: PedidoRevisavel;
 }
 
 export class PlanejamentoService {
@@ -90,6 +93,11 @@ export class PlanejamentoService {
       ? fontesDoModelo(entrada, digitado, leituras) ?? []
       : [{ origem: { fonte: "pedido" as const }, dados: entrada }];
     const consolidado = await consolidar(fontes, entrada, pergunta, this.d.validarChaves);
+    const textoDa = (origem: Origem) => (origem.fonte === "pedido" ? digitado
+      : prefixo(aparar(leituras[origem.anexo - 1].texto ?? ""), LIMITE_TEXTO_ANEXO));
+    const pedido = pedidoDasFontes(
+      fontes.flatMap(({ origem, dados }) => (origem ? [{ origem, dados, texto: textoDa(origem) }] : [])), acesso.empresa,
+    );
     const { chaves } = consolidado;
     const pendencias = [...pendenciasDeLeitura(leituras), ...consolidado.pendencias];
 
@@ -144,7 +152,13 @@ export class PlanejamentoService {
       modelo: this.d.nomeDoModelo,
       campos: consolidado.campos,
       pendencias,
+      pedido,
     };
+  }
+
+  /** Nova revisão do pedido com as correções do usuário. A empresa é a do acesso, nunca a do corpo. */
+  revisarPedido(acesso: Acesso, revisao: unknown, correcoes: unknown, especificacoes: unknown): { pedido: PedidoRevisavel; invalidados: Resultado[] } {
+    return revisar(revisao, correcoes, especificacoes, acesso.empresa);
   }
 
   /** Lê cada anexo uma vez, antes da busca. Arquivo ilegível ou leitor fora do ar viram estado; erro inesperado propaga. */
