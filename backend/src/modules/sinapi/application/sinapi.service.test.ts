@@ -70,3 +70,19 @@ test("abre a composição com insumo e composição filha; código inexistente v
   assert.deepEqual(aberta?.itens.map((i) => [i.tipo, i.codigo, i.preco_unitario]), [["insumo", "100", "95.5000"], ["composicao", "9002", null]]);
   assert.equal(await servico.abrirComposicao({ uf: "MT", regime: "nao_desonerado", codigo: "1" }), null);
 });
+
+test("consultarCodigos usa a referência mais recente até o mês pedido e traz insumo e composição numa consulta", async () => {
+  const falso = dados();
+  const servico = new SinapiService(falso);
+  const resultado = await servico.consultarCodigos({ uf: "mt", regime: "nao_desonerado", ate: "2026-12", codigos: ["0100", "9001", "100"] });
+  assert.equal(resultado.referencia.mes, "2026-08");
+  assert.deepEqual(resultado.itens.map((i) => [i.tipo, i.codigo]), [["insumo", "100"], ["composicao", "9001"]]);
+  assert.deepEqual(falso.consultas.at(-1)?.codigos, ["100", "9001"]);
+  assert.equal((await servico.consultarCodigos({ uf: "MT", regime: "nao_desonerado", ate: "2026-07", codigos: ["100"] })).referencia.mes,
+    "2026-07");
+  await assert.rejects(servico.consultarCodigos({ uf: "MT", regime: "nao_desonerado", ate: "2026-06", codigos: ["100"] }),
+    ReferenciaSinapiAusente);
+  await assert.rejects(servico.consultarCodigos({ uf: "MT", regime: "nao_desonerado", ate: "2026-8", codigos: [] }), ParametroSinapiInvalido);
+  await assert.rejects(servico.consultarCodigos({ uf: "MT", regime: "nao_desonerado", ate: "2026-08", codigos: ["A1"] }),
+    ParametroSinapiInvalido);
+});

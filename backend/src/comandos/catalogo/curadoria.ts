@@ -82,6 +82,8 @@ export async function publicar(db: Cliente, modelo: ObraModelo): Promise<Publica
 
 /** Retira a versão da listagem sem apagar nada: orçamentos que a citam continuam abrindo. Retirar de novo não muda nada. */
 export async function retirar(db: Cliente, id: string, motivo: string): Promise<Retirada> {
+  // Espera os orçamentos em curso que já checaram esta versão (trava compartilhada em `modelosPublicados`).
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('modelo-obra-versao:' || $1::bigint, 0))", [id]);
   const { rows: [versao] } = await db.query(
     "SELECT codigo, versao, estado FROM modelo_obra_versao WHERE id = $1::bigint FOR UPDATE", [id],
   );

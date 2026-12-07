@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
-import { Client, Pool } from "pg";
+import { Client, Pool, type PoolClient } from "pg";
 import { publicar, retirar, type Cliente } from "../../comandos/catalogo/curadoria";
 import { lerObraModelo } from "../../comandos/catalogo/modelo";
 import { readConfig } from "../../infra/config/config";
@@ -16,7 +16,7 @@ import { OrcamentosService } from "./application/orcamentos.service";
 import type { OrcamentoNovo } from "./domain/orcamento";
 import { AcervoPostgres } from "./infra/acervo-postgres";
 import { CatalogoPostgres } from "./infra/catalogo-postgres";
-import { OrcamentosEscritaPostgres } from "./infra/orcamentos-escrita-postgres";
+import { OrcamentosEscritaPostgres, OrcamentosEscritaTx } from "./infra/orcamentos-escrita-postgres";
 
 // Integração com um PostgreSQL descartável (migrações 0 a 7 aplicadas): o dono semeia e faz a curadoria; o papel de
 // runtime (traco_app, sem BYPASSRLS) lê o catálogo e grava orçamentos sob o RLS. As versões publicadas aqui ficam no
@@ -191,4 +191,52 @@ test("PostgreSQL real: versão retirada some da listagem, segue legível por id 
     recusa(400, "Obra-modelo não encontrada no catálogo ou retirada"));
   await assert.rejects(() => dono.query("UPDATE modelo_obra_versao SET titulo = 'outro' WHERE id = $1", [versaoId]),
     (erro) => (erro as { code?: string }).code === "23000", "nem o dono altera o conteúdo");
+});
+
+async function comoApp() {
+  const cliente = new Client({
+    ...credenciais, user: process.env.TRACO_POSTGRES_APP_USER ?? "traco_app",
+    password: process.env.TRACO_POSTGRES_APP_PASSWORD ?? "traco_app_local",
+  });
+  await cliente.connect();
+  await cliente.query("BEGIN");
+  return { cliente, tx: new OrcamentosEscritaTx(cliente as unknown as PoolClient, lados.A.empresa, true, true) };
+}
+
+/** true se a promessa ainda não terminou depois de `ms`. */
+const aindaEsperando = (promessa: Promise<unknown>, ms = 300) =>
+  Promise.race([promessa.then(() => false, () => false), new Promise<boolean>((ok) => setTimeout(() => ok(true), ms))]);
+
+test("PostgreSQL real: retirar espera o orçamento que já checou a versão, e o orçamento que checa depois não a aceita", opcoes, async () => {
+  const modelo = lerObraModelo({
+    ...JSON.parse(readFileSync("src/comandos/catalogo/modelo-ficticio.json", "utf8")), codigo: `galpao-trava-${run}`, tipologia: TIPOLOGIA,
+  });
+  const { id } = await comoDono((db) => publicar(db, modelo));
+
+  const orcamento = await comoApp();
+  try {
+    assert.deepEqual(await orcamento.tx.modelosPublicados([Number(id)]), [Number(id)]);
+    const retirada = comoDono((db) => retirar(db, id, "teste de trava"));
+    assert.equal(await aindaEsperando(retirada), true, "a retirada espera o orçamento em curso");
+    await orcamento.cliente.query("COMMIT");
+    assert.equal((await retirada).jaRetirada, false);
+  } finally {
+    await orcamento.cliente.end();
+  }
+
+  const { id: outro } = await comoDono((db) => publicar(db, { ...modelo, codigo: `galpao-trava2-${run}` }));
+  const curadoria = new Client(credenciais);
+  await curadoria.connect();
+  const depois = await comoApp();
+  try {
+    await curadoria.query("BEGIN");
+    await retirar(curadoria as unknown as Cliente, outro, "teste de trava");
+    const checagem = depois.tx.modelosPublicados([Number(outro)]);
+    assert.equal(await aindaEsperando(checagem), true, "o orçamento espera a retirada em curso");
+    await curadoria.query("COMMIT");
+    assert.deepEqual(await checagem, [], "terminada a retirada, a versão não entra");
+  } finally {
+    await depois.cliente.query("ROLLBACK");
+    await Promise.all([depois.cliente.end(), curadoria.end()]);
+  }
 });

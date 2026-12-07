@@ -85,7 +85,9 @@ before(async () => {
   if (!host) return;
   postgres = new PostgresService(config!);
   const acesso = new AcessoPostgres(postgres);
-  servico = new PrecoPorLinhaService(new PrecoPorLinhaPostgres(acesso, new EmpresaService(undefined as never, acesso)));
+  const semSinapi = async () => assert.fail("estes pedidos não habilitam a fonte sinapi");
+  servico = new PrecoPorLinhaService(new PrecoPorLinhaPostgres(acesso, new EmpresaService(undefined as never, acesso)),
+    { consultarCodigos: semSinapi, abrirComposicao: semSinapi });
   lados.A = await semear("A", "300.00", "40.00", "31.00");
   lados.B = await semear("B", "777.00", "77.00", "77.00");
   semPreco = await usuario(lados.A.empresa, "engenheiro", "engenheiro");
