@@ -2,7 +2,7 @@ import type { Ator } from "../../empresa/application/empresa.service";
 import type { ContextoTecnico, Ferramenta, Mensagem, ValidarChaves } from "../domain/assistente";
 import type { FiltroPreco, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia } from "../domain/ferramentas";
 import type {
-  AtributosRanking, CampoNumerico, CandidatoRanking, ObraReferencia, ResultadoRanking,
+  AtributosRanking, CampoNumerico, CandidatoRanking, ModeloComum, ObraReferencia, ResultadoRanking,
 } from "../domain/planejamento";
 
 export interface Acesso {
@@ -24,6 +24,14 @@ export interface PlanejamentoDados {
 export interface Candidatos {
   selecionar(empresa: string, tipologia: string, medidas: Partial<Record<CampoNumerico, number>>):
     Promise<{ ids: number[]; fatorFaixa: number | null }>;
+}
+
+/**
+ * Catálogo comum de obras-modelo, lido no Postgres com a autorização do ator na empresa ativa. Só versões publicadas
+ * com a tipologia do pedido. Catálogo fora do ar lança `BuscaIndisponivel`; nunca devolve lista vazia no lugar da falha.
+ */
+export interface Catalogo {
+  modelos(ator: Ator, acesso: Acesso, tipologia: string, limite: number): Promise<ModeloComum[]>;
 }
 
 /** Serviço privado de similaridade. Lança `RankingIndisponivel` ou `RankingNaoFinito`; nunca devolve lista vazia no lugar da falha. */
@@ -89,6 +97,10 @@ export interface DependenciasPlanejamento {
   acervo?: Acervo;
   /** Sem o leitor, o assistente não oferece `ler_anexo` e todo anexo conta como leitura indisponível. */
   anexos?: LeitorDeAnexo;
+  /** Sem o catálogo, as bases `comum` e `ambas` dão a fonte comum como indisponível. */
+  catalogo?: Catalogo;
+  /** Chave do HMAC que identifica a revisão do pedido (`PLANEJAMENTO_REVISAO_SEGREDO`). */
+  segredoDaRevisao: string;
   validarChaves: ValidarChaves;
   nomeDoModelo: string;
   avisar?: (mensagem: string) => void;

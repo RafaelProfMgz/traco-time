@@ -19,8 +19,10 @@ import {
 import { itensFaltantes } from "../domain/itens-faltantes";
 import { pedidoDasFontes, revisar, type PedidoRevisavel, type Resultado } from "../domain/pedido";
 import {
-  BuscaIndisponivel, IaErro, LeituraIndisponivel, LeituraPendente, PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito,
-  atributosDaObra, atributosDoPedido, chavesJson, medidasDoPedido, recompor, type Chaves, type ObrasSemelhantes,
+  BASE_PADRAO, BuscaIndisponivel, IaErro, LIMITE_MODELOS, LeituraIndisponivel, LeituraPendente, MENSAGEM_FONTE, MINIMO_REFERENCIAS,
+  PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito, atributosDaObra, atributosDoModelo, atributosDoPedido, chavesJson,
+  idsPrivados, lacunasDasChaves, medidasDoPedido, recompor, recomporModelos, type Base, type Chaves, type FonteIndisponivel,
+  type ObraSemelhante, type ObrasSemelhantes,
 } from "../domain/planejamento";
 import type { Acesso, DependenciasPlanejamento } from "./portas";
 
@@ -47,13 +49,53 @@ export class PlanejamentoService {
     return this.d.validarChaves(dados);
   }
 
-  /** Candidatos da busca, referências autorizadas do Postgres e ordem do serviço de similaridade. */
-  async semelhantes(ator: Ator, acesso: Acesso, chaves: Chaves): Promise<ObrasSemelhantes> {
+  /**
+   * Referências da base escolhida. `minhas`: candidatos da busca, obras autorizadas do Postgres (RLS) e ordem do
+   * serviço de similaridade. `comum`: versões publicadas do catálogo com a tipologia, lidas no Postgres e ranqueadas
+   * do mesmo jeito. `ambas`: as privadas primeiro e o catálogo completando até `MINIMO_REFERENCIAS`. Com mais de uma
+   * fonte, a que falhar entra em `fontes_indisponiveis` e a lista traz o que a outra devolveu; com todas fora do ar,
+   * a falha propaga (`BuscaIndisponivel`), como antes.
+   */
+  async semelhantes(ator: Ator, acesso: Acesso, chaves: Chaves, base: Base = BASE_PADRAO): Promise<ObrasSemelhantes> {
+    const fontes_indisponiveis: FonteIndisponivel[] = [];
+    const lacunas = lacunasDasChaves(chaves);
+    let privadas: ObraSemelhante[] = [];
+    let fator_faixa: number | null = null;
+    if (base !== "comum") {
+      try {
+        ({ semelhantes: privadas, fator_faixa } = await this.privadas(ator, acesso, chaves));
+      } catch (erro) {
+        if (base === "minhas" || !(erro instanceof BuscaIndisponivel)) throw erro;
+        fontes_indisponiveis.push({ fonte: "privada", mensagem: MENSAGEM_FONTE.privada });
+      }
+    }
+    const vagas = base === "comum" ? LIMITE_MODELOS : base === "ambas" ? MINIMO_REFERENCIAS - privadas.length : 0;
+    let comuns: ObraSemelhante[] = [];
+    if (vagas > 0) {
+      try {
+        comuns = (await this.comuns(ator, acesso, chaves)).slice(0, vagas);
+      } catch (erro) {
+        if (!(erro instanceof BuscaIndisponivel) || base === "comum" || fontes_indisponiveis.length) throw erro;
+        fontes_indisponiveis.push({ fonte: "comum", mensagem: MENSAGEM_FONTE.comum });
+      }
+    }
+    return { semelhantes: [...privadas, ...comuns], fator_faixa, base, fontes_indisponiveis, lacunas };
+  }
+
+  private async privadas(ator: Ator, acesso: Acesso, chaves: Chaves) {
     const { ids, fatorFaixa } = await this.d.candidatos.selecionar(acesso.empresa, chaves.tipologia, medidasDoPedido(chaves));
     const obras = ids.length ? await this.d.dados.referencias(ator, acesso, ids) : [];
     if (!obras.length) return { semelhantes: [], fator_faixa: fatorFaixa };
     const resultados = await this.d.ranking.ranquear(atributosDoPedido(chaves), obras.map(atributosDaObra));
     return { semelhantes: recompor(resultados, obras), fator_faixa: fatorFaixa };
+  }
+
+  private async comuns(ator: Ator, acesso: Acesso, chaves: Chaves) {
+    if (!this.d.catalogo) throw new BuscaIndisponivel(MENSAGEM_FONTE.comum);
+    const modelos = await this.d.catalogo.modelos(ator, acesso, chaves.tipologia, LIMITE_MODELOS);
+    if (!modelos.length) return [];
+    const resultados = await this.d.ranking.ranquear(atributosDoPedido(chaves), modelos.map(atributosDoModelo));
+    return recomporModelos(resultados, modelos);
   }
 
   /**
@@ -64,7 +106,9 @@ export class PlanejamentoService {
    * entendimento lança `IaErro`; falha no comentário deixa `resposta` nula com a lista válida; falha de ferramenta volta
    * ao modelo como erro, nunca como resultado vazio.
    */
-  async assistente(ator: Ator, acesso: Acesso, pergunta: string, anexos: Anexo[] = []): Promise<RespostaDoAssistente> {
+  async assistente(
+    ator: Ator, acesso: Acesso, pergunta: string, anexos: Anexo[] = [], base: Base = BASE_PADRAO,
+  ): Promise<RespostaDoAssistente> {
     const leituras = await this.lerAnexos(anexos);
     const digitado = anexos.length ? pedidoDigitado(pergunta) : pergunta;
     const lidas = leituras.filter(({ estado }) => estado === "lida");
@@ -97,23 +141,25 @@ export class PlanejamentoService {
       : prefixo(aparar(leituras[origem.anexo - 1].texto ?? ""), LIMITE_TEXTO_ANEXO));
     const pedido = pedidoDasFontes(
       fontes.flatMap(({ origem, dados }) => (origem ? [{ origem, dados, texto: textoDa(origem) }] : [])), acesso.empresa,
+      this.d.segredoDaRevisao,
     );
     const { chaves } = consolidado;
     const pendencias = [...pendenciasDeLeitura(leituras), ...consolidado.pendencias];
 
-    const resultado = await this.semelhantes(ator, acesso, chaves);
+    const resultado = await this.semelhantes(ator, acesso, chaves, base);
 
-    const tecnico = await this.d.dados.contextoTecnico(ator, acesso, resultado.semelhantes.map(({ obra }) => obra.id));
+    const tecnico = await this.d.dados.contextoTecnico(ator, acesso, idsPrivados(resultado.semelhantes));
     const dados: Json = {
       pedido: pergunta,
       chaves_da_busca: chavesParaIa(chaves),
       faixa_usada: resultado.fator_faixa,
       obras_semelhantes: resumoDasObras(resultado, tecnico, Boolean(this.d.acervo)),
+      ...baseParaIa(resultado),
       ...(anexos.length ? { anexos: leituras.map(({ numero, nome }) => ({ numero, nome })) } : {}),
       ...(pendencias.length ? { pendencias_do_pedido: jsonPlano(pendencias as unknown as Json) } : {}),
     };
     const mensagens: Mensagem[] = [{ role: "user", content: [{ text: instrucaoDaResposta(dados) }] }];
-    const sessao: Sessao = { ator, acesso, pergunta, anexos, leituras, precosLiberados: false };
+    const sessao: Sessao = { ator, acesso, pergunta, anexos, leituras, base, precosLiberados: false };
     let resposta: string | null = null;
     let chamadas = 0;
     try {
@@ -153,12 +199,15 @@ export class PlanejamentoService {
       campos: consolidado.campos,
       pendencias,
       pedido,
+      base: resultado.base,
+      fontes_indisponiveis: resultado.fontes_indisponiveis,
+      lacunas: resultado.lacunas,
     };
   }
 
   /** Nova revisão do pedido com as correções do usuário. A empresa é a do acesso, nunca a do corpo. */
   revisarPedido(acesso: Acesso, revisao: unknown, correcoes: unknown, especificacoes: unknown): { pedido: PedidoRevisavel; invalidados: Resultado[] } {
-    return revisar(revisao, correcoes, especificacoes, acesso.empresa);
+    return revisar(revisao, correcoes, especificacoes, acesso.empresa, this.d.segredoDaRevisao);
   }
 
   /** Lê cada anexo uma vez, antes da busca. Arquivo ilegível ou leitor fora do ar viram estado; erro inesperado propaga. */
@@ -230,15 +279,16 @@ export class PlanejamentoService {
     }
   }
 
-  private async executarParecidas({ ator, acesso, pergunta }: Sessao, entrada: Record<string, unknown>): Promise<Json> {
+  private async executarParecidas({ ator, acesso, pergunta, base }: Sessao, entrada: Record<string, unknown>): Promise<Json> {
     const chaves = await chavesDaIa(entrada, pergunta, this.d.validarChaves);
-    const resultado = await this.semelhantes(ator, acesso, chaves);
-    const tecnico = await this.d.dados.contextoTecnico(ator, acesso, resultado.semelhantes.map(({ obra }) => obra.id));
+    const resultado = await this.semelhantes(ator, acesso, chaves, base);
+    const tecnico = await this.d.dados.contextoTecnico(ator, acesso, idsPrivados(resultado.semelhantes));
     return jsonPlano({
       chaves_da_busca: chavesParaIa(chaves),
       faixa_usada: resultado.fator_faixa,
       obras_semelhantes: resumoDasObras(resultado, tecnico, true),
-      ...(resultado.semelhantes.length ? {} : { aviso: "nenhuma obra semelhante encontrada na base da empresa" }),
+      ...baseParaIa(resultado),
+      ...(resultado.semelhantes.length ? {} : { aviso: AVISO_SEM_OBRAS[base] }),
     });
   }
 
@@ -327,8 +377,25 @@ interface Sessao {
   anexos: Anexo[];
   /** Leitura feita antes da busca, na mesma ordem dos anexos: `ler_anexo` não relê o arquivo. */
   leituras: LeituraDeAnexo[];
+  /** A base escolhida no pedido vale também para a ferramenta `obras_parecidas`. */
+  base: Base;
   /** Uma consulta de preço devolveu valores ou o BDI foi aplicado: só então o comentário pode citar preço. */
   precosLiberados: boolean;
+}
+
+const AVISO_SEM_OBRAS: Record<Base, string> = {
+  minhas: "nenhuma obra semelhante encontrada na base da empresa",
+  comum: "nenhuma obra-modelo semelhante encontrada na base comum",
+  ambas: "nenhuma obra semelhante encontrada na base da empresa nem na base comum",
+};
+
+/** Base e fontes fora do ar só vão para a IA quando saem do padrão, para o pedido em `minhas` continuar igual. */
+function baseParaIa({ base, fontes_indisponiveis, lacunas, semelhantes }: ObrasSemelhantes): Record<string, Json> {
+  return {
+    ...(base === BASE_PADRAO ? {} : { base_consultada: base }),
+    ...(fontes_indisponiveis.length ? { fontes_indisponiveis: fontes_indisponiveis.map(({ fonte, mensagem }) => ({ fonte, mensagem })) } : {}),
+    ...(semelhantes.length || !lacunas.length ? {} : { dados_que_faltam: [...lacunas] }),
+  };
 }
 
 const resultadoComErro = (toolUseId: unknown, erro: string): Bloco => ({

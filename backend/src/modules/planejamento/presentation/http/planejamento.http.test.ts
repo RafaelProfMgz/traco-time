@@ -10,7 +10,7 @@ import { ErroAcesso } from "../../../empresa/domain/acesso";
 import { FastApiExceptionFilter, legacyJsonBody, legacyValidation } from "../../../../infra/http/http";
 import { ArquivoInvalido, PedidosPublico } from "../../../pedidos/pedidos.module";
 import {
-  ATOR, AcervoFalso, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso,
+  ATOR, AcervoFalso, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, SEGREDO, CatalogoFalso,
 } from "../../application/dobles";
 import { PlanejamentoService } from "../../application/planejamento.service";
 import { AnexoIndisponivel } from "../../domain/ferramentas";
@@ -34,8 +34,11 @@ async function subir() {
   })));
   const modelo = new ModeloFalso();
   const leitor = new LeitorFalso({ "memorial.pdf": "Galpão de 1000 m²" });
+  const catalogo = new CatalogoFalso([{
+    modelo_versao_id: "7", titulo: "Galpão-modelo", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
+  }]);
   const servico = new PlanejamentoService({
-    dados, candidatos, ranking, modelo, validarChaves, nomeDoModelo: "modelo-teste", anexos: leitor, acervo: new AcervoFalso(),
+    dados, candidatos, ranking, modelo, validarChaves, catalogo, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO, anexos: leitor, acervo: new AcervoFalso(),
   });
   const pedidos = {
     validarNome: (nome: string) => {
@@ -80,7 +83,7 @@ async function subir() {
     const resposta = await fetch(`http://127.0.0.1:${port}/planejamento/assistente`, { method: "POST", headers: cabecalhos, body: formulario });
     return { status: resposta.status, corpo: await resposta.json() as unknown };
   };
-  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor };
+  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor, catalogo };
 }
 
 test("HTTP semelhantes: 200 com a resposta do legado, decimais do pedido convertidos e empresa isolada", async (t) => {
@@ -95,8 +98,13 @@ test("HTTP semelhantes: 200 com a resposta do legado, decimais do pedido convert
         comprimento: "50", largura: null, altura: null, capacidade: null, fundacao: "Sapata", arquivo: "orc.xlsx",
       },
       similaridade: 88, comparados: [{ campo: "Área construída", diferenca_pct: -79.16666666666666 }], ausentes: [],
+      origem: "privada", modelo_versao_id: null,
     }],
     fator_faixa: null,
+    base: "minhas",
+    fontes_indisponiveis: [],
+    lacunas: ["capacidade", "largura", "altura", "fundacao"],
+    revisao_id: null,
   });
   assert.deepEqual(ranking.chamadas[0].chaves, {
     tipologia: "Galpão", area: 4800, capacidade: null, comprimento: 48, largura: null, altura: null, fundacao: null, uf: "SP",
@@ -160,7 +168,8 @@ test("HTTP assistente: Bedrock fora do ar é 503; pergunta inválida é 422; res
   const ok = await chamar("assistente", { pergunta: "galpão de 1000 m²" });
   assert.equal(ok.status, 200);
   const corpo = ok.corpo as Record<string, unknown>;
-  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido"]);
+  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido",
+    "base", "fontes_indisponiveis", "lacunas"]);
   assert.deepEqual(corpo.campos, {
     tipologia: { valor: "Galpão", unidade: null, origens: [{ fonte: "pedido" }] },
     area: { valor: "1000.5", unidade: "m²", origens: [{ fonte: "pedido" }] },
@@ -332,4 +341,47 @@ test("HTTP semelhantes: revisao_id do pedido volta na resposta para rastreio", a
   assert.equal((ok.corpo as { revisao_id: string }).revisao_id, revisao);
   const invalido = await chamar("semelhantes", { tipologia: "Galpão", revisao_id: "abc" });
   assert.deepEqual((invalido.corpo as { detail: { loc: unknown[] }[] }).detail.map(({ loc }) => loc), [["body", "revisao_id"]]);
+});
+
+test("HTTP semelhantes: base escolhe a fonte, inválida é 422 e fonte fora do ar vem em fontes_indisponiveis", async (t) => {
+  const { app, chamar, catalogo } = await subir();
+  t.after(() => app.close());
+  const comum = await chamar("semelhantes", { tipologia: "Galpão", base: "comum" });
+  assert.equal(comum.status, 200);
+  const corpo = comum.corpo as { base: string; semelhantes: { origem: string; modelo_versao_id: string | null; obra: { id: number | null; nome: string } }[] };
+  assert.equal(corpo.base, "comum");
+  assert.deepEqual(corpo.semelhantes.map((s) => [s.origem, s.obra.id, s.obra.nome, s.modelo_versao_id]), [["comum", null, "Galpão-modelo", "7"]]);
+
+  const nula = await chamar("semelhantes", { tipologia: "Galpão", base: null });
+  assert.equal((nula.corpo as { base: string }).base, "minhas");
+
+  const invalida = await chamar("semelhantes", { tipologia: "Galpão", base: "todas" });
+  assert.equal(invalida.status, 422);
+  assert.deepEqual((invalida.corpo as { detail: { type: string; loc: unknown[] }[] }).detail.map(({ type, loc }) => [type, loc]),
+    [["literal_error", ["body", "base"]]]);
+
+  catalogo.indisponivel = true;
+  const ambas = await chamar("semelhantes", { tipologia: "Galpão", base: "ambas" });
+  assert.equal(ambas.status, 200);
+  assert.deepEqual((ambas.corpo as { fontes_indisponiveis: unknown }).fontes_indisponiveis,
+    [{ fonte: "comum", mensagem: "Base comum temporariamente indisponível" }]);
+  const soComum = await chamar("semelhantes", { tipologia: "Galpão", base: "comum" });
+  assert.deepEqual([soComum.status, soComum.corpo], [503, { detail: "Busca temporariamente indisponível" }]);
+});
+
+test("HTTP assistente: base no multipart chega à busca", async (t) => {
+  const { app, chamarMultipart, modelo, catalogo } = await subir();
+  t.after(() => app.close());
+  modelo.respostas.push(
+    { mensagem: { role: "assistant", content: [{ toolUse: { toolUseId: "t0", name: "montar_busca", input: { tipologia: "Galpão" } } }] }, parada: "tool_use" },
+    { mensagem: { role: "assistant", content: [{ text: "ok" }] }, parada: "end_turn" },
+  );
+  const formulario = new FormData();
+  formulario.append("pergunta", "galpão de 1000 m²");
+  formulario.append("base", "comum");
+  formulario.append("anexos", new Blob(["Galpão de 1000 m²"]), "memorial.pdf");
+  const r = await chamarMultipart(formulario);
+  assert.equal(r.status, 200);
+  assert.equal((r.corpo as { base: string }).base, "comum");
+  assert.equal(catalogo.chamadas.length, 1);
 });

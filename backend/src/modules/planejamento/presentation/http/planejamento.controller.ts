@@ -11,7 +11,7 @@ import type { Ator } from "../../../empresa/application/empresa.service";
 import { AtorAtual, EmpresaAtiva, ErroAcessoFilter, FirebaseGuard } from "../../../empresa/presentation/http/acesso.http";
 import { PlanejamentoService } from "../../application/planejamento.service";
 import {
-  BuscaIndisponivel, DETALHE_ASSISTENTE_INDISPONIVEL, DETALHE_BUSCA_INDISPONIVEL, DETALHE_LEITURA_INDISPONIVEL,
+  BASE_PADRAO, BuscaIndisponivel, DETALHE_ASSISTENTE_INDISPONIVEL, DETALHE_BUSCA_INDISPONIVEL, DETALHE_LEITURA_INDISPONIVEL,
   DETALHE_RANKING_INDISPONIVEL, IaErro, LeituraIndisponivel, LeituraPendente, PERMISSAO_PLANEJAR, RankingIndisponivel,
   RankingNaoFinito,
 } from "../../domain/planejamento";
@@ -101,8 +101,8 @@ export class PlanejamentoController {
     const acesso = await this.planejamento.acessar(ator, empresa);
     const dto = await validarCorpo(ChavesDoPedidoDto, corpo);
     try {
-      const resultado = await this.planejamento.semelhantes(ator, acesso, chavesDoDto(dto));
-      return dto.revisao_id ? { ...resultado, revisao_id: dto.revisao_id } : resultado;
+      const resultado = await this.planejamento.semelhantes(ator, acesso, chavesDoDto(dto), dto.base ?? BASE_PADRAO);
+      return { ...resultado, revisao_id: dto.revisao_id ?? null };
     } catch (erro) {
       if (erro instanceof RankingNaoFinito) throw naoFinito(corpo);
       throw erro;
@@ -132,10 +132,10 @@ export class PlanejamentoController {
     @UploadedFiles() arquivos?: ArquivoEnviado[],
   ) {
     const acesso = await this.planejamento.acessar(ator, empresa);
-    const { pergunta } = await validarCorpo(PerguntaAoAssistenteDto, corpo);
+    const { pergunta, base } = await validarCorpo(PerguntaAoAssistenteDto, corpo);
     const anexos = anexosDoEnvio(arquivos);
     try {
-      return await this.planejamento.assistente(ator, acesso, pergunta, anexos);
+      return await this.planejamento.assistente(ator, acesso, pergunta, anexos, base ?? BASE_PADRAO);
     } catch (erro) {
       if (erro instanceof RankingNaoFinito) throw naoFinito(corpo);
       if (erro instanceof LeituraPendente) throw new UnprocessableEntityException({ detail: erro.message });

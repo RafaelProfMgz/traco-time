@@ -35,6 +35,9 @@ x-backend-env: &backend-env
   MEILI_INDEX: ${MEILI_INDEX:-traco_itens}
   SIMILARIDADE_URL: http://similaridade:8001
   PROCESSAMENTO_URL: http://processamento:8002
+  # Chave do HMAC da revisão do pedido (Planejar). Vazia em APP_ENV=local usa um valor fixo de desenvolvimento;
+  # fora do local a API não sobe sem ela.
+  PLANEJAMENTO_REVISAO_SEGREDO: ${PLANEJAMENTO_REVISAO_SEGREDO:-}
   # Central administrativa (/admin): vazias fecham a central. Na EC2 vêm do segredo traco-hml/ec2-env.
   # ADMIN_AWS_* (só leitura: Cost Explorer e CloudWatch) é opcional: sem ela vale a chave BEDROCK_AWS_*. Ver infra/README-ADMIN.md.
   ADMIN_PLATAFORMA_UIDS: ${ADMIN_PLATAFORMA_UIDS:-}

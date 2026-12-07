@@ -8,10 +8,12 @@ import { PedidosModule, PedidosPublico } from "../pedidos/pedidos.module";
 import { PlanejamentoService } from "./application/planejamento.service";
 import { AcervoDoModulo } from "./infra/acervo-planejamento";
 import { CandidatosDaBusca } from "./infra/candidatos-busca";
+import { CatalogoDoAcervo } from "./infra/catalogo-comum";
 import { ItensDaBusca } from "./infra/itens-busca";
 import { LeitorDeAnexoDePedidos } from "./infra/leitor-anexo";
 import { ModeloBedrock } from "./infra/modelo-linguagem";
 import { PlanejamentoPostgres } from "./infra/planejamento-postgres";
+import { segredoDaRevisao } from "./infra/segredo-revisao";
 import { SimilaridadeHttp } from "./infra/similaridade-http";
 import { PodePlanejar, ReceberAnexos } from "./presentation/http/anexos.http";
 import { validarChaves } from "./presentation/http/planejamento.dto";
@@ -34,6 +36,7 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
         candidatos: new CandidatosDaBusca(busca),
         itens: new ItensDaBusca(busca),
         acervo: new AcervoDoModulo(acervo),
+        catalogo: new CatalogoDoAcervo(acervo),
         anexos: new LeitorDeAnexoDePedidos(pedidos),
         ranking: new SimilaridadeHttp({
           url: config.similaridadeUrl,
@@ -42,6 +45,7 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
           maxRespostaBytes: config.similaridadeMaxRespostaBytes,
         }),
         modelo: new ModeloBedrock(config),
+        segredoDaRevisao: segredoDaRevisao(),
         validarChaves,
         nomeDoModelo: config.bedrockModelo,
         avisar: (mensagem) => logger.warn(mensagem, "Assistente"),

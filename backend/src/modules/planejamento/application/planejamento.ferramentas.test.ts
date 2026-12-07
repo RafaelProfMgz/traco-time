@@ -9,7 +9,7 @@ import {
 import type { ObraReferencia } from "../domain/planejamento";
 import {
   ATOR, AcervoFalso, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, ItensFalsos, LeitorFalso, ModeloFalso,
-  RankingFalso, validarChavesFalso, type ObraFalsa, type PrecoFalso,
+  RankingFalso, validarChavesFalso, type ObraFalsa, type PrecoFalso, SEGREDO,
 } from "./dobles";
 import { PlanejamentoService } from "./planejamento.service";
 
@@ -51,7 +51,7 @@ function montar({ tecnico, itensDaObra, textos }: Opcoes = {}) {
   const avisos: string[] = [];
   const servico = new PlanejamentoService({
     dados, candidatos, ranking, modelo, itens, acervo, anexos: leitor, validarChaves: validarChavesFalso,
-    nomeDoModelo: "modelo-teste", avisar: (m) => avisos.push(m),
+    nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO, avisar: (m) => avisos.push(m),
   });
   return { servico, modelo, ranking, acervo, leitor, avisos, itens };
 }

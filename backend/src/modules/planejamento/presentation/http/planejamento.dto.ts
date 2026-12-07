@@ -1,14 +1,18 @@
 import { UnprocessableEntityException } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
-import { IsArray, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsArray, IsIn, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { legacyValidation } from "../../../../infra/http/http";
 import { IsPydanticDecimal } from "../../../../infra/http/pydantic";
 import type { ValidarChaves } from "../../domain/assistente";
 import { MAX_ESPECIFICACOES } from "../../domain/pedido";
-import type { Chaves } from "../../domain/planejamento";
+import { BASES, BASE_PADRAO, type Base, type Chaves } from "../../domain/planejamento";
 import { PedidoRevisavelResposta } from "./planejamento.response";
 
 const UF = /^[A-Z]{2}$/;
+
+export const DESCRICAO_BASE = "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) "
+  + "ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).";
+const baseDaBusca = () => ApiPropertyOptional({ type: String, nullable: true, enum: [...BASES], default: BASE_PADRAO, description: DESCRICAO_BASE });
 const REVISAO = /^[0-9a-f]{64}$/;
 const medida = (maximo: number, description?: string) => ApiPropertyOptional({
   anyOf: [{ type: "number", minimum: 0, maximum: maximo }, { type: "string" }, { type: "null" }],
@@ -37,6 +41,8 @@ export class ChavesDoPedidoDto {
     description: "Revisão do pedido que originou estas chaves. Só volta na resposta, para rastreio; não muda a busca.",
   })
   @IsOptional() @IsString() @Matches(REVISAO) revisao_id?: string | null;
+
+  @baseDaBusca() @IsOptional() @IsIn([...BASES]) base?: Base | null;
 }
 
 @ApiSchema({
@@ -84,6 +90,8 @@ export class RevisarPedidoDto {
 export class PerguntaAoAssistenteDto {
   @ApiProperty({ type: String, minLength: 3, maxLength: 2000, description: "Pedido em texto livre" })
   @IsString() @MinLength(3) @MaxLength(2000) pergunta!: string;
+
+  @baseDaBusca() @IsOptional() @IsIn([...BASES]) base?: Base | null;
 }
 
 type Detalhe = { loc?: unknown[] }[];

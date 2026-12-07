@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { aparar, ehObjeto, prefixo } from "./assistente";
 import { normalizar, type Origem } from "./consolidacao";
 import { comparar, enxuto, lerRacional, multiplicar, type Racional } from "./decimal";
@@ -303,7 +303,7 @@ function citacao(fonte: FonteDoPedido, campo: CampoDoPedido): ValorDoPedido | nu
 const mensagemDoConflito = (campo: CampoDoPedido) => `As fontes do pedido divergem em ${campo}: qual valor vale?`;
 
 /** Pedido revisável com o que cada fonte informou. Valores diferentes entre fontes viram conflito; campo sem fonte fica `null`. */
-export function pedidoDasFontes(fontes: FonteDoPedido[], empresa: string): PedidoRevisavel {
+export function pedidoDasFontes(fontes: FonteDoPedido[], empresa: string, segredo: string): PedidoRevisavel {
   const campos = Object.fromEntries(CAMPOS_DO_PEDIDO.map((campo) => [campo, null])) as PedidoRevisavel["campos"];
   const conflitos: ConflitoDoPedido[] = [];
   for (const campo of CAMPOS_DO_PEDIDO) {
@@ -329,7 +329,7 @@ export function pedidoDasFontes(fontes: FonteDoPedido[], empresa: string): Pedid
       });
     }
   }
-  return comRevisao({ campos, especificacoes, conflitos }, null, empresa);
+  return comRevisao({ campos, especificacoes, conflitos }, null, empresa, segredo);
 }
 
 /* ---------- revisão ---------- */
@@ -337,11 +337,12 @@ export function pedidoDasFontes(fontes: FonteDoPedido[], empresa: string): Pedid
 type Conteudo = Pick<PedidoRevisavel, "campos" | "especificacoes" | "conflitos">;
 
 /**
- * Hash do conteúdo normalizado: empresa, valor, unidade e natureza de cada campo, conflitos e especificações. A origem
- * não entra: o mesmo pedido lido de texto, CSV ou PDF e confirmado dá a mesma revisão. A empresa entra: a revisão de uma
- * empresa não confere em outra.
+ * HMAC-SHA256, com o segredo do servidor, do conteúdo normalizado: empresa, valor, unidade e natureza de cada campo,
+ * conflitos e especificações. A origem não entra: o mesmo pedido lido de texto, CSV ou PDF e confirmado dá a mesma
+ * revisão. A empresa entra: a revisão de uma empresa não confere em outra. Sem o segredo, o cliente não consegue
+ * fabricar uma revisão que o servidor aceite.
  */
-export function idDaRevisao(conteudo: Conteudo, empresa: string): string {
+export function idDaRevisao(conteudo: Conteudo, empresa: string, segredo: string): string {
   const resumo = (v: ValorDoPedido) => [v.valor, v.unidade, v.natureza];
   const canonico = [
     "traco-pedido-1",
@@ -351,13 +352,13 @@ export function idDaRevisao(conteudo: Conteudo, empresa: string): string {
       .map(({ campo, valores }) => [campo, valores.map((v) => JSON.stringify(resumo(v))).sort()]),
     conteudo.especificacoes.map(({ texto, natureza }) => JSON.stringify([texto, natureza])).sort(),
   ];
-  return createHash("sha256").update(JSON.stringify(canonico)).digest("hex");
+  return createHmac("sha256", segredo).update(JSON.stringify(canonico)).digest("hex");
 }
 
-function comRevisao(conteudo: Conteudo, anterior: string | null, empresa: string): PedidoRevisavel {
+function comRevisao(conteudo: Conteudo, anterior: string | null, empresa: string, segredo: string): PedidoRevisavel {
   const emConflito = new Set(conteudo.conflitos.map(({ campo }) => campo));
   return {
-    revisao_id: idDaRevisao(conteudo, empresa),
+    revisao_id: idDaRevisao(conteudo, empresa, segredo),
     revisao_anterior: anterior,
     campos: conteudo.campos,
     especificacoes: conteudo.especificacoes,
@@ -432,7 +433,7 @@ function lerLista(bruto: unknown, maximo: number, loc: Loc): unknown[] {
 }
 
 /** Lê a revisão enviada e confere o `revisao_id` contra o conteúdo e a empresa ativa. */
-export function lerRevisao(bruto: unknown, empresa: string): PedidoRevisavel {
+export function lerRevisao(bruto: unknown, empresa: string, segredo: string): PedidoRevisavel {
   const loc: Loc = ["body", "revisao"];
   if (!ehObjeto(bruto)) return invalida(loc, "deve ser um objeto", bruto);
   const id = typeof bruto.revisao_id === "string" && REVISAO.test(bruto.revisao_id)
@@ -462,8 +463,8 @@ export function lerRevisao(bruto: unknown, empresa: string): PedidoRevisavel {
     return { campo, mensagem: mensagemDoConflito(campo), valores };
   });
   if (new Set(conflitos.map(({ campo }) => campo)).size !== conflitos.length) invalida([...loc, "conflitos"], "campo repetido", bruto.conflitos);
-  const pedido = comRevisao({ campos, especificacoes, conflitos }, anterior, empresa);
-  if (pedido.revisao_id !== id) {
+  const pedido = comRevisao({ campos, especificacoes, conflitos }, anterior, empresa, segredo);
+  if (!timingSafeEqual(Buffer.from(pedido.revisao_id, "hex"), Buffer.from(id, "hex"))) {
     invalida([...loc, "revisao_id"], "A revisão não confere com revisao_id nesta empresa. Envie a revisão como o servidor a devolveu.", id);
   }
   return pedido;
@@ -498,9 +499,9 @@ function lerCorrecoes(bruto: unknown): [CampoDoPedido, { valor: unknown; unidade
  * que volta a ser lacuna. Mesma entrada, mesma revisão; sem mudança, devolve a anterior.
  */
 export function revisar(
-  revisao: unknown, correcoes: unknown, especificacoes: unknown, empresa: string,
+  revisao: unknown, correcoes: unknown, especificacoes: unknown, empresa: string, segredo: string,
 ): { pedido: PedidoRevisavel; invalidados: Resultado[] } {
-  const anterior = lerRevisao(revisao, empresa);
+  const anterior = lerRevisao(revisao, empresa, segredo);
   const aplicar = lerCorrecoes(correcoes);
   const campos = Object.fromEntries(CAMPOS_DO_PEDIDO.map((campo) => {
     const valor = anterior.campos[campo];
@@ -528,7 +529,7 @@ export function revisar(
     lista = [...new Map(textos.map((texto) => [normalizar(texto), texto])).values()]
       .map((texto) => ({ texto, natureza: "confirmado" as const, origem: { fonte: "usuario" as const } }));
   }
-  const pedido = comRevisao({ campos, especificacoes: lista, conflitos }, anterior.revisao_id, empresa);
+  const pedido = comRevisao({ campos, especificacoes: lista, conflitos }, anterior.revisao_id, empresa, segredo);
   if (pedido.revisao_id === anterior.revisao_id) return { pedido: { ...pedido, revisao_anterior: anterior.revisao_anterior }, invalidados: [] };
   return { pedido, invalidados: RESULTADOS.filter((r) => invalidos.has(r)) };
 }

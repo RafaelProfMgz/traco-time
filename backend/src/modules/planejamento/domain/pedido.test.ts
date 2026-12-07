@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { enxuto } from "./decimal";
-import { RevisaoInvalida, lerMedida, lerNumero, lerRevisao, pedidoDasFontes, revisar } from "./pedido";
+import { createHash } from "node:crypto";
+import { RevisaoInvalida, idDaRevisao, lerMedida, lerNumero, lerRevisao, pedidoDasFontes, revisar } from "./pedido";
 
+const SEGREDO = "segredo-dos-testes-de-unidade-da-revisao";
 const EMPRESA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OUTRA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const numero = (texto: string) => {
@@ -33,7 +35,7 @@ test("pedido: medidas convertidas para a unidade do campo, com o original guarda
 const fonte = (texto: string, dados: Record<string, unknown>) => ({ origem: { fonte: "pedido" as const }, texto, dados });
 
 test("pedido: valor que não aparece no texto da fonte é inferido; campo sem fonte é lacuna", () => {
-  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT", area: 500 })], EMPRESA);
+  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT", area: 500 })], EMPRESA, SEGREDO);
   assert.equal(pedido.campos.tipologia?.natureza, "declarado");
   assert.deepEqual(pedido.campos.tipologia?.origem, { fonte: "pedido", trecho: "Galpão em MT" });
   assert.deepEqual(pedido.campos.area, {
@@ -45,17 +47,29 @@ test("pedido: valor que não aparece no texto da fonte é inferido; campo sem fo
 });
 
 test("pedido: a revisão de uma empresa não confere em outra", () => {
-  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT" })], EMPRESA);
-  assert.deepEqual(lerRevisao(structuredClone(pedido), EMPRESA), pedido);
-  assert.throws(() => revisar(pedido, { uf: { valor: "GO" } }, undefined, OUTRA),
+  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT" })], EMPRESA, SEGREDO);
+  assert.deepEqual(lerRevisao(structuredClone(pedido), EMPRESA, SEGREDO), pedido);
+  assert.throws(() => revisar(pedido, { uf: { valor: "GO" } }, undefined, OUTRA, SEGREDO),
     (erro) => erro instanceof RevisaoInvalida && erro.loc.join(".") === "body.revisao.revisao_id");
 });
 
+test("pedido: revisao_id é HMAC do servidor; hash sem o segredo ou com outro segredo é recusado", () => {
+  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT" })], EMPRESA, SEGREDO);
+  assert.equal(idDaRevisao(pedido, EMPRESA, SEGREDO), pedido.revisao_id);
+  assert.notEqual(idDaRevisao(pedido, EMPRESA, `${SEGREDO}-outro`), pedido.revisao_id);
+  const recusa = (erro: unknown) => erro instanceof RevisaoInvalida && erro.loc.join(".") === "body.revisao.revisao_id";
+  const comId = (revisao_id: string) => ({ ...structuredClone(pedido), revisao_id });
+  const semSegredo = createHash("sha256").update(JSON.stringify(pedido.campos)).digest("hex");
+  assert.throws(() => lerRevisao(comId(semSegredo), EMPRESA, SEGREDO), recusa);
+  assert.throws(() => lerRevisao(comId(idDaRevisao(pedido, EMPRESA, "segredo-de-quem-forjou-a-revisao-000")), EMPRESA, SEGREDO), recusa);
+  assert.throws(() => lerRevisao(structuredClone(pedido), EMPRESA, `${SEGREDO}-trocado`), recusa);
+});
+
 test("pedido: correção inválida ou campo desconhecido é recusado com o local do erro", () => {
-  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT" })], EMPRESA);
+  const pedido = pedidoDasFontes([fonte("Galpão em MT", { tipologia: "Galpão", uf: "MT" })], EMPRESA, SEGREDO);
   const local = (correcoes: unknown) => {
     try {
-      revisar(pedido, correcoes, undefined, EMPRESA);
+      revisar(pedido, correcoes, undefined, EMPRESA, SEGREDO);
     } catch (erro) {
       return erro instanceof RevisaoInvalida ? erro.loc.join(".") : "outro";
     }
@@ -68,8 +82,8 @@ test("pedido: correção inválida ou campo desconhecido é recusado com o local
 });
 
 test("pedido: apagar um campo devolve a lacuna e invalida os dependentes", () => {
-  const pedido = pedidoDasFontes([fonte("Galpão de 1.000 m² em MT", { tipologia: "Galpão", uf: "MT", area: 1000 })], EMPRESA);
-  const { pedido: novo, invalidados } = revisar(pedido, { area: null }, undefined, EMPRESA);
+  const pedido = pedidoDasFontes([fonte("Galpão de 1.000 m² em MT", { tipologia: "Galpão", uf: "MT", area: 1000 })], EMPRESA, SEGREDO);
+  const { pedido: novo, invalidados } = revisar(pedido, { area: null }, undefined, EMPRESA, SEGREDO);
   assert.equal(novo.campos.area, null);
   assert.ok(novo.lacunas.includes("area"));
   assert.deepEqual(invalidados, ["semelhantes", "volume", "itens_por_m2"]);
