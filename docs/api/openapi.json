@@ -13985,11 +13985,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Erro"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error, ou `{\"detail\": string}` quando um anexo é inválido ou não tem texto legível"
           },
           "503": {
             "content": {
@@ -13999,7 +14006,7 @@
                 }
               }
             },
-            "description": "Autenticação não configurada no servidor"
+            "description": "Autenticação não configurada no servidor, ou leitura de anexos indisponível no momento"
           }
         },
         "security": [
