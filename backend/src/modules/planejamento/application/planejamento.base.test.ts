@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ErroAcesso } from "../../empresa/domain/acesso";
 import {
-  BuscaIndisponivel, MENSAGEM_FONTE, MINIMO_REFERENCIAS, type Chaves, type ModeloComum, type ObraReferencia,
+  BuscaIndisponivel, ComumSemPermissao, MENSAGEM_COMUM_SEM_PERMISSAO, MENSAGEM_FONTE, MINIMO_REFERENCIAS, type Chaves, type ModeloComum, type ObraReferencia,
 } from "../domain/planejamento";
 import {
   ATOR, CandidatosFalsos, CatalogoFalso, DadosFalsos, EMPRESA_A, EMPRESA_B, ModeloFalso, RankingFalso, SEGREDO, validarChavesFalso,
@@ -20,7 +21,7 @@ const obra = (id: number, empresa: string): ObraReferencia & { empresa: string }
   comprimento: null, largura: null, altura: null, capacidade: null, fundacao: null, arquivo: null, empresa,
 });
 const MODELO: ModeloComum = {
-  modelo_versao_id: "7", titulo: "Galpão-modelo de teste", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
+  modelo_versao_id: 7, titulo: "Galpão-modelo de teste", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
 };
 
 function montar(obras = [obra(1, EMPRESA_A), obra(2, EMPRESA_A), obra(3, EMPRESA_B)], modelos = [MODELO]) {
@@ -51,7 +52,7 @@ test("base comum: só o catálogo, igual para A, B e a empresa vazia C; nome e c
   const { servico, candidatos, ranking } = montar();
   for (const empresa of [EMPRESA_A, EMPRESA_B, EMPRESA_C]) {
     const r = await servico.semelhantes(ATOR, acesso(empresa), CHAVES, "comum");
-    assert.deepEqual(resumo(r), [["comum", null, "7"]]);
+    assert.deepEqual(resumo(r), [["comum", null, 7]]);
     assert.deepEqual(r.semelhantes[0].obra, {
       id: null, nome: "Galpão-modelo de teste", tipologia: "Galpão", cidade: null, uf: "MT", ano: null, area_m2: "1000.0000",
       status: "publicada", comprimento: null, largura: null, altura: null, capacidade: null, fundacao: null, arquivo: null,
@@ -67,11 +68,11 @@ test("base comum: só o catálogo, igual para A, B e a empresa vazia C; nome e c
 test("base ambas: privadas primeiro, catálogo completa até o mínimo; A nunca recebe obra de B", async () => {
   const { servico, catalogo } = montar();
   const deA = await servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "ambas");
-  assert.deepEqual(resumo(deA), [["privada", 1, null], ["privada", 2, null], ["comum", null, "7"]]);
+  assert.deepEqual(resumo(deA), [["privada", 1, null], ["privada", 2, null], ["comum", null, 7]]);
   const deB = await servico.semelhantes(ATOR, acesso(EMPRESA_B), CHAVES, "ambas");
-  assert.deepEqual(resumo(deB), [["privada", 3, null], ["comum", null, "7"]]);
+  assert.deepEqual(resumo(deB), [["privada", 3, null], ["comum", null, 7]]);
   const deC = await servico.semelhantes(ATOR, acesso(EMPRESA_C), CHAVES, "ambas");
-  assert.deepEqual(resumo(deC), [["comum", null, "7"]], "empresa vazia recebe o modelo");
+  assert.deepEqual(resumo(deC), [["comum", null, 7]], "empresa vazia recebe o modelo");
   assert.deepEqual(catalogo.chamadas.map(({ empresa }) => empresa), [EMPRESA_A, EMPRESA_B, EMPRESA_C]);
 });
 
@@ -94,13 +95,23 @@ test("fonte fora do ar em ambas aparece em fontes_indisponiveis, nunca como list
   const semIndice = montar();
   semIndice.candidatos.indisponivel = true;
   const s = await semIndice.servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "ambas");
-  assert.deepEqual(resumo(s), [["comum", null, "7"]]);
+  assert.deepEqual(resumo(s), [["comum", null, 7]]);
   assert.deepEqual(s.fontes_indisponiveis, [{ fonte: "privada", mensagem: MENSAGEM_FONTE.privada }]);
 
   semIndice.catalogo.indisponivel = true;
   await assert.rejects(semIndice.servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "ambas"), BuscaIndisponivel, "as duas fora do ar é 503");
   await assert.rejects(semCatalogo.servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "comum"), BuscaIndisponivel);
   await assert.rejects(semIndice.servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "minhas"), BuscaIndisponivel);
+});
+
+test("403 da fonte comum: em ambas vira fonte indisponível; em comum, o 403 volta ao cliente", async () => {
+  const proibido = new ErroAcesso(403, "Sem permissão");
+  const { servico, catalogo } = montar();
+  catalogo.falha = new ComumSemPermissao(proibido);
+  const r = await servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "ambas");
+  assert.deepEqual(resumo(r), [["privada", 1, null], ["privada", 2, null]]);
+  assert.deepEqual(r.fontes_indisponiveis, [{ fonte: "comum", mensagem: MENSAGEM_COMUM_SEM_PERMISSAO }]);
+  await assert.rejects(servico.semelhantes(ATOR, acesso(EMPRESA_A), CHAVES, "comum"), (erro) => erro === proibido);
 });
 
 test("sem catálogo configurado, a base comum é fonte indisponível", async () => {

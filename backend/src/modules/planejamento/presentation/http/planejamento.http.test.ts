@@ -10,8 +10,10 @@ import { ErroAcesso } from "../../../empresa/domain/acesso";
 import { FastApiExceptionFilter, legacyJsonBody, legacyValidation } from "../../../../infra/http/http";
 import { ArquivoInvalido, PedidosPublico } from "../../../pedidos/pedidos.module";
 import {
-  ATOR, AcervoFalso, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, SEGREDO, CatalogoFalso,
+  ATOR, AcervoFalso, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, SEGREDO,
+  CatalogoFalso,
 } from "../../application/dobles";
+import { pedidoDasFontes } from "../../domain/pedido";
 import { PlanejamentoService } from "../../application/planejamento.service";
 import { AnexoIndisponivel } from "../../domain/ferramentas";
 import type { ObraReferencia } from "../../domain/planejamento";
@@ -26,6 +28,16 @@ const obra = (id: number, empresa: string): ObraReferencia & { empresa: string }
   comprimento: "50", largura: null, altura: null, capacidade: null, fundacao: "Sapata", arquivo: "orc.xlsx", empresa,
 });
 
+const GABARITO = {
+  id: 11, versao: 1, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", unidade: "m³", origem: "comum" as const,
+  vigente_desde: "2026-01-01", usa_custo: "filhos" as const, itens: [
+    { tipo: "material" as const, codigo: "CONCRETO-TESTE", descricao: "Concreto de teste", unidade: "m³", coeficiente: "1.0000", especialidade: null,
+      perda_pct: "0", perda_inclusa_no_coeficiente: false, composicao_filha_codigo: null },
+    { tipo: "mao_de_obra" as const, codigo: "MO-TESTE", descricao: "Mão de obra de teste", unidade: "h", coeficiente: "0.5000", especialidade: "concreteiro",
+      perda_pct: "0", perda_inclusa_no_coeficiente: false, composicao_filha_codigo: null },
+  ],
+};
+
 async function subir() {
   const dados = new DadosFalsos([obra(1, EMPRESA_A), obra(2, EMPRESA_B)], PERMISSOES);
   const candidatos = new CandidatosFalsos({ [EMPRESA_A]: [1], [EMPRESA_B]: [2] });
@@ -35,10 +47,12 @@ async function subir() {
   const modelo = new ModeloFalso();
   const leitor = new LeitorFalso({ "memorial.pdf": "Galpão de 1000 m²" });
   const catalogo = new CatalogoFalso([{
-    modelo_versao_id: "7", titulo: "Galpão-modelo", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
+    modelo_versao_id: 7, titulo: "Galpão-modelo", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
   }]);
+  const composicoes = new ComposicoesFalsas({ comum: [GABARITO] });
   const servico = new PlanejamentoService({
     dados, candidatos, ranking, modelo, validarChaves, catalogo, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO, anexos: leitor, acervo: new AcervoFalso(),
+    composicoes,
   });
   const pedidos = {
     validarNome: (nome: string) => {
@@ -83,7 +97,7 @@ async function subir() {
     const resposta = await fetch(`http://127.0.0.1:${port}/planejamento/assistente`, { method: "POST", headers: cabecalhos, body: formulario });
     return { status: resposta.status, corpo: await resposta.json() as unknown };
   };
-  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor, catalogo };
+  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor, catalogo, composicoes };
 }
 
 test("HTTP semelhantes: 200 com a resposta do legado, decimais do pedido convertidos e empresa isolada", async (t) => {
@@ -348,9 +362,9 @@ test("HTTP semelhantes: base escolhe a fonte, inválida é 422 e fonte fora do a
   t.after(() => app.close());
   const comum = await chamar("semelhantes", { tipologia: "Galpão", base: "comum" });
   assert.equal(comum.status, 200);
-  const corpo = comum.corpo as { base: string; semelhantes: { origem: string; modelo_versao_id: string | null; obra: { id: number | null; nome: string } }[] };
+  const corpo = comum.corpo as { base: string; semelhantes: { origem: string; modelo_versao_id: number | null; obra: { id: number | null; nome: string } }[] };
   assert.equal(corpo.base, "comum");
-  assert.deepEqual(corpo.semelhantes.map((s) => [s.origem, s.obra.id, s.obra.nome, s.modelo_versao_id]), [["comum", null, "Galpão-modelo", "7"]]);
+  assert.deepEqual(corpo.semelhantes.map((s) => [s.origem, s.obra.id, s.obra.nome, s.modelo_versao_id]), [["comum", null, "Galpão-modelo", 7]]);
 
   const nula = await chamar("semelhantes", { tipologia: "Galpão", base: null });
   assert.equal((nula.corpo as { base: string }).base, "minhas");
@@ -384,4 +398,44 @@ test("HTTP assistente: base no multipart chega à busca", async (t) => {
   assert.equal(r.status, 200);
   assert.equal((r.corpo as { base: string }).base, "comum");
   assert.equal(catalogo.chamadas.length, 1);
+});
+
+const revisaoDoGabarito = (empresa = EMPRESA_A) => pedidoDasFontes([{
+  origem: { fonte: "pedido" }, texto: "Galpão de 1.000 m² em MT, piso de 0,10 m", dados: { tipologia: "Galpão", area: "1.000 m²", espessura: "0,10 m" },
+}], empresa, SEGREDO);
+
+test("HTTP servicos/calcular: gabarito do piso com fórmula, insumos, horas e geracao_id estável", async (t) => {
+  const { app, chamar, composicoes } = await subir();
+  t.after(() => app.close());
+  const corpo = { revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos: [{ codigo: "PISO-TESTE", medicao: "area_x_espessura" }] };
+  const ok = await chamar("servicos/calcular", corpo);
+  assert.equal(ok.status, 200);
+  const r = ok.corpo as { geracao_id: string; servicos: Record<string, unknown>[] };
+  const [piso] = r.servicos;
+  assert.deepEqual([piso.quantidade_calculada, piso.quantidade_adotada, piso.unidade, piso.conta],
+    ["100.0000", "100.0000", "m³", "1000 m² × 0.1 m = 100.0000 m³"]);
+  assert.deepEqual((piso.insumos as { codigo: string; quantidade: string }[]).map(({ codigo, quantidade }) => [codigo, quantidade]),
+    [["CONCRETO-TESTE", "100.0000"], ["MO-TESTE", "50.0000"]]);
+  assert.deepEqual(piso.horas_por_especialidade, [{ especialidade: "concreteiro", horas: "50.0000" }]);
+  assert.deepEqual(piso.pendencias, []);
+  assert.equal(composicoes.chamadas[0].empresa, EMPRESA_A);
+  const repetida = await chamar("servicos/calcular", corpo);
+  assert.equal((repetida.corpo as { geracao_id: string }).geracao_id, r.geracao_id);
+});
+
+test("HTTP servicos/calcular: composições fora do ar é 503; revisão de outra empresa e entrada inválida são 422", async (t) => {
+  const { app, chamar, composicoes } = await subir();
+  t.after(() => app.close());
+  const servicos = [{ codigo: "PISO-TESTE", medicao: "area_x_espessura" }];
+  composicoes.indisponivel = true;
+  assert.deepEqual(await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos })
+    .then(({ status, corpo }) => [status, corpo]), [503, { detail: "Composições indisponíveis" }]);
+  composicoes.indisponivel = false;
+  const outra = await chamar("servicos/calcular", { revisao: revisaoDoGabarito(EMPRESA_B), data_base: "2026-01-15", servicos });
+  assert.equal(outra.status, 422);
+  assert.deepEqual((outra.corpo as { detail: { loc: unknown[] }[] }).detail[0].loc, ["body", "revisao", "revisao_id"]);
+  const semData = await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "15/01/2026", servicos });
+  assert.deepEqual([semData.status, (semData.corpo as { detail: { loc: unknown[] }[] }).detail[0].loc], [422, ["body", "data_base"]]);
+  const semServicos = await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "2026-01-15" });
+  assert.equal(semServicos.status, 422);
 });

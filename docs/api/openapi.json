@@ -4519,7 +4519,7 @@
           "modelo_versao_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -10015,6 +10015,516 @@
         ],
         "title": "ObraOuModelo",
         "type": "object"
+      },
+      "AjusteManualDoServico": {
+        "type": "object",
+        "properties": {
+          "quantidade": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal em texto, zero ou mais"
+          },
+          "justificativa": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "description": "Quantidade adotada à mão, na unidade da composição, com o motivo.",
+        "required": [
+          "quantidade",
+          "justificativa"
+        ]
+      },
+      "ServicoACalcular": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Código da composição da empresa ou da base comum"
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_x_espessura",
+              "verba"
+            ],
+            "description": "`area_x_espessura`: área × espessura do pedido, em m³. `verba`: 1 vb fixo (ex.: mobilização), não escala com a área."
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "chave_medicao_anterior": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "`chave_medicao` do cálculo anterior deste serviço: diz se a medida mudou e se um ajuste manual precisa de conciliação."
+          }
+        },
+        "description": "Serviço pelo código da composição, com a regra de medição, a quantidade adotada à mão ou as duas (a adotada vale e a calculada fica como alternativa).",
+        "required": [
+          "codigo"
+        ]
+      },
+      "CalcularServicos": {
+        "type": "object",
+        "properties": {
+          "revisao": {
+            "description": "A revisão do pedido como o servidor a devolveu",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PedidoRevisavel"
+              }
+            ]
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "description": "Data-base `AAAA-MM-DD`: escolhe a versão vigente de cada composição"
+          },
+          "servicos": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoACalcular"
+            }
+          }
+        },
+        "required": [
+          "revisao",
+          "data_base",
+          "servicos"
+        ]
+      },
+      "ParametroDaMedicao": {
+        "type": "object",
+        "properties": {
+          "campo": {
+            "type": "string",
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "valor": {
+            "type": "string",
+            "description": "Decimal em texto na unidade normalizada"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ]
+          }
+        },
+        "description": "Medida do pedido usada na conta, com a natureza que ela tinha na revisão.",
+        "required": [
+          "campo",
+          "valor",
+          "unidade",
+          "natureza"
+        ]
+      },
+      "OrigemDoServico": {
+        "type": "object",
+        "properties": {
+          "composicao_id": {
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "versao": {
+            "type": "integer"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "empresa",
+              "comum"
+            ]
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ]
+          }
+        },
+        "description": "Composição usada: id, versão vigente na data-base e se é da empresa ou da base comum.",
+        "required": [
+          "composicao_id",
+          "codigo",
+          "descricao",
+          "versao",
+          "origem",
+          "unidade",
+          "vigente_desde",
+          "usa_custo"
+        ]
+      },
+      "ContribuicaoDoInsumo": {
+        "type": "object",
+        "properties": {
+          "composicao": {
+            "type": "string",
+            "description": "Código da composição que traz o item"
+          },
+          "composicao_versao": {
+            "type": "integer"
+          },
+          "coeficiente": {
+            "type": "string",
+            "description": "Por unidade da composição"
+          },
+          "perda_pct": {
+            "type": "string",
+            "nullable": true
+          },
+          "perda_aplicada": {
+            "type": "boolean",
+            "description": "Falso quando a perda já está no coeficiente ou não foi informada"
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          }
+        },
+        "description": "Uma composição e um item que somaram nesta linha.",
+        "required": [
+          "composicao",
+          "composicao_versao",
+          "coeficiente",
+          "perda_pct",
+          "perda_aplicada",
+          "quantidade"
+        ]
+      },
+      "InsumoCalculado": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          },
+          "origens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContribuicaoDoInsumo"
+            }
+          }
+        },
+        "description": "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade. Composição filha `filhos` entra pelos itens dela; `fechado` entra como uma linha de serviço.",
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "origens"
+        ]
+      },
+      "HorasDaEspecialidade": {
+        "type": "object",
+        "properties": {
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nulo quando a composição não informa"
+          },
+          "horas": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          }
+        },
+        "required": [
+          "especialidade",
+          "horas"
+        ]
+      },
+      "PendenciaDoServico": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "medida_ausente",
+              "medida_em_conflito",
+              "medida_inferida",
+              "unidade_incompativel",
+              "composicao_ausente",
+              "coeficiente_ausente",
+              "perda_invalida",
+              "ciclo",
+              "profundidade_excedida",
+              "conflito_ajuste_manual"
+            ]
+          },
+          "servico": {
+            "type": "string",
+            "nullable": false
+          },
+          "composicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "item": {
+            "type": "string",
+            "nullable": true
+          },
+          "campo": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "mensagem": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "description": "O que falta para avançar, localizado no serviço e, quando cabe, na composição, no item ou no campo do pedido.",
+        "required": [
+          "tipo",
+          "servico",
+          "composicao",
+          "item",
+          "campo",
+          "mensagem"
+        ]
+      },
+      "ServicoCalculado": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_x_espessura",
+              "verba"
+            ]
+          },
+          "quantidade_calculada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto com 4 casas. Nulo sem regra ou com medida pendente."
+          },
+          "quantidade_adotada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto com 4 casas. A do ajuste manual, se houver; senão a calculada."
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "formula": {
+            "type": "string",
+            "nullable": true
+          },
+          "conta": {
+            "type": "string",
+            "nullable": true,
+            "description": "A conta feita, com os valores"
+          },
+          "parametros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParametroDaMedicao"
+            }
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "origem": {
+            "nullable": true,
+            "description": "Nulo quando a composição não foi encontrada",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDoServico"
+              }
+            ]
+          },
+          "custo_pela": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "composicao",
+              "insumos"
+            ],
+            "description": "`composicao`: preço da composição fechada. `insumos`: soma das linhas de `insumos`. Nulo sem composição."
+          },
+          "insumos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsumoCalculado"
+            }
+          },
+          "horas_por_especialidade": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorasDaEspecialidade"
+            }
+          },
+          "chave_medicao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "nullable": true,
+            "description": "Hash da regra e das medidas usadas. Nulo sem regra de medição."
+          },
+          "recalculo": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "inalterado",
+              "medida_alterada"
+            ],
+            "description": "Comparação com `chave_medicao_anterior`. Nulo quando ela não veio."
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoServico"
+            }
+          }
+        },
+        "required": [
+          "codigo",
+          "medicao",
+          "quantidade_calculada",
+          "quantidade_adotada",
+          "unidade",
+          "formula",
+          "conta",
+          "parametros",
+          "ajuste_manual",
+          "origem",
+          "custo_pela",
+          "insumos",
+          "horas_por_especialidade",
+          "chave_medicao",
+          "recalculo",
+          "pendencias"
+        ]
+      },
+      "CalculoDeServicos": {
+        "type": "object",
+        "properties": {
+          "geracao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 da entrada normalizada: a mesma solicitação dá o mesmo id"
+          },
+          "revisao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date"
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoCalculado"
+            }
+          },
+          "afetados": {
+            "description": "Serviços cuja medida mudou desde `chave_medicao_anterior`",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "geracao_id",
+          "revisao_id",
+          "data_base",
+          "servicos",
+          "afetados"
+        ]
       }
     },
     "securitySchemes": {
@@ -15466,6 +15976,116 @@
           }
         ],
         "summary": "Obras Semelhantes",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/servicos/calcular": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.",
+        "operationId": "calcular_servicos_planejamento_servicos_calcular_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalcularServicos"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoDeServicos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor, ou composições indisponíveis (`{\"detail\": \"Composições indisponíveis\"}`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Calcular Servicos",
         "tags": [
           "Planejamento"
         ],
