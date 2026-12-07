@@ -1,0 +1,20 @@
+{
+  "codigo": "galpao-piso-teste",
+  "titulo": "Galpão-modelo de teste",
+  "tipologia": "Galpão",
+  "uf": "MT",
+  "porte_min_m2": "500.0000",
+  "porte_max_m2": "2000.0000",
+  "area_m2": "1000.0000",
+  "data_base": "2026-01",
+  "origem": "Dado fictício do gabarito do piso (docs/api/fixtures/gabarito-piso, modelo-galpao-1000)",
+  "autorizacao_uso": "Dado fictício criado para o repositório público",
+  "quantitativos": [
+    { "item": "Concreto de teste", "unidade": "m³", "quantidade": "100.0000" },
+    { "item": "Mão de obra de teste", "unidade": "h", "quantidade": "50.0000" }
+  ],
+  "fatores": [
+    { "servico": "Concretagem de piso de teste", "insumo": "Concreto de teste", "unidade": "m³", "por_unidade": "m²", "fator": "0.1000" },
+    { "servico": "Concretagem de piso de teste", "insumo": "Mão de obra de teste", "unidade": "h", "por_unidade": "m²", "fator": "0.0500" }
+  ]
+}

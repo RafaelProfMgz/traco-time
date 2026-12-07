@@ -113,6 +113,21 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
     `, [this.empresa, orcamentoId, referencias.map((r) => r.obra_id), referencias.map((r) => r.similaridade)]);
   }
 
+  async modelosPublicados(ids: number[]) {
+    const { rows } = await this.client.query<{ id: string }>(`
+      SELECT id::text AS id FROM modelo_obra_versao WHERE id = ANY($1::bigint[]) AND estado = 'publicada'
+    `, [ids.map(String)]);
+    return rows.map(({ id }) => Number(id));
+  }
+
+  async inserirReferenciasComuns(orcamentoId: string, referencias: { modelo_versao_id: number; similaridade: string }[]) {
+    if (!referencias.length) return;
+    await this.client.query(`
+      INSERT INTO orcamento_referencia (empresa_id, orcamento_id, origem, modelo_versao_id, similaridade)
+      SELECT $1, $2, 'comum', t.modelo_versao_id, t.similaridade FROM unnest($3::bigint[], $4::numeric[]) AS t(modelo_versao_id, similaridade)
+    `, [this.empresa, orcamentoId, referencias.map((r) => String(r.modelo_versao_id)), referencias.map((r) => r.similaridade)]);
+  }
+
   async bloquearOrcamento(id: string) {
     const { rows: [orcamento] } = await this.client.query<OrcamentoAtual>(`
       SELECT titulo, pedido_texto, observacao, status, validado_por FROM orcamento

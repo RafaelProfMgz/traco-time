@@ -34,6 +34,9 @@ export interface OrcamentosTransacao {
   inserirItens(orcamentoId: string, itens: ItemParaGravar[]): Promise<void>;
   inserirOrigens(origens: { item: string; origem: number }[]): Promise<void>;
   inserirReferencias(orcamentoId: string, referencias: { obra_id: number; similaridade: string }[]): Promise<void>;
+  /** Ids, entre os pedidos, de versões do catálogo comum que existem e estão publicadas. */
+  modelosPublicados(ids: number[]): Promise<number[]>;
+  inserirReferenciasComuns(orcamentoId: string, referencias: { modelo_versao_id: number; similaridade: string }[]): Promise<void>;
   bloquearOrcamento(id: string): Promise<OrcamentoAtual | undefined>;
   atualizarOrcamento(id: string, mudancas: MudancasOrcamento): Promise<void>;
   item(orcamentoId: string, itemId: string): Promise<ItemAtual | undefined>;
@@ -76,6 +79,10 @@ export class OrcamentosService {
       if (obras.length && (await tx.obrasDaEmpresa(obras)).length !== obras.length) {
         throw new ErroAcesso(400, "Obra de referência não encontrada nesta empresa");
       }
+      const modelos = [...new Set(dados.referencias_comuns.map(({ modelo_versao_id }) => modelo_versao_id))];
+      if (modelos.length && (await tx.modelosPublicados(modelos)).length !== modelos.length) {
+        throw new ErroAcesso(400, "Obra-modelo não encontrada no catálogo ou retirada");
+      }
       const origens = [...new Set(dados.itens.flatMap((item) => item.origens))];
       if (origens.length) {
         const validas = origens.filter(cabeEmInt64);
@@ -108,6 +115,10 @@ export class OrcamentosService {
       const referencias = [...new Map(dados.referencias.map((r) => [r.obra_id, r])).values()];
       await tx.inserirReferencias(id, referencias.map((r) => ({
         obra_id: r.obra_id, similaridade: similaridadeFracao(r.similaridade),
+      })));
+      const comuns = [...new Map(dados.referencias_comuns.map((r) => [r.modelo_versao_id, r])).values()];
+      await tx.inserirReferenciasComuns(id, comuns.map((r) => ({
+        modelo_versao_id: r.modelo_versao_id, similaridade: similaridadeFracao(r.similaridade),
       })));
       return { id, codigo };
     });

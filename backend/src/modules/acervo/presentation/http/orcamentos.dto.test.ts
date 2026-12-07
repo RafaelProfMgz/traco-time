@@ -45,7 +45,8 @@ function despejar(caso: Caso, entrada: unknown): unknown {
   const converter = (valores: Registro, campos: string[]) => Object.fromEntries(Object.entries(valores)
     .map(([chave, valor]) => [chave, campos.includes(chave) ? decimal(valor) : valor]));
   if (caso.metodo === "POST" && caso.url === "/orcamentos") {
-    const novo = entrada as Registro & { referencias: Registro[]; itens: Registro[] };
+    const { referencias_comuns: comuns, ...novo } = entrada as Registro & { referencias: Registro[]; referencias_comuns: unknown[]; itens: Registro[] };
+    assert.deepEqual(comuns, [], "os casos do legado não têm referência comum");
     return {
       ...novo,
       referencias: novo.referencias.map((r) => converter(r, ["similaridade"])),
@@ -151,4 +152,18 @@ test("os 422 das escritas de orçamento são os do legado (type, loc, msg, input
   }
   assert.deepEqual(falhas, []);
   assert.ok(casos.filter(({ status }) => status === 422).length > 200);
+});
+
+test("referencias_comuns: opcional, lida como as privadas e com 422 no campo", () => {
+  const base = { titulo: "T", pedido_texto: "P", itens: [{ descricao: "D", unidade: "m³", quantidade: "1", estatistica_quantidade: "mediana", n_obras: 0 }] };
+  const lido = lerOrcamentoNovo({ ...base, referencias_comuns: [{ modelo_versao_id: 7, similaridade: "90.5" }] });
+  assert.deepEqual(lido.ok && lido.valor.referencias_comuns, [{ modelo_versao_id: 7, similaridade: "90.5" }]);
+  assert.deepEqual(lerOrcamentoNovo(base).ok && (lerOrcamentoNovo(base) as { valor: { referencias_comuns: unknown } }).valor.referencias_comuns, []);
+  const invalido = lerOrcamentoNovo({ ...base, referencias_comuns: [{ modelo_versao_id: 0, similaridade: "101" }, { similaridade: "1" }] });
+  assert.equal(invalido.ok, false);
+  assert.deepEqual((invalido as { detail: { loc: unknown[]; type: string }[] }).detail.map((d) => [d.loc, d.type]), [
+    [["body", "referencias_comuns", 0, "modelo_versao_id"], "greater_than"],
+    [["body", "referencias_comuns", 0, "similaridade"], "less_than_equal"],
+    [["body", "referencias_comuns", 1, "modelo_versao_id"], "missing"],
+  ]);
 });

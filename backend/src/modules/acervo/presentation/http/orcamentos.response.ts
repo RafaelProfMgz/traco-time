@@ -1,4 +1,5 @@
 import { ApiProperty, ApiSchema } from "@nestjs/swagger";
+import { ESTADOS_MODELO } from "../../domain/catalogo";
 
 const texto = () => ApiProperty({ type: String, nullable: true });
 const opcional = () => ApiProperty({ type: String, nullable: true, required: false });
@@ -41,6 +42,16 @@ export class ReferenciaDoOrcamentoResposta {
   @texto() similaridade!: string | null;
 }
 
+@ApiSchema({ name: "ReferenciaComumDoOrcamento", description: "Versão do catálogo comum citada; continua aqui depois de retirada." })
+export class ReferenciaComumDoOrcamentoResposta {
+  @ApiProperty({ type: "integer" }) modelo_versao_id!: number;
+  @ApiProperty() codigo!: string;
+  @ApiProperty({ type: "integer" }) versao!: number;
+  @ApiProperty() titulo!: string;
+  @ApiProperty({ enum: ESTADOS_MODELO }) estado!: string;
+  @texto() similaridade!: string | null;
+}
+
 @ApiSchema({ name: "OrcamentoDetalhe" })
 export class OrcamentoDetalheResposta {
   @ApiProperty({ type: String, format: "uuid" }) id!: string;
@@ -56,6 +67,7 @@ export class OrcamentoDetalheResposta {
   @texto() pedido_texto!: string | null;
   @opcional() observacao?: string | null;
   @ApiProperty({ type: [ReferenciaDoOrcamentoResposta] }) referencias!: ReferenciaDoOrcamentoResposta[];
+  @ApiProperty({ type: [ReferenciaComumDoOrcamentoResposta] }) referencias_comuns!: ReferenciaComumDoOrcamentoResposta[];
   @ApiProperty({ type: [LinhaDoOrcamentoResposta] }) itens!: LinhaDoOrcamentoResposta[];
   @ApiProperty() pode_ver_precos!: boolean;
 }
