@@ -10015,6 +10015,257 @@
         ],
         "title": "ObraOuModelo",
         "type": "object"
+      },
+      "Composicao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da versão"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string",
+            "description": "Unidade do serviço"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "empresa",
+              "comum"
+            ]
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Vale para data-base a partir deste dia"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ],
+            "description": "fechado: custo da própria composição; filhos: soma dos itens"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemComposicao"
+            }
+          }
+        },
+        "description": "Versão imutável de uma composição da empresa ou comum.",
+        "required": [
+          "id",
+          "versao",
+          "codigo",
+          "descricao",
+          "unidade",
+          "origem",
+          "vigente_desde",
+          "usa_custo",
+          "itens"
+        ]
+      },
+      "ItemComposicao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código do insumo ou serviço"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "coeficiente": {
+            "type": "string",
+            "description": "Consumo por unidade da composição (10 casas)"
+          },
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "Só em mão de obra; null = não declarada"
+          },
+          "perda_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "Perda em % (4 casas); null = sem perda declarada"
+          },
+          "perda_inclusa_no_coeficiente": {
+            "type": "boolean",
+            "description": "O coeficiente já contém a perda (não aplicar de novo)"
+          },
+          "composicao_filha_codigo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Item servico que expande outra composição (da empresa e, se ela não tiver, comum)"
+          }
+        },
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "coeficiente",
+          "especialidade",
+          "perda_pct",
+          "perda_inclusa_no_coeficiente",
+          "composicao_filha_codigo"
+        ]
+      },
+      "NovaComposicao": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+          },
+          "descricao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "unidade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Igual ou posterior à vigência da última versão do código"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoItemComposicao"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "description": "Versão nova de uma composição da empresa. Campos desconhecidos são recusados.",
+        "required": [
+          "codigo",
+          "descricao",
+          "unidade",
+          "vigente_desde",
+          "usa_custo",
+          "itens"
+        ]
+      },
+      "NovoItemComposicao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "descricao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "unidade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "coeficiente": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Consumo por unidade da composição, >= 0, até 10 casas"
+          },
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Só em item mao_de_obra"
+          },
+          "perda_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Perda em %, >= 0, até 4 casas; null ou ausente = sem perda declarada"
+          },
+          "perda_inclusa_no_coeficiente": {
+            "type": "boolean",
+            "default": false
+          },
+          "composicao_filha_codigo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+            "description": "Só em item servico: composição filha, vigente na data da versão (da empresa ou comum)"
+          }
+        },
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "coeficiente"
+        ]
       }
     },
     "securitySchemes": {
@@ -18076,6 +18327,241 @@
           "Acervo"
         ],
         "x-permissao": "obra:ver"
+      }
+    },
+    "/composicoes": {
+      "get": {
+        "description": "**Permissão:** `insumo:ver`\n\nVersões das composições da empresa ativa (sem as comuns), por código e da versão mais nova para a mais antiga.",
+        "operationId": "listar_composicoes_composicoes_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "required": false,
+            "in": "query",
+            "description": "Só as versões deste código",
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+              "nullable": true,
+              "description": "Só as versões deste código"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Composicao"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Composicoes",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "insumo:ver"
+      },
+      "post": {
+        "description": "**Permissão:** `insumo:gerenciar`\n\nGrava a versão seguinte da composição da empresa (a primeira, se o código é novo). Versões não são alteradas.\nA vigência só avança; filha precisa estar vigente na data (da empresa ou comum); ciclo de filhas dá 422.",
+        "operationId": "criar_composicao_composicoes_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaComposicao"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Composicao"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Criar Versao De Composicao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "insumo:gerenciar"
       }
     }
   },

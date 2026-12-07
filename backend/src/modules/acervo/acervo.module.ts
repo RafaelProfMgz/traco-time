@@ -4,6 +4,7 @@ import { EmpresaModule } from "../empresa/empresa.module";
 import { SinapiModule, SinapiPublica } from "../sinapi/sinapi.module";
 import { AcervoService } from "./application/acervo.service";
 import { CatalogoService } from "./application/catalogo.service";
+import { ComposicoesService } from "./application/composicoes.service";
 import { FornecedoresService } from "./application/fornecedores.service";
 import { ImportacaoFornecedoresService } from "./application/importacao-fornecedores.service";
 import { ImportacaoPrecosService } from "./application/importacao-precos.service";
@@ -16,9 +17,11 @@ import type {
   FiltroPrecoDeReferencia, ObraDetalhada, ObraDoAcervo, PrecosDeReferencia,
 } from "./domain/publico";
 import type { FiltroCatalogo, ModeloDetalhado, ModeloDoCatalogo } from "./domain/catalogo";
+import type { Composicao, PedidoDeComposicao, PedidoDeComposicoes } from "./domain/composicao";
 import type { PedidoDePrecos, PrecosDasLinhas } from "./domain/preco-por-linha";
 import { AcervoPostgres } from "./infra/acervo-postgres";
 import { CatalogoPostgres } from "./infra/catalogo-postgres";
+import { ComposicoesPostgres } from "./infra/composicoes-postgres";
 import { FornecedoresPostgres } from "./infra/fornecedores-postgres";
 import { ImportacaoFornecedoresPostgres } from "./infra/importacao-fornecedores-postgres";
 import { ImportacaoPrecosPostgres } from "./infra/importacao-precos-postgres";
@@ -30,6 +33,7 @@ import { PrecosPostgres } from "./infra/precos-postgres";
 import { RevisaoLotePostgres } from "./infra/revisao-lote-postgres";
 import { AcervoController } from "./presentation/http/acervo.controller";
 import { CatalogoController } from "./presentation/http/catalogo.controller";
+import { ComposicoesController } from "./presentation/http/composicoes.controller";
 import { FornecedoresController } from "./presentation/http/fornecedores.controller";
 import { HistoricoController } from "./presentation/http/historico.controller";
 import { ImportacaoFornecedoresController } from "./presentation/http/importacao-fornecedores.controller";
@@ -50,6 +54,9 @@ export { FONTES_PADRAO, FONTES_PRECO } from "./domain/preco-por-linha";
 export type {
   EstadoModelo, FatorDoModelo, FiltroCatalogo, ModeloDetalhado, ModeloDoCatalogo, QuantitativoDoModelo, Uf,
 } from "./domain/catalogo";
+export type {
+  Composicao, ItemComposicao, OrigemComposicao, PedidoDeComposicao, PedidoDeComposicoes, TipoItemComposicao, UsoCusto,
+} from "./domain/composicao";
 
 /**
  * Interface pública do módulo de acervo para os outros módulos (injete `AcervoPublico`).
@@ -85,6 +92,16 @@ export abstract class AcervoPublico {
    * Inexistente lança `ErroAcesso` 404.
    */
   abstract detalharModelo(ator: Ator, empresa: string, modeloVersaoId: string): Promise<ModeloDetalhado>;
+
+  /**
+   * Composição do código vigente na data-base: a última versão com `vigente_desde <= data_base`, a da empresa antes da comum
+   * (`origens` limita onde procurar; padrão as duas). Sem nenhuma, `null`. Exige `insumo:ver`; pedido malformado lança
+   * `RangeError`. As filhas não vêm expandidas: peça cada `composicao_filha_codigo` (e detecte ciclo ao expandir).
+   */
+  abstract obterComposicao(ator: Ator, empresa: string, pedido: PedidoDeComposicao): Promise<Composicao | null>;
+
+  /** Como `obterComposicao` para vários códigos de uma vez; código sem composição fica fora do mapa. */
+  abstract obterComposicoes(ator: Ator, empresa: string, pedido: PedidoDeComposicoes): Promise<Map<string, Composicao>>;
 }
 
 type ObraBruta = ObraDoAcervo & { itens?: { descricao: string; unidade: string | null; quantidade: string | null; nome_arquivo: string }[] };
@@ -98,7 +115,7 @@ const paraObra = (bruta: ObraBruta): ObraDoAcervo => ({
 class AcervoPublicoImpl extends AcervoPublico {
   constructor(
     private readonly acervo: AcervoService, private readonly precos: PrecosService, private readonly porLinha: PrecoPorLinhaService,
-    private readonly catalogo: CatalogoService,
+    private readonly catalogo: CatalogoService, private readonly composicoes: ComposicoesService,
   ) {
     super();
   }
@@ -131,13 +148,21 @@ class AcervoPublicoImpl extends AcervoPublico {
   detalharModelo(ator: Ator, empresa: string, modeloVersaoId: string) {
     return this.catalogo.detalhar(ator, empresa, modeloVersaoId);
   }
+
+  obterComposicao(ator: Ator, empresa: string, pedido: PedidoDeComposicao) {
+    return this.composicoes.obter(ator, empresa, pedido);
+  }
+
+  obterComposicoes(ator: Ator, empresa: string, pedido: PedidoDeComposicoes) {
+    return this.composicoes.obterVarias(ator, empresa, pedido);
+  }
 }
 
 @Module({
   imports: [EmpresaModule, SinapiModule],
   exports: [AcervoPublico],
   controllers: [AcervoController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
-    OrcamentosController, RevisaoLoteController, PainelController, CatalogoController],
+    OrcamentosController, RevisaoLoteController, PainelController, CatalogoController, ComposicoesController],
   providers: [
     AcervoPostgres,
     PrecosPostgres,
@@ -149,13 +174,18 @@ class AcervoPublicoImpl extends AcervoPublico {
     PainelPostgres,
     PrecoPorLinhaPostgres,
     CatalogoPostgres,
+    ComposicoesPostgres,
+    {
+      provide: ComposicoesService, inject: [ComposicoesPostgres],
+      useFactory: (repositorio: ComposicoesPostgres) => new ComposicoesService(repositorio),
+    },
     { provide: CatalogoService, inject: [CatalogoPostgres], useFactory: (leitura: CatalogoPostgres) => new CatalogoService(leitura) },
     { provide: PainelService, inject: [PainelPostgres], useFactory: (repositorio: PainelPostgres) => new PainelService(repositorio) },
     { provide: AcervoService, inject: [AcervoPostgres], useFactory: (leitura: AcervoPostgres) => new AcervoService(leitura) },
     {
-      provide: AcervoPublico, inject: [AcervoService, PrecosService, PrecoPorLinhaService, CatalogoService],
-      useFactory: (acervo: AcervoService, precos: PrecosService, porLinha: PrecoPorLinhaService, catalogo: CatalogoService) =>
-        new AcervoPublicoImpl(acervo, precos, porLinha, catalogo),
+      provide: AcervoPublico, inject: [AcervoService, PrecosService, PrecoPorLinhaService, CatalogoService, ComposicoesService],
+      useFactory: (acervo: AcervoService, precos: PrecosService, porLinha: PrecoPorLinhaService, catalogo: CatalogoService,
+        composicoes: ComposicoesService) => new AcervoPublicoImpl(acervo, precos, porLinha, catalogo, composicoes),
     },
     {
       provide: PrecoPorLinhaService, inject: [PrecoPorLinhaPostgres, SinapiPublica],
