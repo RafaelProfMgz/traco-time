@@ -1,0 +1,183 @@
+{
+  "versao_fixture": "traco-gabarito-piso-v1",
+  "finalidade": "Gabarito fictício da concretagem de um piso para conferir quantidade, horas, custo, BDI e cobertura. Os coeficientes servem só ao teste de software.",
+  "escalas": {
+    "quantidade": 4,
+    "dinheiro": 2
+  },
+  "servico": {
+    "id_fixture": "servico-piso-concreto",
+    "descricao": "Concretagem de piso de teste",
+    "unidade": "m³",
+    "medicao": {
+      "regra": "área do piso × espessura",
+      "area_m2": "1000.0000",
+      "espessura_m": "0.1000",
+      "dimensoes_de_teste": {
+        "comprimento_m": "40.0000",
+        "largura_m": "25.0000",
+        "observacao": "Retângulo fictício de 1.000 m² usado só para exercitar o quantitativo por volume existente."
+      }
+    }
+  },
+  "composicao": {
+    "id_fixture": "composicao-piso-teste",
+    "versao": "1",
+    "unidade_servico": "m³",
+    "perda_pct": "0",
+    "insumos": [
+      {
+        "id_fixture": "insumo-concreto-teste",
+        "descricao": "Concreto de teste",
+        "tipo": "material",
+        "unidade": "m³",
+        "coeficiente": "1.0000"
+      },
+      {
+        "id_fixture": "insumo-mao-de-obra-teste",
+        "descricao": "Mão de obra de teste",
+        "tipo": "mao_de_obra",
+        "unidade": "h",
+        "coeficiente": "0.5000"
+      }
+    ]
+  },
+  "precos": {
+    "fonte": "Tabela fictícia de teste",
+    "data_base": "2026-01",
+    "moeda": "BRL",
+    "itens": [
+      { "insumo": "insumo-concreto-teste", "unidade": "m³", "valor": "300.00" },
+      { "insumo": "insumo-mao-de-obra-teste", "unidade": "h", "valor": "40.00" }
+    ]
+  },
+  "bdi_pct": {
+    "ac": "0",
+    "s": "0",
+    "r": "0",
+    "g": "0",
+    "df": "0",
+    "l": "10",
+    "i": "0"
+  },
+  "esperado": {
+    "quantidade_servico_m3": "100.0000",
+    "concreto_m3": "100.0000",
+    "mao_de_obra_h": "50.0000",
+    "custo_concreto": "30000.00",
+    "custo_mao_de_obra": "2000.00",
+    "custo_direto": "32000.00",
+    "bdi_aplicado_pct": "10.00",
+    "preco_final": "35200.00"
+  },
+  "caso_sem_preco_da_hora": {
+    "descricao": "O preço da mão de obra fica ausente (null), não zero.",
+    "precos_ausentes": ["insumo-mao-de-obra-teste"],
+    "esperado": {
+      "mao_de_obra_h": "50.0000",
+      "pendencias": 1,
+      "subtotal_conhecido": "30000.00",
+      "total_completo": null,
+      "preco_final": null
+    }
+  },
+  "cobertura_b3": {
+    "descricao": "Tabela de B3 (docs/MAPA-CORRECOES-ORCAMENTO.md). Cada item tem quantidade 2 e só o custo varia: \"50.00\" dá R$ 100,00, \"0.00\" é zero confirmado e null é preço ausente.",
+    "casos": [
+      {
+        "id": "b3-0-de-2",
+        "pode_ver_precos": true,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": null },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": null }
+        ],
+        "esperado": {
+          "valor": null,
+          "situacao": "sem_preco",
+          "itens_precificados": 0,
+          "itens_total": 2,
+          "pendencias": 2,
+          "rotulo": "Sem preço informado · 2 itens pendentes"
+        }
+      },
+      {
+        "id": "b3-1-de-2-cem",
+        "pode_ver_precos": true,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "50.00" },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": null }
+        ],
+        "esperado": {
+          "valor": "100.00",
+          "situacao": "parcial",
+          "itens_precificados": 1,
+          "itens_total": 2,
+          "pendencias": 1,
+          "rotulo": "Subtotal conhecido R$ 100,00 · 1 item pendente"
+        }
+      },
+      {
+        "id": "b3-1-de-2-zero",
+        "pode_ver_precos": true,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "0.00" },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": null }
+        ],
+        "esperado": {
+          "valor": "0.00",
+          "situacao": "parcial",
+          "itens_precificados": 1,
+          "itens_total": 2,
+          "pendencias": 1,
+          "rotulo": "Subtotal conhecido R$ 0,00 · 1 item pendente"
+        }
+      },
+      {
+        "id": "b3-2-de-2-cem-e-zero",
+        "pode_ver_precos": true,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "50.00" },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "0.00" }
+        ],
+        "esperado": {
+          "valor": "100.00",
+          "situacao": "completo",
+          "itens_precificados": 2,
+          "itens_total": 2,
+          "pendencias": 0,
+          "rotulo": "Custo total R$ 100,00 · 2 de 2 itens precificados"
+        }
+      },
+      {
+        "id": "b3-2-de-2-zeros",
+        "pode_ver_precos": true,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "0.00" },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "0.00" }
+        ],
+        "esperado": {
+          "valor": "0.00",
+          "situacao": "completo",
+          "itens_precificados": 2,
+          "itens_total": 2,
+          "pendencias": 0,
+          "rotulo": "Custo total R$ 0,00 · 2 de 2 itens precificados"
+        }
+      },
+      {
+        "id": "b3-sem-permissao",
+        "pode_ver_precos": false,
+        "itens": [
+          { "descricao": "Item A", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "50.00" },
+          { "descricao": "Item B", "unidade": "un", "quantidade": "2.0000", "custo_unitario": "0.00" }
+        ],
+        "esperado": {
+          "valor": null,
+          "situacao": "oculto",
+          "itens_total": 2,
+          "observacao": "Valores monetários omitidos em todos os canais, conforme o contrato atual de acesso a preço."
+        }
+      }
+    ]
+  }
+}
