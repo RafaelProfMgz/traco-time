@@ -342,10 +342,13 @@ model custo_insumo_referencia {
   revisado_por                                                         String?          @db.Uuid
   indexado_em                                                          DateTime?        @db.Timestamptz(6)
   importacao_lote_id                                                   String?          @db.Uuid
+  vigente_desde                                                        DateTime?        @db.Date
+  insumo_id                                                            String?          @db.Uuid
   documento_custo_insumo_referencia_documento_idTodocumento            documento?       @relation("custo_insumo_referencia_documento_idTodocumento", fields: [documento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_custo_insumo_referencia_documento_id_documento")
   documento_custo_insumo_referencia_empresa_id_documento_idTodocumento documento?       @relation("custo_insumo_referencia_empresa_id_documento_idTodocumento", fields: [empresa_id, documento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_documento_id_mesma_empresa")
   empresa                                                              empresa          @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_custo_insumo_referencia_empresa_id_empresa")
   importacao_lote                                                      importacao_lote? @relation(fields: [empresa_id, importacao_lote_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_importacao_lote")
+  insumo                                                               insumo?          @relation(fields: [empresa_id, insumo_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_insumo_mesma_empresa")
   usuario                                                              usuario?         @relation(fields: [revisado_por], references: [id], onUpdate: NoAction, map: "fk_custo_insumo_referencia_revisado_por_usuario")
 
   @@unique([documento_id, aba, linha], map: "uq_custo_insumo_referencia_origem")
@@ -354,6 +357,7 @@ model custo_insumo_referencia {
   @@index([empresa_id, centro_custo_codigo], map: "ix_custo_insumo_referencia_empresa_cc")
   @@index([empresa_id, descricao_normalizada], map: "ix_custo_insumo_referencia_empresa_desc")
   @@index([empresa_id, status], map: "ix_custo_insumo_referencia_empresa_status")
+  @@index([empresa_id, insumo_id], map: "ix_custo_insumo_referencia_empresa_insumo", where: raw("(insumo_id IS NOT NULL)"))
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
@@ -714,6 +718,7 @@ model insumo {
   id                                                               String              @id(map: "pk_insumo") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   criado_em                                                        DateTime            @default(now()) @db.Timestamptz(6)
   atualizado_em                                                    DateTime            @default(now()) @db.Timestamptz(6)
+  custo_insumo_referencia                                          custo_insumo_referencia[]
   estoque_movimento_estoque_movimento_insumo_idToinsumo            estoque_movimento[] @relation("estoque_movimento_insumo_idToinsumo")
   estoque_movimento_estoque_movimento_empresa_id_insumo_idToinsumo estoque_movimento[] @relation("estoque_movimento_empresa_id_insumo_idToinsumo")
   estoque_saldo_estoque_saldo_insumo_idToinsumo                    estoque_saldo[]     @relation("estoque_saldo_insumo_idToinsumo")

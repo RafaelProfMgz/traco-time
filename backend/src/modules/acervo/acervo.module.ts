@@ -7,11 +7,13 @@ import { ImportacaoFornecedoresService } from "./application/importacao-forneced
 import { ImportacaoPrecosService } from "./application/importacao-precos.service";
 import { OrcamentosService } from "./application/orcamentos.service";
 import { PainelService } from "./application/painel.service";
+import { PrecoPorLinhaService } from "./application/preco-por-linha.service";
 import { PrecosService } from "./application/precos.service";
 import { RevisaoLoteService } from "./application/revisao-lote.service";
 import type {
   FiltroPrecoDeReferencia, ObraDetalhada, ObraDoAcervo, PrecosDeReferencia,
 } from "./domain/publico";
+import type { PedidoDePrecos, PrecosDasLinhas } from "./domain/preco-por-linha";
 import { AcervoPostgres } from "./infra/acervo-postgres";
 import { FornecedoresPostgres } from "./infra/fornecedores-postgres";
 import { ImportacaoFornecedoresPostgres } from "./infra/importacao-fornecedores-postgres";
@@ -19,6 +21,7 @@ import { ImportacaoPrecosPostgres } from "./infra/importacao-precos-postgres";
 import { lerPlanilha } from "./infra/importacao/leitor-planilha";
 import { OrcamentosEscritaPostgres } from "./infra/orcamentos-escrita-postgres";
 import { PainelPostgres } from "./infra/painel-postgres";
+import { PrecoPorLinhaPostgres } from "./infra/preco-por-linha-postgres";
 import { PrecosPostgres } from "./infra/precos-postgres";
 import { RevisaoLotePostgres } from "./infra/revisao-lote-postgres";
 import { AcervoController } from "./presentation/http/acervo.controller";
@@ -34,6 +37,11 @@ import { RevisaoLoteController } from "./presentation/http/revisao-lote.controll
 export type {
   FiltroPrecoDeReferencia, ItemDaObra, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia, PrecosDeReferencia,
 } from "./domain/publico";
+export type {
+  FontePreco, LinhaParaPrecificar, MotivoPreco, OpcaoDePreco, PedidoDePrecos, PoliticaDePreco, PrecoDaLinha, PrecosDasLinhas,
+  SituacaoPreco,
+} from "./domain/preco-por-linha";
+export { FONTES_PADRAO, FONTES_PRECO } from "./domain/preco-por-linha";
 
 /**
  * Interface pública do módulo de acervo para os outros módulos (injete `AcervoPublico`).
@@ -49,6 +57,13 @@ export abstract class AcervoPublico {
 
   /** Preços revisados da empresa (planilhas aprovadas ou corrigidas e fornecedores). Exige `preco:ver`. */
   abstract consultarPrecos(ator: Ator, empresa: string, filtro: FiltroPrecoDeReferencia): Promise<PrecosDeReferencia>;
+
+  /**
+   * Preço unitário de cada linha na data-base, pelas fontes habilitadas na ordem da política (padrão: tabela própria e
+   * depois fornecedor). Exige `orcamento:criar`; sem `preco:ver` os valores voltam `null` com fonte, vigência e motivo.
+   * Pedido malformado (data-base, fonte desconhecida, linhas demais) lança `RangeError`.
+   */
+  abstract resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos): Promise<PrecosDasLinhas>;
 }
 
 type ObraBruta = ObraDoAcervo & { itens?: { descricao: string; unidade: string | null; quantidade: string | null; nome_arquivo: string }[] };
@@ -60,7 +75,9 @@ const paraObra = (bruta: ObraBruta): ObraDoAcervo => ({
 });
 
 class AcervoPublicoImpl extends AcervoPublico {
-  constructor(private readonly acervo: AcervoService, private readonly precos: PrecosService) {
+  constructor(
+    private readonly acervo: AcervoService, private readonly precos: PrecosService, private readonly porLinha: PrecoPorLinhaService,
+  ) {
     super();
   }
 
@@ -80,6 +97,10 @@ class AcervoPublicoImpl extends AcervoPublico {
   consultarPrecos(ator: Ator, empresa: string, filtro: FiltroPrecoDeReferencia) {
     return this.precos.consultarReferencias(ator, empresa, filtro);
   }
+
+  resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos) {
+    return this.porLinha.resolver(ator, empresa, pedido);
+  }
 }
 
 @Module({
@@ -96,11 +117,17 @@ class AcervoPublicoImpl extends AcervoPublico {
     ImportacaoPrecosPostgres,
     OrcamentosEscritaPostgres,
     PainelPostgres,
+    PrecoPorLinhaPostgres,
     { provide: PainelService, inject: [PainelPostgres], useFactory: (repositorio: PainelPostgres) => new PainelService(repositorio) },
     { provide: AcervoService, inject: [AcervoPostgres], useFactory: (leitura: AcervoPostgres) => new AcervoService(leitura) },
     {
-      provide: AcervoPublico, inject: [AcervoService, PrecosService],
-      useFactory: (acervo: AcervoService, precos: PrecosService) => new AcervoPublicoImpl(acervo, precos),
+      provide: AcervoPublico, inject: [AcervoService, PrecosService, PrecoPorLinhaService],
+      useFactory: (acervo: AcervoService, precos: PrecosService, porLinha: PrecoPorLinhaService) =>
+        new AcervoPublicoImpl(acervo, precos, porLinha),
+    },
+    {
+      provide: PrecoPorLinhaService, inject: [PrecoPorLinhaPostgres],
+      useFactory: (repositorio: PrecoPorLinhaPostgres) => new PrecoPorLinhaService(repositorio),
     },
     { provide: PrecosService, inject: [PrecosPostgres], useFactory: (repositorio: PrecosPostgres) => new PrecosService(repositorio) },
     {
