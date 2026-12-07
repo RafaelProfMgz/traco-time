@@ -113,7 +113,15 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
     `, [this.empresa, orcamentoId, referencias.map((r) => r.obra_id), referencias.map((r) => r.similaridade)]);
   }
 
+  /**
+   * A trava compartilhada (até o fim da transação) faz `retirar` da curadoria esperar este orçamento, e a checagem roda
+   * depois dela, já vendo uma retirada que tenha terminado antes. `FOR SHARE` exigiria UPDATE para o traco_app.
+   */
   async modelosPublicados(ids: number[]) {
+    await this.client.query(`
+      SELECT pg_advisory_xact_lock_shared(hashtextextended('modelo-obra-versao:' || t.id, 0))
+      FROM (SELECT DISTINCT unnest($1::bigint[]) AS id ORDER BY 1) t
+    `, [ids.map(String)]);
     const { rows } = await this.client.query<{ id: string }>(`
       SELECT id::text AS id FROM modelo_obra_versao WHERE id = ANY($1::bigint[]) AND estado = 'publicada'
     `, [ids.map(String)]);

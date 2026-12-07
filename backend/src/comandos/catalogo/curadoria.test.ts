@@ -48,12 +48,14 @@ test("conteúdo idêntico a uma versão retirada é recusado", async () => {
 test("retirar muda só o estado e é idempotente; versão inexistente é erro de uso", async () => {
   const publicada = new ClienteFalso((texto) => texto.includes("FOR UPDATE") ? [{ codigo: "c", versao: 2, estado: "publicada" }] : []);
   assert.deepEqual(await retirar(publicada, "9", "dado revisto"), { id: "9", codigo: "c", versao: 2, jaRetirada: false });
-  assert.deepEqual(publicada.consultas[1].valores, ["9", "dado revisto"]);
-  assert.match(publicada.consultas[1].texto, /^UPDATE modelo_obra_versao SET estado = 'retirada'/);
+  assert.match(publicada.consultas[0].texto, /pg_advisory_xact_lock\(hashtextextended\('modelo-obra-versao:'/);
+  assert.deepEqual(publicada.consultas[0].valores, ["9"]);
+  assert.deepEqual(publicada.consultas[2].valores, ["9", "dado revisto"]);
+  assert.match(publicada.consultas[2].texto, /^UPDATE modelo_obra_versao SET estado = 'retirada'/);
 
   const retirada = new ClienteFalso((texto) => texto.includes("FOR UPDATE") ? [{ codigo: "c", versao: 2, estado: "retirada" }] : []);
   assert.equal((await retirar(retirada, "9", "de novo")).jaRetirada, true);
-  assert.equal(retirada.consultas.length, 1);
+  assert.equal(retirada.consultas.length, 2);
   await assert.rejects(retirar(new ClienteFalso(), "9", "x"), ErroDeUso);
 });
 

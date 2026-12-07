@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { decimaisIguais } from "./decimal";
 import { normalizarTexto } from "./preco";
-import { fontesDaPolitica, resolverLinha, semValores, type CandidatoDePreco } from "./preco-por-linha";
+import {
+  fontesDaPolitica, resolverLinha, semValores, type CandidatoDePreco, type ConsultaSinapi, type ItemAnalitico,
+} from "./preco-por-linha";
 
 const DATA_BASE = "2026-01-31";
 
@@ -144,7 +146,7 @@ test("semValores omite o preço e mantém fonte, vigência e motivo", () => {
 });
 
 test("política: fonte desconhecida ou repetida é erro do chamador", () => {
-  assert.throws(() => fontesDaPolitica({ fontes: ["sinapi" as never] }), RangeError);
+  assert.throws(() => fontesDaPolitica({ fontes: ["cotacao" as never] }), RangeError);
   assert.throws(() => fontesDaPolitica({ fontes: ["fornecedor", "fornecedor"] }), RangeError);
   assert.deepEqual(fontesDaPolitica({}), ["tabela_propria", "fornecedor"]);
 });
@@ -165,4 +167,126 @@ test("gabarito do piso: concreto R$ 300,00/m³ e mão de obra R$ 40,00/h na data
 
   const semHora = resolverLinha({ descricao: insumos[1].descricao, unidade: "h" }, [candidatos[0]], {}, dataBase);
   assert.deepEqual([semHora.situacao, semHora.preco_unitario], ["pendente", null]);
+});
+
+const consulta = (campos: Partial<ConsultaSinapi> = {}): ConsultaSinapi => ({
+  uf: "MT", regime: "nao_desonerado", competencia_pedida: "2026-01",
+  referencia: { mes: "2026-01", arquivo: "SINAPI_ficticio_2026_01.xlsx" },
+  itens: [
+    { tipo: "insumo", codigo: "1001", descricao: "AREIA FICTICIA", unidade: "M3", preco: "90.0000" },
+    { tipo: "composicao", codigo: "5002", descricao: "CONTRAPISO FICTICIO", unidade: "M2", preco: "40.1200" },
+  ],
+  analiticos: null, ...campos,
+});
+const areia = { codigo_sinapi: "0001001", unidade: "m³" };
+const soSinapi = { fontes: ["sinapi" as const] };
+
+test("SINAPI: competência pedida existe, casa por código sem zeros e unidade, com origem rastreável", () => {
+  const linha = resolverLinha(areia, [], soSinapi, DATA_BASE, consulta());
+  assert.deepEqual([linha.situacao, linha.motivo, linha.fonte, linha.preco_unitario, linha.moeda, linha.unidade, linha.vigente_desde],
+    ["precificado", "codigo_sinapi_unidade", "sinapi", "90.0000", "BRL", "M3", "2026-01-01"]);
+  assert.deepEqual(linha.sinapi, {
+    tipo: "insumo", codigo: "1001", descricao: "AREIA FICTICIA", uf: "MT", regime: "nao_desonerado", competencia: "2026-01",
+    competencia_pedida: "2026-01", defasagem_meses: 0, arquivo: "SINAPI_ficticio_2026_01.xlsx", valor_usado: "preco_insumo",
+    analitico: null,
+  });
+  assert.deepEqual([linha.preco_id, linha.tabela_id, linha.fornecedor_id], [null, null, null]);
+});
+
+test("SINAPI: competência anterior à pedida informa a defasagem em meses", () => {
+  const linha = resolverLinha(areia, [], soSinapi, "2026-03-15",
+    consulta({ competencia_pedida: "2026-03", referencia: { mes: "2025-12", arquivo: "f.xlsx" } }));
+  assert.equal(linha.sinapi?.competencia, "2025-12");
+  assert.equal(linha.sinapi?.defasagem_meses, 3);
+  assert.equal(linha.vigente_desde, "2025-12-01");
+  assert.match(linha.detalhe, /3 meses antes da pedida \(2026-03\)/);
+});
+
+test("SINAPI sem referência para a UF ou o regime fica null com motivo e cai para a fonte seguinte, com aviso", () => {
+  const semReferencia = consulta({ uf: "AC", referencia: null, itens: [] });
+  const so = resolverLinha(areia, [], soSinapi, DATA_BASE, semReferencia);
+  assert.deepEqual([so.situacao, so.motivo, so.preco_unitario, so.fonte], ["pendente", "sem_referencia_sinapi", null, null]);
+  assert.match(so.detalhe, /AC, regime não desonerado com competência até 2026-01/);
+
+  const linha = { ...cimento, codigo_sinapi: "1001" };
+  const caiu = resolverLinha(linha, [propria({})], { fontes: ["sinapi", "tabela_propria"] }, DATA_BASE, semReferencia);
+  assert.deepEqual([caiu.situacao, caiu.fonte, caiu.preco_unitario, caiu.sinapi], ["precificado", "tabela_propria", "32.5000", null]);
+  assert.equal(caiu.avisos.length, 1);
+  assert.match(caiu.avisos[0], /^SINAPI: não há referência/);
+});
+
+test("SINAPI: código ausente na referência ou sem preço na planilha é pendência, nunca zero", () => {
+  const ausente = resolverLinha({ codigo_sinapi: "999", unidade: "m³" }, [], soSinapi, DATA_BASE, consulta());
+  assert.deepEqual([ausente.motivo, ausente.preco_unitario], ["sem_preco", null]);
+  const semPreco = resolverLinha(areia, [], soSinapi, DATA_BASE,
+    consulta({ itens: [{ tipo: "insumo", codigo: "1001", descricao: "AREIA FICTICIA", unidade: "M3", preco: null }] }));
+  assert.deepEqual([semPreco.motivo, semPreco.preco_unitario], ["sem_preco", null]);
+  const semCodigo = resolverLinha({ codigo_sinapi: "A-1", descricao: "Areia", unidade: "m³" }, [], soSinapi, DATA_BASE, consulta());
+  assert.equal(semCodigo.motivo, "sem_codigo_sinapi");
+});
+
+test("SINAPI: unidade divergente não casa nem é convertida", () => {
+  const linha = resolverLinha({ codigo_sinapi: "1001", unidade: "kg" }, [], soSinapi, DATA_BASE, consulta());
+  assert.deepEqual([linha.situacao, linha.motivo, linha.preco_unitario], ["pendente", "unidade_divergente", null]);
+  assert.match(linha.detalhe, /outra unidade \(M3\)/);
+});
+
+test("SINAPI: composição usa o custo fechado e o analítico é só informativo (sem dupla contagem)", () => {
+  const analitico: ItemAnalitico[] = [
+    { ordem: 1, tipo: "insumo", codigo: "1001", descricao: "AREIA FICTICIA", unidade: "M3", coeficiente: "0.0500000000",
+      preco_unitario: "90.0000", itens: null },
+    { ordem: 2, tipo: "composicao", codigo: "5001", descricao: "ARGAMASSA FICTICIA", unidade: "M3", coeficiente: "0.0315000000",
+      preco_unitario: "480.3000", itens: [
+        { ordem: 1, tipo: "insumo", codigo: "1001", descricao: "AREIA FICTICIA", unidade: "M3", coeficiente: "1.0500000000",
+          preco_unitario: "90.0000", itens: null },
+      ] },
+  ];
+  const linha = resolverLinha({ codigo_sinapi: "5002", unidade: "m²" }, [], soSinapi, DATA_BASE,
+    consulta({ analiticos: new Map([["5002", analitico]]) }));
+  assert.equal(linha.preco_unitario, "40.1200");
+  assert.equal(linha.sinapi?.valor_usado, "custo_composicao_fechada");
+  assert.deepEqual(linha.sinapi?.analitico, analitico);
+  assert.match(linha.detalhe, /custo da composição fechada/);
+
+  const oculto = semValores(linha);
+  assert.equal(oculto.preco_unitario, null);
+  assert.deepEqual(oculto.sinapi?.analitico?.map((i) => [i.preco_unitario, i.itens?.map((f) => f.preco_unitario) ?? null]),
+    [[null, null], [null, [null]]]);
+  assert.equal(oculto.sinapi?.analitico?.[1].coeficiente, "0.0315000000");
+});
+
+test("SINAPI: ciclo na composição vira pendência localizada e cai para a fonte seguinte", () => {
+  const linha = resolverLinha({ codigo_sinapi: "5002", unidade: "m²" }, [], soSinapi, DATA_BASE,
+    consulta({ analiticos: new Map([["5002", { ciclo: ["5002", "5001", "5002"] }]]) }));
+  assert.deepEqual([linha.situacao, linha.motivo, linha.preco_unitario], ["pendente", "ciclo_composicao", null]);
+  assert.match(linha.detalhe, /5002 > 5001 > 5002/);
+});
+
+test("SINAPI: código que existe como insumo e como composição na mesma unidade vai para revisão; tipo_sinapi desfaz", () => {
+  const dupla = consulta({ itens: [
+    { tipo: "insumo", codigo: "77", descricao: "X", unidade: "UN", preco: "1.0000" },
+    { tipo: "composicao", codigo: "77", descricao: "Y", unidade: "UN", preco: "2.0000" },
+  ] });
+  const ambigua = resolverLinha({ codigo_sinapi: "77", unidade: "un" }, [], { fontes: ["sinapi", "tabela_propria"] }, DATA_BASE, dupla);
+  assert.deepEqual([ambigua.situacao, ambigua.motivo, ambigua.preco_unitario], ["revisao", "tipo_sinapi_ambiguo", null]);
+  const composicao = resolverLinha({ codigo_sinapi: "77", tipo_sinapi: "composicao", unidade: "un" }, [], soSinapi, DATA_BASE, dupla);
+  assert.equal(composicao.preco_unitario, "2.0000");
+});
+
+test("SINAPI por último na política: só entra quando a tabela própria e o fornecedor não têm preço", () => {
+  const politica = { fontes: ["tabela_propria", "fornecedor", "sinapi"] as const };
+  const linha = { ...cimento, codigo_sinapi: "1001", unidade: "m³" };
+  const daPropria = resolverLinha(linha, [propria({ unidade: "m³" })], { fontes: [...politica.fontes] }, DATA_BASE, consulta());
+  assert.equal(daPropria.fonte, "tabela_propria");
+  const doSinapi = resolverLinha(linha, [propria({ unidade: "m³", vigente_desde: "2027-01-01" })], { fontes: [...politica.fontes] },
+    DATA_BASE, consulta());
+  assert.deepEqual([doSinapi.fonte, doSinapi.preco_unitario], ["sinapi", "90.0000"]);
+  assert.equal(doSinapi.avisos.length, 2);
+  assert.match(doSinapi.avisos[0], /^tabela própria: só há preço com vigência posterior/);
+  assert.match(doSinapi.avisos[1], /^fornecedor: nenhum preço/);
+  assert.equal(resolverLinha(linha, [], {}, DATA_BASE, consulta()).motivo, "sem_preco", "sem sinapi na política, ela não entra");
+});
+
+test("linha só com código SINAPI é identificada", () => {
+  assert.equal(resolverLinha({ codigo_sinapi: "1001", unidade: "m³" }, [], {}, DATA_BASE).motivo, "sem_preco");
 });

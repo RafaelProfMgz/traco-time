@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import type { Ator } from "../empresa/application/empresa.service";
 import { EmpresaModule } from "../empresa/empresa.module";
+import { SinapiModule, SinapiPublica } from "../sinapi/sinapi.module";
 import { AcervoService } from "./application/acervo.service";
 import { CatalogoService } from "./application/catalogo.service";
 import { FornecedoresService } from "./application/fornecedores.service";
@@ -42,8 +43,8 @@ export type {
   FiltroPrecoDeReferencia, ItemDaObra, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia, PrecosDeReferencia,
 } from "./domain/publico";
 export type {
-  FontePreco, LinhaParaPrecificar, MotivoPreco, OpcaoDePreco, PedidoDePrecos, PoliticaDePreco, PrecoDaLinha, PrecosDasLinhas,
-  SituacaoPreco,
+  FontePreco, ItemAnalitico, LinhaParaPrecificar, MotivoPreco, OpcaoDePreco, OrigemSinapi, ParametrosSinapi, PedidoDePrecos,
+  PoliticaDePreco, PrecoDaLinha, PrecosDasLinhas, SituacaoPreco,
 } from "./domain/preco-por-linha";
 export { FONTES_PADRAO, FONTES_PRECO } from "./domain/preco-por-linha";
 export type {
@@ -67,8 +68,9 @@ export abstract class AcervoPublico {
 
   /**
    * Preço unitário de cada linha na data-base, pelas fontes habilitadas na ordem da política (padrão: tabela própria e
-   * depois fornecedor). Exige `orcamento:criar`; sem `preco:ver` os valores voltam `null` com fonte, vigência e motivo.
-   * Pedido malformado (data-base, fonte desconhecida, linhas demais) lança `RangeError`.
+   * depois fornecedor; `sinapi` entra só quando listada, com `pedido.sinapi` informando UF, regime e competência).
+   * Exige `orcamento:criar`; sem `preco:ver` os valores voltam `null` com fonte, vigência e motivo.
+   * Pedido malformado (data-base, fonte desconhecida, linhas demais, parâmetros SINAPI) lança `RangeError`.
    */
   abstract resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos): Promise<PrecosDasLinhas>;
 
@@ -132,7 +134,7 @@ class AcervoPublicoImpl extends AcervoPublico {
 }
 
 @Module({
-  imports: [EmpresaModule],
+  imports: [EmpresaModule, SinapiModule],
   exports: [AcervoPublico],
   controllers: [AcervoController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
     OrcamentosController, RevisaoLoteController, PainelController, CatalogoController],
@@ -156,8 +158,8 @@ class AcervoPublicoImpl extends AcervoPublico {
         new AcervoPublicoImpl(acervo, precos, porLinha, catalogo),
     },
     {
-      provide: PrecoPorLinhaService, inject: [PrecoPorLinhaPostgres],
-      useFactory: (repositorio: PrecoPorLinhaPostgres) => new PrecoPorLinhaService(repositorio),
+      provide: PrecoPorLinhaService, inject: [PrecoPorLinhaPostgres, SinapiPublica],
+      useFactory: (repositorio: PrecoPorLinhaPostgres, sinapi: SinapiPublica) => new PrecoPorLinhaService(repositorio, sinapi),
     },
     { provide: PrecosService, inject: [PrecosPostgres], useFactory: (repositorio: PrecosPostgres) => new PrecosService(repositorio) },
     {

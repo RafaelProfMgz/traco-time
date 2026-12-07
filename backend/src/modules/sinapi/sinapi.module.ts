@@ -2,13 +2,13 @@ import { Module } from "@nestjs/common";
 import { PostgresModule } from "../../infra/database/postgres.module";
 import { SinapiService } from "./application/sinapi.service";
 import type {
-  ComposicaoAberta, ParametrosBusca, ParametrosComposicao, ResultadoBusca,
+  ComposicaoAberta, ParametrosBusca, ParametrosCodigos, ParametrosComposicao, ResultadoBusca,
 } from "./domain/sinapi";
 import { SinapiPostgres } from "./infra/sinapi-postgres";
 
-export { ParametroSinapiInvalido, ReferenciaSinapiAusente, REGIMES, TIPOS, UFS } from "./domain/sinapi";
+export { CODIGOS_MAXIMOS, ParametroSinapiInvalido, ReferenciaSinapiAusente, REGIMES, TIPOS, UFS } from "./domain/sinapi";
 export type {
-  Composicao, ComposicaoAberta, Insumo, ItemComposicao, ItemSinapi, ParametrosBusca, ParametrosComposicao,
+  Composicao, ComposicaoAberta, Insumo, ItemComposicao, ItemSinapi, ParametrosBusca, ParametrosCodigos, ParametrosComposicao,
   Referencia, Regime, ResultadoBusca, TipoSinapi, Uf,
 } from "./domain/sinapi";
 
@@ -24,6 +24,11 @@ export abstract class SinapiPublica {
   abstract buscar(parametros: ParametrosBusca): Promise<ResultadoBusca>;
   /** A composição com seus itens (insumos e composições filhas) e o preço de cada item na mesma referência. */
   abstract abrirComposicao(parametros: ParametrosComposicao): Promise<ComposicaoAberta | null>;
+  /**
+   * Insumos e composições com esses códigos na referência mais recente da UF e do regime com mês até `ate` (nunca uma
+   * posterior). Sem nenhuma até `ate` lança `ReferenciaSinapiAusente`. Código que não existe na referência não aparece.
+   */
+  abstract consultarCodigos(parametros: ParametrosCodigos): Promise<ResultadoBusca>;
 }
 
 class SinapiPublicaImpl extends SinapiPublica {
@@ -33,6 +38,10 @@ class SinapiPublicaImpl extends SinapiPublica {
 
   buscar(parametros: ParametrosBusca) {
     return this.sinapi.buscar(parametros);
+  }
+
+  consultarCodigos(parametros: ParametrosCodigos) {
+    return this.sinapi.consultarCodigos(parametros);
   }
 
   abrirComposicao(parametros: ParametrosComposicao) {

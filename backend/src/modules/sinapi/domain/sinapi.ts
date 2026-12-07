@@ -90,6 +90,16 @@ export interface ParametrosComposicao extends ParametrosReferencia {
   codigo: string;
 }
 
+export interface ParametrosCodigos {
+  uf: string;
+  regime: string;
+  /** `AAAA-MM`: vale a referência mais recente com mês até ele, nunca uma posterior. */
+  ate: string;
+  codigos: string[];
+}
+
+export const CODIGOS_MAXIMOS = 1000;
+
 export interface ReferenciaValida {
   uf: Uf;
   regime: Regime;
@@ -186,6 +196,20 @@ export function validarBusca(p: ParametrosBusca): BuscaValida {
   if (!termos.length) throw new ParametroSinapiInvalido("Texto da busca vazio");
   if (termos.length > TERMOS_MAXIMOS) throw new ParametroSinapiInvalido(`Texto com mais de ${TERMOS_MAXIMOS} palavras`);
   return { referencia, tipo, criterio: { termos }, limite };
+}
+
+export function validarCodigos(p: ParametrosCodigos): { uf: Uf; regime: Regime; ate: string; codigos: string[] } {
+  const { uf, regime, mes } = validarReferencia({ uf: p.uf, regime: p.regime, mes: p.ate });
+  if (!Array.isArray(p.codigos) || p.codigos.length > CODIGOS_MAXIMOS) {
+    throw new ParametroSinapiInvalido(`Informe até ${CODIGOS_MAXIMOS} códigos`);
+  }
+  const codigos = new Set<string>();
+  for (const bruto of p.codigos) {
+    const codigo = typeof bruto === "string" ? normalizarCodigo(bruto) : null;
+    if (!codigo) throw new ParametroSinapiInvalido("Código SINAPI deve ter só dígitos");
+    codigos.add(codigo);
+  }
+  return { uf, regime, ate: mes!, codigos: [...codigos] };
 }
 
 export function validarComposicao(p: ParametrosComposicao): { referencia: ReferenciaValida; codigo: string } {

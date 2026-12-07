@@ -9,7 +9,9 @@ export interface ReferenciaFalsa {
 
 /** Base SINAPI em memória: cada item só volta na referência (UF, mês, regime) em que foi gravado. */
 export class SinapiFalso implements SinapiDados {
-  readonly consultas: { chave: ChaveReferencia; tipo?: TipoSinapi; criterio?: Criterio; limite?: number; codigo?: string }[] = [];
+  readonly consultas: {
+    chave: ChaveReferencia; tipo?: TipoSinapi; criterio?: Criterio; limite?: number; codigo?: string; codigos?: string[];
+  }[] = [];
   constructor(readonly referencias: ReferenciaFalsa[]) {}
 
   async referencia(uf: Uf, regime: Regime, mes: string | null) {
@@ -18,6 +20,20 @@ export class SinapiFalso implements SinapiDados {
       .filter((r) => r.uf === uf && r.regime === regime && (mes === null || r.mes === mes))
       .sort((a, b) => (a.mes < b.mes ? 1 : -1));
     return candidatas[0] ?? null;
+  }
+
+  async referenciaAte(uf: Uf, regime: Regime, ate: string) {
+    const candidatas = this.referencias
+      .map((r) => r.referencia)
+      .filter((r) => r.uf === uf && r.regime === regime && r.mes <= ate)
+      .sort((a, b) => (a.mes < b.mes ? 1 : -1));
+    return candidatas[0] ?? null;
+  }
+
+  async porCodigos(chave: ChaveReferencia, codigos: string[]) {
+    this.consultas.push({ chave, codigos });
+    const ref = this.achar(chave);
+    return [...ref.insumos, ...ref.composicoes.map((c) => this.semItens(c))].filter((item) => codigos.includes(item.codigo));
   }
 
   async buscar(chave: ChaveReferencia, tipo: TipoSinapi, criterio: Criterio, limite: number) {
