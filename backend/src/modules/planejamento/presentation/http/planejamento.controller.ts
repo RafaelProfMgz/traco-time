@@ -11,8 +11,9 @@ import type { Ator } from "../../../empresa/application/empresa.service";
 import { AtorAtual, EmpresaAtiva, ErroAcessoFilter, FirebaseGuard } from "../../../empresa/presentation/http/acesso.http";
 import { PlanejamentoService } from "../../application/planejamento.service";
 import {
-  BuscaIndisponivel, DETALHE_ASSISTENTE_INDISPONIVEL, DETALHE_BUSCA_INDISPONIVEL, DETALHE_RANKING_INDISPONIVEL, IaErro,
-  PERMISSAO_PLANEJAR, RankingIndisponivel, RankingNaoFinito,
+  BuscaIndisponivel, DETALHE_ASSISTENTE_INDISPONIVEL, DETALHE_BUSCA_INDISPONIVEL, DETALHE_LEITURA_INDISPONIVEL,
+  DETALHE_RANKING_INDISPONIVEL, IaErro, LeituraIndisponivel, LeituraPendente, PERMISSAO_PLANEJAR, RankingIndisponivel,
+  RankingNaoFinito,
 } from "../../domain/planejamento";
 import {
   ArquivoInvalidoFilter, PodePlanejar, ReceberAnexos, SCHEMA_MULTIPART, anexosDoEnvio, type ArquivoEnviado,
@@ -20,13 +21,14 @@ import {
 import { ChavesDoPedidoDto, PerguntaAoAssistenteDto, chavesDoDto, validarCorpo } from "./planejamento.dto";
 import { ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta } from "./planejamento.response";
 
-type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro;
+type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel;
 
-@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro)
+@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro, LeituraIndisponivel)
 export class DependenciaIndisponivelFilter implements ExceptionFilter<Indisponivel> {
   catch(erro: Indisponivel, host: ArgumentsHost) {
     const detail = erro instanceof BuscaIndisponivel ? DETALHE_BUSCA_INDISPONIVEL
-      : erro instanceof RankingIndisponivel ? DETALHE_RANKING_INDISPONIVEL : DETALHE_ASSISTENTE_INDISPONIVEL;
+      : erro instanceof RankingIndisponivel ? DETALHE_RANKING_INDISPONIVEL
+        : erro instanceof LeituraIndisponivel ? DETALHE_LEITURA_INDISPONIVEL : DETALHE_ASSISTENTE_INDISPONIVEL;
     host.switchToHttp().getResponse<Response>().status(503).json({ detail });
   }
 }
@@ -116,6 +118,7 @@ export class PlanejamentoController {
       return await this.planejamento.assistente(ator, acesso, pergunta, anexos);
     } catch (erro) {
       if (erro instanceof RankingNaoFinito) throw naoFinito(corpo);
+      if (erro instanceof LeituraPendente) throw new UnprocessableEntityException({ detail: erro.message });
       throw erro;
     }
   }

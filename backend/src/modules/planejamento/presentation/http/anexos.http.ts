@@ -28,7 +28,7 @@ export const SCHEMA_MULTIPART = {
     pergunta: { title: "Pergunta", description: "Pedido em texto livre", type: "string", minLength: 3, maxLength: 2000 },
     [CAMPO_ANEXOS]: {
       title: "Anexos",
-      description: "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O assistente lê o texto sob demanda e não guarda o arquivo.",
+      description: "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O texto é lido antes da busca e o arquivo não é guardado.",
       type: "array",
       maxItems: MAX_ANEXOS,
       items: { type: "string", contentMediaType: "application/octet-stream" },

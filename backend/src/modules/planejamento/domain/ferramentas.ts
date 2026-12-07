@@ -19,6 +19,16 @@ export const MENSAGEM_MAXIMO_ANEXOS = `Envie no máximo ${MAX_ANEXOS} anexos.`;
 /** Falha de ferramenta cuja mensagem é segura para o modelo (e só para ele). */
 export class ErroFerramenta extends Error {}
 
+export const MENSAGEM_LEITURA_INDISPONIVEL = "a leitura de anexos está indisponível no momento";
+export const MENSAGEM_SEM_TEXTO = "o anexo não tem texto legível";
+
+/** O leitor de anexos está fora do ar: o arquivo pode ser legível numa nova tentativa. */
+export class AnexoIndisponivel extends ErroFerramenta {
+  constructor() {
+    super(MENSAGEM_LEITURA_INDISPONIVEL);
+  }
+}
+
 export interface ObraDoAcervo {
   id: number;
   nome: string;
@@ -240,11 +250,6 @@ export function nomeDoAnexo(nome: string) {
   return prefixo(aparar(nome.replace(/[\p{Cc}\p{Cf}]+/gu, " ")), LIMITE_NOME_ANEXO) || "anexo";
 }
 
-export function notaDosAnexos(anexos: Anexo[]) {
-  if (!anexos.length) return "";
-  return `\n\nAnexos do pedido (leia com ler_anexo): ${anexos.map((a, i) => `${i + 1}. ${nomeDoAnexo(a.nome)}`).join("; ")}.`;
-}
-
 export function idDeObra(valor: unknown): number | null {
   const numero = typeof valor === "number" ? valor
     : typeof valor === "string" && /^\d{1,10}$/.test(aparar(valor)) ? Number(aparar(valor)) : Number.NaN;
@@ -284,7 +289,7 @@ export function indiceDoAnexo(valor: unknown, anexos: Anexo[]): number {
 
 export function textoDoAnexo(bruto: string) {
   const limpo = aparar(bruto);
-  if (!limpo) throw new ErroFerramenta("o anexo não tem texto legível");
+  if (!limpo) throw new ErroFerramenta(MENSAGEM_SEM_TEXTO);
   const total = [...limpo].length;
   return { texto: prefixo(limpo, LIMITE_TEXTO_ANEXO), caracteres_total: total, cortado: total > LIMITE_TEXTO_ANEXO };
 }

@@ -8,6 +8,7 @@ export type CampoChave = (typeof CAMPOS_CHAVES)[number];
 export const DETALHE_BUSCA_INDISPONIVEL = "Busca temporariamente indisponível";
 export const DETALHE_RANKING_INDISPONIVEL = "Ranking de semelhança temporariamente indisponível";
 export const DETALHE_ASSISTENTE_INDISPONIVEL = "Assistente temporariamente indisponível";
+export const DETALHE_LEITURA_INDISPONIVEL = "Leitura de anexos temporariamente indisponível";
 export const MENSAGEM_NAO_FINITO = "Value error, as medidas informadas não produzem uma comparação numérica válida";
 
 /**
@@ -81,6 +82,16 @@ export class RankingNaoFinito extends Error {
     super(MENSAGEM_NAO_FINITO);
   }
 }
+
+/** Pedido só com anexos e nenhum deles lido porque o leitor está fora do ar. Nunca vira resultado vazio. */
+export class LeituraIndisponivel extends Error {
+  constructor() {
+    super(DETALHE_LEITURA_INDISPONIVEL);
+  }
+}
+
+/** Pedido só com anexos e nenhum deles com texto legível: não há de onde tirar as chaves (422 com `detail` em texto). */
+export class LeituraPendente extends Error {}
 
 /** Assistente desligado, Bedrock fora do ar ou chamada recusada. */
 export class IaErro extends Error {

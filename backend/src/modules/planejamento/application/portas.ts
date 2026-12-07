@@ -87,7 +87,7 @@ export interface DependenciasPlanejamento {
   itens?: ItensOrcados;
   /** Sem o acervo, o assistente não oferece `detalhar_obra`, `comparar_obras` e `consultar_precos`. */
   acervo?: Acervo;
-  /** Sem o leitor, o assistente não oferece `ler_anexo`. */
+  /** Sem o leitor, o assistente não oferece `ler_anexo` e todo anexo conta como leitura indisponível. */
   anexos?: LeitorDeAnexo;
   validarChaves: ValidarChaves;
   nomeDoModelo: string;

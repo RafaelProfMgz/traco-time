@@ -13,6 +13,7 @@ import {
   ATOR, AcervoFalso, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso,
 } from "../../application/dobles";
 import { PlanejamentoService } from "../../application/planejamento.service";
+import { AnexoIndisponivel } from "../../domain/ferramentas";
 import type { ObraReferencia } from "../../domain/planejamento";
 import { ReceberAnexos, PodePlanejar } from "./anexos.http";
 import { PlanejamentoController } from "./planejamento.controller";
@@ -159,7 +160,14 @@ test("HTTP assistente: Bedrock fora do ar é 503; pergunta inválida é 422; res
   const ok = await chamar("assistente", { pergunta: "galpão de 1000 m²" });
   assert.equal(ok.status, 200);
   const corpo = ok.corpo as Record<string, unknown>;
-  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo"]);
+  assert.deepEqual(Object.keys(corpo), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias"]);
+  assert.deepEqual(corpo.campos, {
+    tipologia: { valor: "Galpão", unidade: null, origens: [{ fonte: "pedido" }] },
+    area: { valor: "1000.5", unidade: "m²", origens: [{ fonte: "pedido" }] },
+    capacidade: { valor: "1E-7", unidade: "t", origens: [{ fonte: "pedido" }] },
+    uf: { valor: "SP", unidade: null, origens: [{ fonte: "pedido" }] },
+  });
+  assert.deepEqual(corpo.pendencias, []);
   assert.deepEqual(corpo.chaves, {
     tipologia: "Galpão", area: "1000.5", capacidade: "1E-7", comprimento: null, largura: null, altura: null, fundacao: null, uf: "SP",
   });
@@ -184,20 +192,38 @@ function formulario(anexos: File[], pergunta: string | null = "galpão de 1000 m
   return dados;
 }
 
-test("HTTP assistente multipart: pergunta e anexos chegam ao assistente e o anexo é lido sob demanda", async (t) => {
+test("HTTP assistente multipart: os anexos são lidos uma vez antes da busca e as chaves trazem a origem", async (t) => {
   const { app, chamarMultipart, modelo, leitor } = await subir();
   t.after(() => app.close());
   modelo.respostas.push(
-    { mensagem: { role: "assistant", content: [{ toolUse: { toolUseId: "m", name: "montar_busca", input: { tipologia: "Galpão" } } }] }, parada: "tool_use" },
+    { mensagem: { role: "assistant", content: [{ toolUse: { toolUseId: "m", name: "montar_busca", input: {
+      tipologia: "Galpão", area: 1000, fontes: [{ fonte: "pedido", tipologia: "Galpão", area: 1000 }, { fonte: "anexo 1", area: 1000 }],
+    } } }] }, parada: "tool_use" },
     { mensagem: { role: "assistant", content: [{ toolUse: { toolUseId: "l", name: "ler_anexo", input: { anexo: 1 } } }] }, parada: "tool_use" },
     { mensagem: { role: "assistant", content: [{ text: "### Referências\nOk" }] }, parada: "end_turn" },
   );
   const ok = await chamarMultipart(formulario([arquivo("memorial.pdf"), arquivo("lista.csv")]));
   assert.equal(ok.status, 200);
-  assert.equal((ok.corpo as { resposta: string }).resposta, "### Referências\nOk");
-  assert.equal((modelo.chamadas[0].mensagens[0].content[0] as { text: string }).text,
-    "galpão de 1000 m²\n\nAnexos do pedido (leia com ler_anexo): 1. memorial.pdf; 2. lista.csv.");
-  assert.deepEqual(leitor.lidos, ["memorial.pdf"]);
+  const corpo = ok.corpo as { resposta: string; campos: Record<string, unknown>; pendencias: { tipo: string }[] };
+  assert.equal(corpo.resposta, "### Referências\nOk");
+  assert.match((modelo.chamadas[0].mensagens[0].content[0] as { text: string }).text,
+    /^galpão de 1000 m²\n\nAnexos do pedido, já lidos\.[\s\S]*<anexo numero="1" nome="memorial\.pdf">\nGalpão de 1000 m²\n<\/anexo>/);
+  assert.deepEqual(leitor.lidos, ["memorial.pdf", "lista.csv"]);
+  assert.deepEqual(corpo.campos.area, { valor: "1000", unidade: "m²", origens: [{ fonte: "pedido" }, { fonte: "anexo", anexo: 1, nome: "memorial.pdf" }] });
+  assert.deepEqual(corpo.pendencias.map(({ tipo }) => tipo), ["leitura"]);
+});
+
+test("HTTP assistente multipart: sem texto e sem anexo legível é 422; leitor fora do ar é 503", async (t) => {
+  const { app, chamarMultipart, modelo, leitor } = await subir();
+  t.after(() => app.close());
+  const ilegivel = await chamarMultipart(formulario([arquivo("scan.pdf")], "Pedido nos anexos."));
+  assert.deepEqual([ilegivel.status, ilegivel.corpo], [422, {
+    detail: "Não há texto legível nos anexos (scan.pdf: o anexo não tem texto legível). Digite o pedido ou envie um arquivo com texto selecionável.",
+  }]);
+  leitor.falhas.set("memorial.pdf", new AnexoIndisponivel());
+  const fora = await chamarMultipart(formulario([arquivo("memorial.pdf")], "Pedido nos anexos."));
+  assert.deepEqual([fora.status, fora.corpo], [503, { detail: "Leitura de anexos temporariamente indisponível" }]);
+  assert.equal(modelo.chamadas.length, 0);
 });
 
 test("HTTP assistente multipart: mais de 3 anexos, formato e tamanho fora do limite são 422 com detail em texto", async (t) => {

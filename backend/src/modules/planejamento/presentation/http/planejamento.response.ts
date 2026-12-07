@@ -60,6 +60,56 @@ export class ChavesDoPedidoResposta {
   @ApiPropertyOptional({ type: String, nullable: true, pattern: "^[A-Z]{2}$" }) uf?: string | null;
 }
 
+@ApiSchema({ name: "OrigemDoCampo", description: "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome." })
+export class OrigemDoCampoResposta {
+  @ApiProperty({ type: String, enum: ["pedido", "anexo"] }) fonte!: "pedido" | "anexo";
+  @ApiPropertyOptional({ type: "integer", minimum: 1, maximum: 3, description: "Número do anexo, na ordem do envio" }) anexo?: number;
+  @ApiPropertyOptional({ type: String }) nome?: string;
+}
+
+@ApiSchema({ name: "CampoConsolidado" })
+export class CampoConsolidadoResposta {
+  @ApiProperty({ type: String, description: "O mesmo valor de `chaves`" }) valor!: string;
+  @ApiProperty({ type: String, nullable: true, description: "m², t ou m; nulo para campo sem unidade" }) unidade!: string | null;
+  @ApiProperty({ type: () => [OrigemDoCampoResposta], description: "Fontes que informaram o valor. Vazia quando a fonte não foi indicada." })
+  origens!: OrigemDoCampoResposta[];
+}
+
+const campo = () => ApiPropertyOptional({ type: () => CampoConsolidadoResposta });
+
+@ApiSchema({ name: "CamposConsolidados", description: "Chaves da busca com unidade e origem. Campo sem valor ou em conflito fica de fora." })
+export class CamposConsolidadosResposta {
+  @campo() tipologia?: CampoConsolidadoResposta;
+  @campo() area?: CampoConsolidadoResposta;
+  @campo() capacidade?: CampoConsolidadoResposta;
+  @campo() comprimento?: CampoConsolidadoResposta;
+  @campo() largura?: CampoConsolidadoResposta;
+  @campo() altura?: CampoConsolidadoResposta;
+  @campo() fundacao?: CampoConsolidadoResposta;
+  @campo() uf?: CampoConsolidadoResposta;
+}
+
+@ApiSchema({ name: "ValorDeFonte" })
+export class ValorDeFonteResposta {
+  @ApiProperty({ type: String }) valor!: string;
+  @ApiProperty({ type: String, nullable: true }) unidade!: string | null;
+  @ApiProperty({ type: () => OrigemDoCampoResposta }) origem!: OrigemDoCampoResposta;
+}
+
+@ApiSchema({
+  name: "PendenciaDoPedido",
+  description: "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). "
+    + "`leitura`: anexo ilegível ou leitor fora do ar. `leitura_cortada`: só o início do anexo foi lido.",
+})
+export class PendenciaDoPedidoResposta {
+  @ApiProperty({ type: String, enum: ["conflito", "leitura", "leitura_cortada"] }) tipo!: string;
+  @ApiProperty({ type: String }) mensagem!: string;
+  @ApiPropertyOptional({ type: String, enum: ["tipologia", "area", "capacidade", "comprimento", "largura", "altura", "fundacao", "uf"] })
+  campo?: string;
+  @ApiPropertyOptional({ type: () => OrigemDoCampoResposta }) origem?: OrigemDoCampoResposta;
+  @ApiPropertyOptional({ type: () => [ValorDeFonteResposta] }) valores?: ValorDeFonteResposta[];
+}
+
 @ApiSchema({ name: "RespostaDoAssistente" })
 export class RespostaDoAssistenteResposta {
   @ApiProperty({ type: () => [ObraSemelhanteResposta] }) semelhantes!: ObraSemelhanteResposta[];
@@ -72,4 +122,6 @@ export class RespostaDoAssistenteResposta {
       + "Nulo se a IA falhou nesta etapa (a lista continua válida).",
   }) resposta!: string | null;
   @texto() modelo!: string;
+  @ApiPropertyOptional({ type: () => CamposConsolidadosResposta }) campos?: CamposConsolidadosResposta;
+  @ApiPropertyOptional({ type: () => [PendenciaDoPedidoResposta] }) pendencias?: PendenciaDoPedidoResposta[];
 }
