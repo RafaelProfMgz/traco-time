@@ -6,7 +6,7 @@ import type { Anexo } from "../domain/ferramentas";
 import { RevisaoInvalida, idDaRevisao, type PedidoRevisavel } from "../domain/pedido";
 import type { ObraReferencia } from "../domain/planejamento";
 import {
-  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, validarChavesFalso, type Resposta,
+  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, validarChavesFalso, type Resposta, SEGREDO,
 } from "./dobles";
 import { PlanejamentoService } from "./planejamento.service";
 
@@ -46,7 +46,7 @@ function montar() {
     return lerComoOProcessamento(nome, conteudo ?? Buffer.from(""));
   };
   const servico = new PlanejamentoService({
-    dados, candidatos, ranking, modelo, anexos: leitor, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste",
+    dados, candidatos, ranking, modelo, anexos: leitor, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO,
   });
   return { servico, modelo };
 }
@@ -198,7 +198,7 @@ test("E1: o cliente não consegue forjar um valor extraído nem reaproveitar a r
   assert.throws(() => servico.revisarPedido(A, forjado, {}, undefined),
     (erro) => erro instanceof RevisaoInvalida && erro.loc.join(".") === "body.revisao.revisao_id");
 
-  forjado.revisao_id = idDaRevisao(forjado, EMPRESA_A);
+  forjado.revisao_id = idDaRevisao(forjado, EMPRESA_A, SEGREDO);
   const { pedido } = servico.revisarPedido(A, forjado, {}, undefined);
   assert.deepEqual([pedido.campos.area?.natureza, pedido.campos.area?.origem], ["declarado", { fonte: "usuario" }]);
   assert.deepEqual(pedido.campos.tipologia, resposta.pedido.campos.tipologia);

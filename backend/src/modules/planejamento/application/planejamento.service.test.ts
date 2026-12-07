@@ -7,10 +7,10 @@ import { AVISO_PRECO, BUSCAR_ITENS, MONTAR_BUSCA, PyFloat, type ContextoTecnico 
 import { FERRAMENTAS_DE_CALCULO, OBRAS_PARECIDAS } from "../domain/ferramentas";
 import { HABILIDADES } from "../domain/habilidades";
 import {
-  BuscaIndisponivel, IaErro, RankingIndisponivel, RankingNaoFinito, type Chaves, type ObraReferencia,
+  BuscaIndisponivel, IaErro, RankingIndisponivel, RankingNaoFinito, lacunasDasChaves, type Chaves, type ObraReferencia,
 } from "../domain/planejamento";
 import {
-  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, ItensFalsos, ModeloFalso, RankingFalso, validarChavesFalso,
+  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, EMPRESA_B, ItensFalsos, ModeloFalso, RankingFalso, validarChavesFalso, SEGREDO,
 } from "./dobles";
 import { PlanejamentoService } from "./planejamento.service";
 
@@ -59,7 +59,7 @@ function montar(obras: (ObraReferencia & { empresa: string })[], tecnico = new M
   const itens = new ItensFalsos();
   const avisos: string[] = [];
   const servico = new PlanejamentoService({
-    dados, candidatos, ranking, modelo, itens, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste",
+    dados, candidatos, ranking, modelo, itens, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO,
     avisar: (m) => avisos.push(m),
   });
   return { dados, candidatos, ranking, modelo, itens, servico, avisos };
@@ -77,7 +77,9 @@ for (const { nome, caso } of fixtures) {
     const resposta = await servico.semelhantes(ATOR, A, chaves);
 
     if (!caso.candidatos.length) {
-      assert.deepEqual(resposta, { semelhantes: [], fator_faixa: null });
+      assert.deepEqual(resposta, {
+        semelhantes: [], fator_faixa: null, base: "minhas", fontes_indisponiveis: [], lacunas: lacunasDasChaves(chaves),
+      });
       assert.equal(ranking.chamadas.length, 0);
       return;
     }
@@ -102,16 +104,16 @@ for (const { nome, caso } of fixtures) {
       });
     }
 
-    const porId = new Map(caso.candidatos.map((c) => [c.id, c.id_fixture]));
+    const porId = new Map<number | null, string>(caso.candidatos.map((c) => [c.id, c.id_fixture]));
     assert.deepEqual(resposta.semelhantes.map((s) => porId.get(s.obra.id)), caso.esperado.ordem);
     assert.deepEqual(resposta.semelhantes.map((s) => ({
       id_fixture: porId.get(s.obra.id), nota: s.similaridade, diferencas: s.comparados, ausentes: s.ausentes,
     })), caso.esperado.resultados);
     for (const s of resposta.semelhantes) {
       assert.deepEqual(s.obra, semFixture(caso.candidatos.find((c) => c.id === s.obra.id) as Fixture["candidatos"][number]));
-      assert.deepEqual(Object.keys(s), ["obra", "similaridade", "comparados", "ausentes"]);
+      assert.deepEqual(Object.keys(s), ["obra", "similaridade", "comparados", "ausentes", "origem", "modelo_versao_id"]);
     }
-    assert.deepEqual(Object.keys(resposta), ["semelhantes", "fator_faixa"]);
+    assert.deepEqual(Object.keys(resposta), ["semelhantes", "fator_faixa", "base", "fontes_indisponiveis", "lacunas"]);
   });
 }
 
@@ -144,7 +146,10 @@ test("isolamento: id de outra empresa vindo do índice não chega ao ranking nem
 
 test("ranking vazio é lista vazia; ranking fora do ar é erro, nunca lista vazia", async () => {
   const { servico, ranking, candidatos } = montar([obra(1, EMPRESA_A)]);
-  assert.deepEqual(await servico.semelhantes(ATOR, A, { ...VAZIAS, tipologia: "Galpão" }), { semelhantes: [], fator_faixa: null });
+  assert.deepEqual(await servico.semelhantes(ATOR, A, { ...VAZIAS, tipologia: "Galpão" }), {
+    semelhantes: [], fator_faixa: null, base: "minhas", fontes_indisponiveis: [],
+    lacunas: ["area", "capacidade", "comprimento", "largura", "altura", "fundacao", "uf"],
+  });
   ranking.falha = "indisponivel";
   await assert.rejects(servico.semelhantes(ATOR, A, { ...VAZIAS, tipologia: "Galpão" }), RankingIndisponivel);
   ranking.falha = "nao-finito";
@@ -184,7 +189,8 @@ test("assistente: entendimento, chaves, ferramenta de itens, trava de preço e l
 
   const r = await servico.assistente(ATOR, A, "Quero um galpão de 1000 m² em SP");
 
-  assert.deepEqual(Object.keys(r), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido"]);
+  assert.deepEqual(Object.keys(r), ["semelhantes", "fator_faixa", "entendimento", "chaves", "resposta", "modelo", "campos", "pendencias", "pedido",
+    "base", "fontes_indisponiveis", "lacunas"]);
   assert.equal(r.entendimento, "Galpão de mil metros");
   assert.deepEqual(r.chaves, { ...VAZIAS, tipologia: "Galpão industrial", area: "1000", uf: "SP" });
   assert.equal(r.resposta, `### Referências\n${AVISO_PRECO}\n### Dicas\nConfira o concreto`);

@@ -639,6 +639,17 @@
             "minLength": 3,
             "title": "Pergunta",
             "type": "string"
+          },
+          "base": {
+            "title": "Base",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "type": "string",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "default": "minhas"
           }
         },
         "required": [
@@ -907,6 +918,24 @@
               }
             ],
             "title": "Uf"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minhas",
+                  "comum",
+                  "ambas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "minhas",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "title": "Base"
           }
         },
         "required": [
@@ -4470,20 +4499,43 @@
             "type": "array"
           },
           "obra": {
-            "$ref": "#/components/schemas/ObraReferencia"
+            "$ref": "#/components/schemas/ObraOuModelo"
           },
           "similaridade": {
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Similaridade",
             "type": "integer"
+          },
+          "origem": {
+            "description": "`privada`: obra da empresa. `comum`: obra-modelo do catálogo comum.",
+            "enum": [
+              "privada",
+              "comum"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "modelo_versao_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versão da obra-modelo citada. Nulo na obra privada.",
+            "title": "Modelo Versao Id"
           }
         },
         "required": [
           "obra",
           "similaridade",
           "comparados",
-          "ausentes"
+          "ausentes",
+          "origem",
+          "modelo_versao_id"
         ],
         "title": "ObraSemelhante",
         "type": "object"
@@ -4503,21 +4555,69 @@
             "title": "Fator Faixa"
           },
           "revisao_id": {
-            "description": "O `revisao_id` enviado no pedido, devolvido para rastreio. Só vem quando foi enviado.",
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Revisao Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "O `revisao_id` enviado no pedido, devolvido para rastreio. Nulo quando não foi enviado.",
+            "title": "Revisao Id"
           },
           "semelhantes": {
             "items": {
               "$ref": "#/components/schemas/ObraSemelhante"
             },
             "title": "Semelhantes",
+            "type": "array",
+            "description": "Em `ambas`, as obras da empresa vêm primeiro e as obras-modelo completam a lista."
+          },
+          "base": {
+            "description": "A base usada na busca",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "title": "Base",
+            "type": "string"
+          },
+          "fontes_indisponiveis": {
+            "description": "Fontes que falharam. Vazia quando todas responderam.",
+            "items": {
+              "$ref": "#/components/schemas/FonteIndisponivel"
+            },
+            "title": "Fontes Indisponiveis",
+            "type": "array"
+          },
+          "lacunas": {
+            "description": "Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável.",
+            "items": {
+              "enum": [
+                "tipologia",
+                "area",
+                "capacidade",
+                "comprimento",
+                "largura",
+                "altura",
+                "fundacao",
+                "uf"
+              ],
+              "type": "string"
+            },
+            "title": "Lacunas",
             "type": "array"
           }
         },
         "required": [
-          "semelhantes"
+          "semelhantes",
+          "revisao_id",
+          "base",
+          "fontes_indisponiveis",
+          "lacunas"
         ],
         "title": "ObrasSemelhantes",
         "type": "object"
@@ -5198,6 +5298,24 @@
             "minLength": 3,
             "title": "Pergunta",
             "type": "string"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minhas",
+                  "comum",
+                  "ambas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "minhas",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "title": "Base"
           }
         },
         "required": [
@@ -6801,7 +6919,7 @@
             }
           }
         },
-        "description": "Pedido identificado por revisão. `revisao_id` é o SHA-256 do conteúdo normalizado e da empresa: a mesma entrada dá a mesma revisão. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
+        "description": "Pedido identificado por revisão. `revisao_id` é o HMAC-SHA256, com segredo do servidor, do conteúdo normalizado e da empresa: a mesma entrada dá a mesma revisão, e o cliente não consegue fabricar uma. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
         "required": [
           "revisao_id",
           "revisao_anterior",
@@ -7044,6 +7162,42 @@
             },
             "title": "Semelhantes",
             "type": "array"
+          },
+          "base": {
+            "description": "A base usada na busca",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "title": "Base",
+            "type": "string"
+          },
+          "fontes_indisponiveis": {
+            "description": "Fontes que falharam. Vazia quando todas responderam.",
+            "items": {
+              "$ref": "#/components/schemas/FonteIndisponivel"
+            },
+            "title": "Fontes Indisponiveis",
+            "type": "array"
+          },
+          "lacunas": {
+            "description": "Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável.",
+            "items": {
+              "enum": [
+                "tipologia",
+                "area",
+                "capacidade",
+                "comprimento",
+                "largura",
+                "altura",
+                "fundacao",
+                "uf"
+              ],
+              "type": "string"
+            },
+            "title": "Lacunas",
+            "type": "array"
           }
         },
         "required": [
@@ -7051,7 +7205,10 @@
           "entendimento",
           "chaves",
           "resposta",
-          "modelo"
+          "modelo",
+          "base",
+          "fontes_indisponiveis",
+          "lacunas"
         ],
         "title": "RespostaDoAssistente",
         "type": "object"
@@ -9678,6 +9835,186 @@
           "modelo_versao_id",
           "similaridade"
         ]
+      },
+      "FonteIndisponivel": {
+        "description": "Fonte consultada que falhou: a lista traz só o que as outras devolveram.",
+        "properties": {
+          "fonte": {
+            "enum": [
+              "privada",
+              "comum"
+            ],
+            "title": "Fonte",
+            "type": "string"
+          },
+          "mensagem": {
+            "title": "Mensagem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fonte",
+          "mensagem"
+        ],
+        "title": "FonteIndisponivel",
+        "type": "object"
+      },
+      "ObraOuModelo": {
+        "description": "Obra candidata a referência, com os campos de projeto revisados (nulo = não identificado). Na obra-modelo da base comum, `id` é nulo, `nome` é o título do modelo, `status` o estado da versão e o que o catálogo não tem vem nulo.",
+        "properties": {
+          "altura": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura"
+          },
+          "ano": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ano"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "arquivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arquivo"
+          },
+          "capacidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade"
+          },
+          "cidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cidade"
+          },
+          "comprimento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comprimento"
+          },
+          "fundacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundacao"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Id da obra da empresa. Nulo na obra-modelo da base comum (veja `modelo_versao_id`).",
+            "title": "Id"
+          },
+          "largura": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Largura"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tipologia": {
+            "title": "Tipologia",
+            "type": "string"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "tipologia",
+          "cidade",
+          "uf",
+          "ano",
+          "area_m2",
+          "status",
+          "comprimento",
+          "largura",
+          "altura",
+          "capacidade",
+          "fundacao",
+          "arquivo"
+        ],
+        "title": "ObraOuModelo",
+        "type": "object"
       }
     },
     "securitySchemes": {

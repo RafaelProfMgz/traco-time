@@ -3,15 +3,17 @@ import { ErroAcesso } from "../../empresa/domain/acesso";
 import type { ContextoTecnico, Ferramenta, Mensagem, ValidarChaves } from "../domain/assistente";
 import {
   BuscaIndisponivel, IaErro, RankingIndisponivel, RankingNaoFinito, type AtributosRanking, type CandidatoRanking,
-  type CampoNumerico, type Chaves, type ObraReferencia, type ResultadoRanking,
+  type CampoNumerico, type Chaves, type ModeloComum, type ObraReferencia, type ResultadoRanking,
 } from "../domain/planejamento";
 import { ErroFerramenta, type FiltroPreco, type ObraDoAcervo, type PrecoDeReferencia } from "../domain/ferramentas";
 import type {
-  Acervo, Acesso, Candidatos, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
+  Acervo, Acesso, Candidatos, Catalogo, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
 } from "./portas";
 
 export const EMPRESA_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const EMPRESA_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/** Chave de HMAC só dos testes de unidade. */
+export const SEGREDO = "segredo-dos-testes-de-unidade-da-revisao";
 export const ATOR: Ator = { uid: "uid-teste", usuario: { id: "11111111-1111-4111-8111-111111111111", email: "a@example.test", nome: null }, origem: {} };
 
 /** Postgres em memória: cada obra pertence a uma empresa e só volta para ela, como sob o RLS. */
@@ -61,6 +63,19 @@ export class CandidatosFalsos implements Candidatos {
     this.chamadas.push({ empresa, tipologia, medidas });
     if (this.indisponivel) throw new BuscaIndisponivel();
     return { ids: this.porEmpresa[empresa] ?? [], fatorFaixa: this.fator };
+  }
+}
+
+/** Catálogo comum falso: as mesmas versões para qualquer empresa, filtradas pela tipologia. */
+export class CatalogoFalso implements Catalogo {
+  indisponivel = false;
+  readonly chamadas: { empresa: string; tipologia: string; limite: number }[] = [];
+  constructor(readonly modelosDoCatalogo: ModeloComum[] = []) {}
+
+  async modelos(_: Ator, acesso: Acesso, tipologia: string, limite: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipologia, limite });
+    if (this.indisponivel) throw new BuscaIndisponivel("catálogo fora do ar");
+    return this.modelosDoCatalogo.filter((m) => m.tipologia.toLowerCase() === tipologia.toLowerCase()).slice(0, limite);
   }
 }
 

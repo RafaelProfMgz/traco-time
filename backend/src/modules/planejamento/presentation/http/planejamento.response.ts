@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
 import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../../domain/pedido";
+import { BASES, CAMPOS_CHAVES } from "../../domain/planejamento";
 
 const texto = (nullable = false) => ApiProperty({ type: String, nullable });
 
@@ -8,9 +9,14 @@ export class ErroPlanejamento {
   @ApiProperty({ example: "exige a permissão orcamento:criar" }) detail!: string;
 }
 
-@ApiSchema({ name: "ObraReferencia", description: "Obra candidata a referência, com os campos de projeto revisados (nulo = não identificado)." })
+@ApiSchema({
+  name: "ObraOuModelo",
+  description: "Obra candidata a referência, com os campos de projeto revisados (nulo = não identificado). Na obra-modelo da base "
+    + "comum, `id` é nulo, `nome` é o título do modelo, `status` o estado da versão e o que o catálogo não tem vem nulo.",
+})
 export class ObraReferenciaResposta {
-  @ApiProperty({ type: "integer" }) id!: number;
+  @ApiProperty({ type: "integer", nullable: true, description: "Id da obra da empresa. Nulo na obra-modelo da base comum (veja `modelo_versao_id`)." })
+  id!: number | null;
   @texto() nome!: string;
   @texto() tipologia!: string;
   @texto(true) cidade!: string | null;
@@ -32,9 +38,15 @@ export class CampoComparadoResposta {
   @ApiProperty({ type: Number, description: "(valor da obra − valor do pedido) / pedido × 100" }) diferenca_pct!: number;
 }
 
+const ORIGENS = ["privada", "comum"] as const;
+
 @ApiSchema({ name: "ObraSemelhante" })
 export class ObraSemelhanteResposta {
   @ApiProperty({ type: () => ObraReferenciaResposta }) obra!: ObraReferenciaResposta;
+  @ApiProperty({ type: String, enum: [...ORIGENS], description: "`privada`: obra da empresa. `comum`: obra-modelo do catálogo comum." })
+  origem!: string;
+  @ApiProperty({ type: String, nullable: true, description: "Versão da obra-modelo citada. Nulo na obra privada." })
+  modelo_versao_id!: string | null;
   @ApiProperty({ type: "integer", minimum: 0, maximum: 100 }) similaridade!: number;
   @ApiProperty({ type: () => [CampoComparadoResposta] }) comparados!: CampoComparadoResposta[];
   @ApiProperty({ type: [String], description: "Campos do pedido sem valor na obra" }) ausentes!: string[];
@@ -45,12 +57,33 @@ const FATOR_FAIXA = "Faixa usada no pré-filtro: medidas entre valor ÷ fator e 
 
 const REVISAO_ID = { type: String, pattern: "^[0-9a-f]{64}$" } as const;
 
+@ApiSchema({ name: "FonteIndisponivel", description: "Fonte consultada que falhou: a lista traz só o que as outras devolveram." })
+export class FonteIndisponivelResposta {
+  @ApiProperty({ type: String, enum: [...ORIGENS] }) fonte!: string;
+  @ApiProperty({ type: String }) mensagem!: string;
+}
+
+const BASE = () => ApiProperty({ type: String, enum: [...BASES], description: "A base usada na busca" });
+const FONTES = () => ApiProperty({
+  type: () => [FonteIndisponivelResposta], description: "Fontes que falharam. Vazia quando todas responderam.",
+});
+const LACUNAS = () => ApiProperty({
+  type: String, isArray: true, enum: [...CAMPOS_CHAVES],
+  description: "Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável.",
+});
+
 @ApiSchema({ name: "ObrasSemelhantes" })
 export class ObrasSemelhantesResposta {
-  @ApiProperty({ type: () => [ObraSemelhanteResposta] }) semelhantes!: ObraSemelhanteResposta[];
+  @ApiProperty({
+    type: () => [ObraSemelhanteResposta],
+    description: "Em `ambas`, as obras da empresa vêm primeiro e as obras-modelo completam a lista.",
+  }) semelhantes!: ObraSemelhanteResposta[];
   @ApiPropertyOptional({ type: Number, nullable: true, description: FATOR_FAIXA }) fator_faixa?: number | null;
-  @ApiPropertyOptional({ ...REVISAO_ID, description: "O `revisao_id` enviado no pedido, devolvido para rastreio. Só vem quando foi enviado." })
-  revisao_id?: string;
+  @ApiProperty({ ...REVISAO_ID, nullable: true, description: "O `revisao_id` enviado no pedido, devolvido para rastreio. Nulo quando não foi enviado." })
+  revisao_id!: string | null;
+  @BASE() base!: string;
+  @FONTES() fontes_indisponiveis!: FonteIndisponivelResposta[];
+  @LACUNAS() lacunas!: string[];
 }
 
 @ApiSchema({ name: "ChavesDoPedido-Output", description: "Chaves extraídas do pedido. Nulo = não informado (nunca é preenchido com estimativa)." })
@@ -175,8 +208,9 @@ export class ConflitoDoPedidoResposta {
 
 @ApiSchema({
   name: "PedidoRevisavel",
-  description: "Pedido identificado por revisão. `revisao_id` é o SHA-256 do conteúdo normalizado e da empresa: a mesma entrada "
-    + "dá a mesma revisão. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
+  description: "Pedido identificado por revisão. `revisao_id` é o HMAC-SHA256, com segredo do servidor, do conteúdo normalizado e da "
+    + "empresa: a mesma entrada dá a mesma revisão, e o cliente não consegue fabricar uma. "
+    + "As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
 })
 export class PedidoRevisavelResposta {
   @ApiProperty(REVISAO_ID) revisao_id!: string;
@@ -200,6 +234,9 @@ export class RevisaoDoPedidoResposta {
 export class RespostaDoAssistenteResposta {
   @ApiProperty({ type: () => [ObraSemelhanteResposta] }) semelhantes!: ObraSemelhanteResposta[];
   @ApiPropertyOptional({ type: Number, nullable: true, description: FATOR_FAIXA }) fator_faixa?: number | null;
+  @BASE() base!: string;
+  @FONTES() fontes_indisponiveis!: FonteIndisponivelResposta[];
+  @LACUNAS() lacunas!: string[];
   @ApiProperty({ type: String, description: "O que a IA entendeu do pedido, em uma ou duas frases" }) entendimento!: string;
   @ApiProperty({ type: () => ChavesDoPedidoResposta }) chaves!: ChavesDoPedidoResposta;
   @ApiProperty({

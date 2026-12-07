@@ -72,12 +72,13 @@ test("OpenAPI do assistente aceita JSON e multipart e confere com o contrato", a
   assert.deepEqual(novo.responses["200"], antigo.responses["200"]);
 });
 
-test("OpenAPI do assistente: o corpo JSON continua o mesmo e os anexos são no máximo 3", async () => {
+test("OpenAPI do assistente: o corpo JSON ganha só a base opcional e os anexos são no máximo 3", async () => {
   const contrato = legado();
   const json = resolver(contrato, operacao(contrato).requestBody?.content["application/json"].schema as Esquema);
-  assert.deepEqual(Object.keys(json.properties as object), ["pergunta"]);
+  assert.deepEqual(Object.keys(json.properties as object), ["pergunta", "base"]);
   const multipart = resolver(contrato, operacao(contrato).requestBody?.content["multipart/form-data"].schema as Esquema);
-  const { anexos, pergunta } = multipart.properties as Record<string, Esquema>;
+  const { anexos, pergunta, base } = multipart.properties as Record<string, Esquema>;
+  assert.deepEqual([base.enum, base.default], [["minhas", "comum", "ambas"], "minhas"]);
   assert.equal(anexos.maxItems, 3);
   assert.deepEqual([pergunta.minLength, pergunta.maxLength], [3, 2000]);
   assert.deepEqual(multipart.required, ["pergunta"]);

@@ -4,7 +4,7 @@ import type { Mensagem } from "../domain/assistente";
 import { AnexoIndisponivel, ErroFerramenta, LIMITE_TEXTO_ANEXO, type Anexo } from "../domain/ferramentas";
 import { LeituraIndisponivel, LeituraPendente, type Chaves, type ObraReferencia } from "../domain/planejamento";
 import {
-  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, LeitorFalso, ModeloFalso, RankingFalso, validarChavesFalso, type Resposta,
+  ATOR, CandidatosFalsos, DadosFalsos, EMPRESA_A, LeitorFalso, ModeloFalso, RankingFalso, validarChavesFalso, type Resposta, SEGREDO,
 } from "./dobles";
 import { PlanejamentoService } from "./planejamento.service";
 
@@ -41,7 +41,7 @@ function montar(textos: Record<string, string> = {}) {
     return ler(nome);
   };
   const servico = new PlanejamentoService({
-    dados, candidatos, ranking, modelo, anexos: leitor, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste",
+    dados, candidatos, ranking, modelo, anexos: leitor, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO,
   });
   return { servico, modelo, ranking, candidatos, leitor, ordem };
 }
