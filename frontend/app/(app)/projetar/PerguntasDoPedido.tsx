@@ -6,7 +6,7 @@ import { ROTULOS, UNIDADES } from "@/lib/extracao";
 import { aplicarRespostas, campoDoRotulo, type Respostas } from "@/lib/refinamento";
 import type { ChavesPedido, PendenciaDoPedido } from "@/lib/tipos";
 
-const PERGUNTAS: Record<keyof ChavesPedido, string> = {
+export const PERGUNTAS: Record<keyof ChavesPedido, string> = {
   tipologia: "Que tipo de obra é?",
   area: "Qual a área construída, em m²?",
   comprimento: "Qual o comprimento, em m?",

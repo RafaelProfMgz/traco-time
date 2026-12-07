@@ -12,11 +12,14 @@ import { FraseGuia } from "@/components/guia/FraseGuia";
 import { LinhaDeCota } from "@/components/guia/LinhaDeCota";
 import { Alerta, botao } from "@/components/ui";
 import { useParametrosUrl } from "@/hooks/use-parametro-url";
+import { consultarAcervo } from "@/lib/api";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
 import { formatarNumero } from "@/lib/formato";
 import { CHAVE_SESSAO } from "@/lib/rascunho-planejar";
 import { rotas } from "@/lib/rotas";
 import { agregarMateriais } from "@/lib/materiais";
+import type { Painel } from "@/lib/painel";
+import { referenciasParaSalvar, ROTULOS_DA_BASE, textoDasCorrecoes } from "@/lib/pedido";
 import { atualizarSeMaisRecente, type Respostas } from "@/lib/refinamento";
 import {
   ErroPedido,
@@ -24,13 +27,16 @@ import {
   MAXIMO_ANEXOS,
   planejar,
   refinarPlanejamento,
+  revisarPlanejamento,
   salvarOrcamento,
   TAMANHO_MAXIMO,
   textoDasRespostas,
 } from "@/lib/servico";
-import type { ItemOrcamento, ResultadoPlanejamento } from "@/lib/tipos";
-import { ObrasParecidas } from "./ObrasParecidas";
+import type { BaseDaBusca, CorrecoesDoPedido, ItemOrcamento, ResultadoPlanejamento } from "@/lib/tipos";
+import { MedidasDoPedido } from "./MedidasDoPedido";
+import { AvisoDeFontes, ObrasParecidas } from "./ObrasParecidas";
 import { PerguntasDoPedido } from "./PerguntasDoPedido";
+import { SeletorDeBase } from "./SeletorDeBase";
 import { PainelDoProjeto, REFERENCIAS_PADRAO, type DadosDoProjeto } from "./PainelDoProjeto";
 
 const ETAPAS = ["Pedido", "O que falta", "Referências", "Proposta", "Enviada"];
@@ -43,10 +49,12 @@ function fraseDoTurno(turno: Turno | undefined) {
   if (!turno) return { titulo: "Conte qual obra o cliente quer.", texto: "Descreva o pedido por texto, arquivo ou áudio. O TRAÇO acha o que falta e as obras parecidas; você revisa e ajusta antes de salvar." };
   if (turno.tipo === "processando") return { titulo: "Procurando obras parecidas…", texto: "Lendo o pedido e comparando com o acervo." };
   if (turno.tipo === "erro") return { titulo: "Não consegui ler esse pedido.", texto: "Corrija ou complete o pedido abaixo e tente de novo." };
-  const { semelhantes, lacunas } = turno.resultado;
+  const { semelhantes, lacunas, fontesIndisponiveis = [] } = turno.resultado;
   const achou = semelhantes.length
     ? `Achamos ${plural(semelhantes.length, "obra parecida", "obras parecidas")}.`
-    : "Não achamos obras parecidas.";
+    : fontesIndisponiveis.length
+      ? "A busca não terminou."
+      : "Não achamos obras parecidas.";
   return {
     titulo: lacunas.length ? `${achou} ${lacunas.length === 1 ? "Falta 1 dado" : `Faltam ${lacunas.length} dados`} do cliente.` : achou,
     texto: "Marque as referências no painel do projeto e monte o orçamento.",
@@ -101,6 +109,12 @@ function lerSessao(empresa: string): { turnos: Turno[]; texto: string } | null {
   }
 }
 
+/** Nomes dos anexos do pedido que abriu a conversa, para descrever a evidência de cada medida. */
+function turnoComAnexos(turnos: Turno[], ate: number) {
+  for (let i = ate; i >= 0; i--) if (turnos[i].anexos.length) return turnos[i].anexos;
+  return [];
+}
+
 function temAjustesNaoSalvos(turnos: Turno[]) {
   return turnos.some((t) =>
     t.tipo === "pronto" &&
@@ -143,6 +157,8 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
   const painel = ler("projeto") !== null && Number.isInteger(indicePainel) ? { indice: indicePainel, aberto: true } : null;
   const [salvando, setSalvando] = useState(false);
   const [restaurado, setRestaurado] = useState(false);
+  const [base, setBase] = useState<BaseDaBusca>("minhas");
+  const [semObras, setSemObras] = useState(false);
   const emAndamento = useRef(false);
   const conversa = useRef<HTMLDivElement>(null);
   const botaoDoPainel = useRef<HTMLButtonElement>(null);
@@ -164,8 +180,21 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
     if (salva) {
       setTurnos(salva.turnos);
       setTexto(salva.texto);
+      const ultimo = salva.turnos.findLast((t) => t.tipo === "pronto");
+      if (ultimo?.tipo === "pronto" && ultimo.resultado.base) setBase(ultimo.resultado.base);
     }
     setRestaurado(true);
+  }, [empresaId]);
+
+  useEffect(() => {
+    if (!empresaId) return;
+    const abortar = new AbortController();
+    consultarAcervo<Painel>(empresaId, "/painel", abortar.signal)
+      .then((d) => {
+        if (!abortar.signal.aborted) setSemObras(d.obras === 0);
+      })
+      .catch(() => undefined);
+    return () => abortar.abort();
   }, [empresaId]);
 
   useEffect(() => {
@@ -240,7 +269,7 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
     setErroArquivo(null);
     return executar(
       { pedido, anexos: anexos.map((anexo) => anexo.name) },
-      (id) => planejar(id, pedido, anexos),
+      (id) => planejar(id, pedido, anexos, base),
       () => {
         setTexto((atual) => atual || textoDoPedido);
         setArquivos((atual) => (atual.length ? atual : anexos));
@@ -248,13 +277,36 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
     );
   }
 
-  function refinar(origem: number, respostas: Respostas) {
-    const turno = turnos[origem];
-    if (turno?.tipo !== "pronto" || origem !== turnos.length - 1) return;
+  /** Só o último turno pronto refina; a resposta das perguntas e a do painel de medidas seguem o mesmo caminho. */
+  function refinar(origem: number, respostas: Respostas, baseDaBusca = turnoPronto(origem)?.resultado.base ?? base) {
+    const turno = turnoPronto(origem);
+    if (!turno) return;
+    const mudouBase = baseDaBusca !== (turno.resultado.base ?? "minhas");
     return executar(
-      { pedido: textoDasRespostas(respostas), anexos: [] },
-      (id) => refinarPlanejamento(id, turno.resultado, respostas),
+      { pedido: textoDasRespostas(respostas) || (mudouBase ? `Procurar em ${ROTULOS_DA_BASE[baseDaBusca].toLowerCase()}` : ""), anexos: [] },
+      (id) => refinarPlanejamento(id, turno.resultado, respostas, baseDaBusca),
     );
+  }
+
+  function revisar(origem: number, correcoes: CorrecoesDoPedido) {
+    const turno = turnoPronto(origem);
+    if (!turno) return;
+    return executar(
+      { pedido: textoDasCorrecoes(correcoes), anexos: [] },
+      (id) => revisarPlanejamento(id, turno.resultado, correcoes),
+    );
+  }
+
+  function turnoPronto(origem: number) {
+    const turno = turnos[origem];
+    return turno?.tipo === "pronto" && origem === turnos.length - 1 ? turno : null;
+  }
+
+  function mudarBase(nova: BaseDaBusca) {
+    setBase(nova);
+    const ultimo = turnos.length - 1;
+    const turno = turnoPronto(ultimo);
+    if (turno && (turno.resultado.base ?? "minhas") !== nova) void refinar(ultimo, {}, nova);
   }
 
   function escolherArquivos(escolhidos: File[]) {
@@ -314,15 +366,15 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
     setSalvando(true);
     atualizarProjeto(indice, (dados) => ({ ...dados, erroSalvar: null }));
     const { resultado, selecionadas, rascunho } = turno;
+    const { privadas, comuns } = referenciasParaSalvar(resultado.semelhantes, selecionadas);
     try {
       const id = await salvarOrcamento(empresa.id, {
         nome: rascunho.nome.trim(),
         pedido: resultado.pedido,
         markdown: resultado.markdown,
         itens,
-        obrasReferencia: resultado.semelhantes
-          .filter((s) => selecionadas.has(s.obra.id))
-          .map((s) => ({ id: s.obra.id, similaridade: s.similaridade })),
+        obrasReferencia: privadas,
+        referenciasComuns: comuns,
       });
       router.push(rotas.historico(id));
     } catch (e) {
@@ -420,25 +472,43 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
                             {turno.restaurado && turno.anexos.length && turno.resultado.pendencias?.some((p) => p.tipo !== "conflito") && turno.resultado.lacunas.length ? (
                               <p className="text-sm text-muted">Os anexos não ficam salvos ao recarregar a página. Se {turno.resultado.lacunas.join(", ")} estiver em {turno.anexos.join(", ")}, anexe o arquivo de novo.</p>
                             ) : null}
-                            <PerguntasDoPedido
-                              chaves={turno.resultado.chaves}
-                              lacunas={turno.resultado.lacunas}
-                              pendencias={turno.resultado.pendencias}
-                              desabilitado={ocupado}
-                              aoResponder={(respostas) => void refinar(indice, respostas)}
-                            />
+                            {turno.resultado.revisao ? (
+                              <MedidasDoPedido
+                                key={turno.resultado.revisao.revisao_id}
+                                revisao={turno.resultado.revisao}
+                                anexos={turnoComAnexos(turnos, indice)}
+                                pendencias={turno.resultado.pendencias}
+                                invalidados={turno.resultado.invalidados}
+                                desabilitado={ocupado}
+                                aoEnviar={(correcoes) => void revisar(indice, correcoes)}
+                              />
+                            ) : (
+                              <PerguntasDoPedido
+                                chaves={turno.resultado.chaves}
+                                lacunas={turno.resultado.lacunas}
+                                pendencias={turno.resultado.pendencias}
+                                desabilitado={ocupado}
+                                aoResponder={(respostas) => void refinar(indice, respostas)}
+                              />
+                            )}
                           </>
                         ) : turno.resultado.lacunas.length ? (
                           <p className="text-sm text-muted">Para refinar a busca, inclua {turno.resultado.lacunas.join(", ")} com a descrição da obra.</p>
                         ) : null}
+                        <AvisoDeFontes fontes={turno.resultado.fontesIndisponiveis ?? []} />
                         <ObrasParecidas semelhantes={turno.resultado.semelhantes} />
                         {turno.resultado.semelhantes.length ? (
                           <p className="text-sm text-muted">
-                            Pré-selecionamos as {turno.selecionadas.size} mais parecidas.
+                            Pré-selecionamos as {turno.selecionadas.size} mais parecidas{turno.resultado.base && turno.resultado.base !== "minhas" ? ` (${ROTULOS_DA_BASE[turno.resultado.base].toLowerCase()})` : ""}.
                           </p>
+                        ) : turno.resultado.fontesIndisponiveis?.length ? null : (turno.resultado.base ?? "minhas") === "comum" ? (
+                          <p className="text-sm text-muted">A base comum não tem obras-modelo parecidas com este pedido.</p>
                         ) : (
-                          <p className="text-sm text-muted">
-                            O acervo não tem obras semelhantes a este pedido. <Link href={rotas.obras()} className="inline-flex min-h-10 items-center font-medium text-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Importe obras anteriores</Link> para ter referências.
+                          <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
+                            O acervo não tem obras semelhantes a este pedido. <Link href={rotas.obras()} className="inline-flex min-h-10 items-center font-medium text-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Importe obras anteriores</Link>
+                            {indice === turnos.length - 1 && (turno.resultado.base ?? "minhas") === "minhas" ? (
+                              <> ou <button type="button" disabled={ocupado} onClick={() => mudarBase("comum")} className={botao.fantasma}>procure na base comum</button></>
+                            ) : " para ter referências"}.
                           </p>
                         )}
                         <button
@@ -459,7 +529,8 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
           </div>
         ) : null}
 
-        <div className={ultimoTurno ? "shrink-0 border-t border-border pt-3" : ""}>
+        <div className={`flex flex-col gap-3 ${ultimoTurno ? "shrink-0 border-t border-border pt-3" : ""}`}>
+          <SeletorDeBase base={base} semObras={semObras} desabilitado={ocupado} aoMudar={mudarBase} />
           <CampoPedido
             empresaId={empresa?.id}
             texto={texto}

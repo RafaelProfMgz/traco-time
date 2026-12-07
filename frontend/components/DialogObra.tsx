@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { FichaObra } from "@/components/FichaObra";
 import { HistoricoDaObra } from "@/components/historico/HistoricoDaObra";
 import { botao } from "@/components/ui";
+import { descreverOrigemDaReferencia } from "@/lib/pedido";
 import type { ObraSemelhante } from "@/lib/tipos";
 
 /**
@@ -22,6 +23,7 @@ export function DialogObra({
   aoFechar: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const comum = item?.origem === "comum";
 
   useEffect(() => {
     const d = ref.current;
@@ -47,13 +49,15 @@ export function DialogObra({
                 {item.obra.nome}
               </h2>
               <p className="text-xs text-muted">
-                {item.obra.tipologia} · similaridade {item.similaridade}%
+                {item.obra.tipologia} · similaridade {item.similaridade}%{comum ? ` · ${descreverOrigemDaReferencia(item)}` : ""}
               </p>
             </div>
             <div className="flex gap-2">
-              <Link href={`/obras/${item.obra.id}`} target="_blank" rel="noopener" className={botao.pequeno}>
-                Ficha completa e PDF ↗<span className="sr-only"> (abre em nova aba)</span>
-              </Link>
+              {comum ? null : (
+                <Link href={`/obras/${item.obra.id}`} target="_blank" rel="noopener" className={botao.pequeno}>
+                  Ficha completa e PDF ↗<span className="sr-only"> (abre em nova aba)</span>
+                </Link>
+              )}
               <button type="button" onClick={aoFechar} className={botao.pequeno}>
                 Fechar
               </button>
@@ -62,7 +66,7 @@ export function DialogObra({
           </div>
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 sm:px-6">
             <FichaObra obra={item.obra} semelhante={item} />
-            {empresa ? <HistoricoDaObra key={item.obra.id} empresa={empresa} obraId={Number(item.obra.id)} /> : null}
+            {empresa && !comum ? <HistoricoDaObra key={item.obra.id} empresa={empresa} obraId={Number(item.obra.id)} /> : null}
           </div>
         </div>
       ) : null}
