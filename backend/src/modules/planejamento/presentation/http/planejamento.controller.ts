@@ -40,15 +40,31 @@ const DESCRICAO_ERRO: Record<number, string> = {
   503: "Autenticação não configurada no servidor",
 };
 
-function ApiPlanejamento(operationId: string, summary: string, detalhe: string, corpo: Type<unknown>, resposta: Type<unknown>) {
+const DESCRICAO_503_ANEXOS = `${DESCRICAO_ERRO[503]}, ou leitura de anexos indisponível no momento`;
+
+/** 422 do assistente: erro de validação do corpo ou `{"detail": string}` para anexo inválido ou ilegível. */
+const ApiResposta422ComAnexos = () => ApiResponse({
+  status: 422,
+  description: "Validation Error, ou `{\"detail\": string}` quando um anexo é inválido ou não tem texto legível",
+  content: {
+    "application/json": {
+      schema: { anyOf: [{ $ref: "#/components/schemas/HTTPValidationError" }, { $ref: "#/components/schemas/Erro" }] },
+    },
+  },
+});
+
+function ApiPlanejamento(
+  operationId: string, summary: string, detalhe: string, corpo: Type<unknown>, resposta: Type<unknown>, comAnexos = false,
+) {
   return applyDecorators(
     ApiOperation({ operationId, summary, description: `**Permissão:** \`${PERMISSAO_PLANEJAR}\`\n\n${detalhe}` }),
     ApiPermissao(PERMISSAO_PLANEJAR),
     ApiHeaderEmpresa(),
     ApiBody({ type: corpo, required: true }),
     ApiResponse({ status: 200, description: "Successful Response", type: resposta }),
-    ...[400, 401, 403, 503].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: ErroPlanejamento })),
-    ApiResposta422(),
+    ...[400, 401, 403].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: ErroPlanejamento })),
+    ApiResponse({ status: 503, description: comAnexos ? DESCRICAO_503_ANEXOS : DESCRICAO_ERRO[503], type: ErroPlanejamento }),
+    comAnexos ? ApiResposta422ComAnexos() : ApiResposta422(),
   );
 }
 
@@ -101,7 +117,7 @@ export class PlanejamentoController {
       + "comparação de obras, itens orçados, preços de referência revisados (com `preco:ver`) e o texto dos anexos.\n\n"
       + "O corpo é JSON (`pergunta`) ou `multipart/form-data` com `pergunta` e até 3 `anexos` (PDF, XLSX, XLS, XLSB, CSV,\n"
       + "TXT ou MD, até 10 MB cada). Os anexos não são guardados.",
-    PerguntaAoAssistenteDto, RespostaDoAssistenteResposta,
+    PerguntaAoAssistenteDto, RespostaDoAssistenteResposta, true,
   )
   @UseGuards(PodePlanejar)
   @UseInterceptors(ReceberAnexos)

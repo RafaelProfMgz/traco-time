@@ -231,3 +231,12 @@ test("B1: anexo maior que o limite é lido até o limite e a resposta avisa o co
   assert.deepEqual(r.pendencias.map((p) => p.tipo), ["leitura_cortada"]);
   assert.ok(primeiroTexto(modelo).length < LIMITE_TEXTO_ANEXO + 1000);
 });
+
+test("B1: com anexos e sem fontes declaradas pelo modelo, nenhum dado do modelo é aceito como confirmado", async () => {
+  const { servico, modelo, ranking } = montar({ "memorial.pdf": "Galpão de 1.000 m² em MT" });
+  modelo.respostas.push(usar(["m", "montar_busca", { tipologia: "Galpão", area: 5000, uf: "SP" }]), texto("ok"));
+  const r = await servico.assistente(ATOR, A, SO_ANEXOS, [anexo("memorial.pdf")]);
+  assert.deepEqual(r.chaves, { ...VAZIAS, tipologia: "Galpão" });
+  assert.equal(ranking.chamadas[0].chaves.area, null);
+  assert.deepEqual(r.campos, { tipologia: { valor: "Galpão", unidade: null, origens: [] } });
+});

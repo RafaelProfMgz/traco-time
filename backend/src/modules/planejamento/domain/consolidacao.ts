@@ -157,8 +157,9 @@ async function camposValidos(dados: Record<string, unknown>, validar: ValidarCha
 
 /**
  * Junta o que cada fonte informou. Valor igual em todas as fontes que o citam entra nas chaves com as suas origens.
- * Valores diferentes viram pendência de conflito e ficam fora das chaves; a tipologia, que a busca exige, segue a
- * escolha do modelo (`reserva`) e a pendência pede confirmação.
+ * Valores diferentes viram pendência de conflito e ficam fora das chaves e dos campos. A tipologia, que a busca exige,
+ * entra só nas chaves com o primeiro valor citado, e a pendência pede confirmação. Sem tipologia citada, vale a
+ * escolha do modelo (`reserva`).
  */
 export async function consolidar(
   fontes: Fonte[], reserva: Record<string, unknown>, pergunta: string, validar: ValidarChaves,
@@ -167,6 +168,7 @@ export async function consolidar(
   const acordados: Record<string, unknown> = {};
   const origensAcordadas: Partial<Record<CampoChave, Origem[]>> = {};
   const pendencias: Pendencia[] = [];
+  const emConflito = new Set<CampoChave>();
   for (const campo of CAMPOS_CHAVES) {
     const citacoes = porFonte.flatMap(({ origem, campos }) => (campos[campo] ? [{ origem, ...campos[campo] }] : []));
     if (!citacoes.length) continue;
@@ -176,6 +178,8 @@ export async function consolidar(
       origensAcordadas[campo] = citacoes.flatMap(({ origem }) => (origem ? [origem] : []));
       continue;
     }
+    emConflito.add(campo);
+    if (campo === "tipologia") acordados.tipologia = citacoes[0].bruto;
     pendencias.push({
       tipo: "conflito",
       campo,
@@ -189,7 +193,7 @@ export async function consolidar(
   const campos: CamposConsolidados = {};
   for (const campo of CAMPOS_CHAVES) {
     const valor = json[campo];
-    if (valor !== null) campos[campo] = { valor, unidade: UNIDADES[campo], origens: origensAcordadas[campo] ?? [] };
+    if (valor !== null && !emConflito.has(campo)) campos[campo] = { valor, unidade: UNIDADES[campo], origens: origensAcordadas[campo] ?? [] };
   }
   return { chaves, campos, pendencias };
 }

@@ -86,8 +86,9 @@ export class PlanejamentoService {
     const uso = usoDaFerramenta(primeira.mensagem, montar.name);
     const entrada = uso && ehObjeto(uso.input) ? uso.input : {};
     const entendimento = aparar(entrada.entendimento ? textoPython(entrada.entendimento) : "") || pergunta;
-    const fontes = (anexos.length ? fontesDoModelo(entrada, digitado, leituras) : null)
-      ?? [{ origem: anexos.length ? null : { fonte: "pedido" as const }, dados: entrada }];
+    const fontes = anexos.length
+      ? fontesDoModelo(entrada, digitado, leituras) ?? []
+      : [{ origem: { fonte: "pedido" as const }, dados: entrada }];
     const consolidado = await consolidar(fontes, entrada, pergunta, this.d.validarChaves);
     const { chaves } = consolidado;
     const pendencias = [...pendenciasDeLeitura(leituras), ...consolidado.pendencias];
