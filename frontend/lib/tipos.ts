@@ -75,6 +75,12 @@ export type PendenciaDoPedido = {
   valores?: { valor: string; unidade: string | null; origem: OrigemDoCampo }[];
 };
 
+/** Onde procurar referências: só as obras da empresa, só o catálogo comum ou os dois. */
+export type BaseDaBusca = "minhas" | "comum" | "ambas";
+
+/** Fonte da busca que não respondeu; a lista de referências pode estar incompleta. */
+export type FonteIndisponivel = { fonte: string; mensagem: string };
+
 export type ObraSemelhante = {
   obra: Obra;
   /** 0 a 100 */
@@ -83,7 +89,59 @@ export type ObraSemelhante = {
   comparados: { campo: string; diferencaPct: number }[];
   /** Campos que não puderam ser comparados (ausentes no pedido ou na obra). */
   ausentes: string[];
+  /** `privada`: obra da empresa. `comum`: obra-modelo do catálogo. Ausente = privada. */
+  origem?: "privada" | "comum";
+  /** Versão do catálogo comum (id de /catalogo/modelos); nulo em obra privada. */
+  modeloVersaoId?: number | null;
+  /** Número da versão da obra-modelo, quando o detalhe do catálogo foi carregado. */
+  versao?: number | null;
 };
+
+/** Campos do pedido revisável (E1): as chaves da busca mais a espessura. */
+export type CampoDoPedido = keyof ChavesPedido | "espessura";
+
+/** `declarado`: digitado. `extraido`: lido no anexo. `inferido`: dado pelo modelo sem aparecer na fonte. `confirmado`: pelo usuário. */
+export type NaturezaDoValor = "declarado" | "extraido" | "inferido" | "confirmado";
+
+export type EvidenciaDoCampo = {
+  fonte: "pedido" | "anexo" | "usuario";
+  anexo?: number;
+  nome?: string;
+  pagina?: number;
+  aba?: string;
+  linha?: number;
+  trecho?: string;
+};
+
+export type ValorDoPedido = {
+  valor_original: string;
+  unidade_original: string | null;
+  /** Decimal em texto na unidade normalizada (medidas) ou texto aparado. */
+  valor: string;
+  unidade: "m²" | "m" | "t" | null;
+  natureza: NaturezaDoValor;
+  origem: EvidenciaDoCampo;
+};
+
+export type ConflitoDoPedido = { campo: CampoDoPedido; mensagem: string; valores: ValorDoPedido[] };
+
+/** Pedido identificado por revisão. Campo nulo = lacuna ou conflito, nunca estimativa. */
+export type PedidoRevisavel = {
+  revisao_id: string;
+  revisao_anterior: string | null;
+  campos: Record<CampoDoPedido, ValorDoPedido | null>;
+  especificacoes: { texto: string; natureza: NaturezaDoValor; origem: EvidenciaDoCampo }[];
+  conflitos: ConflitoDoPedido[];
+  lacunas: CampoDoPedido[];
+};
+
+/** Resultados que dependiam de um valor corrigido e precisam ser refeitos. */
+export type ResultadoInvalidado = "semelhantes" | "volume" | "itens_por_m2" | "precos";
+
+/** Valor dado pelo usuário: número ou texto pt-BR ("1.000", "0,10", "12 cm"). Sem unidade vale a do campo. */
+export type CorrecaoDoCampo = { valor: string | number; unidade?: string | null };
+
+export type CorrecoesDoPedido = Partial<Record<CampoDoPedido, CorrecaoDoCampo>>;
 
 export type Estatistica = "media" | "mediana" | "moda";
 
@@ -134,6 +192,14 @@ export type ResultadoPlanejamento = {
   campos?: Partial<Record<CampoDaBusca, CampoConsolidado>>;
   /** Conflitos entre fontes e anexos não lidos ou cortados. Campo em conflito fica nulo em `chaves`. */
   pendencias?: PendenciaDoPedido[];
+  /** Pedido revisável do assistente (E1). Nulo ou ausente na busca sem IA. */
+  revisao?: PedidoRevisavel | null;
+  /** Resultados que uma correção invalidou e que ainda não foram refeitos. */
+  invalidados?: ResultadoInvalidado[];
+  /** Base em que a busca procurou. Ausente = "minhas". */
+  base?: BaseDaBusca;
+  /** Fontes da busca que não responderam. Vazia ou ausente quando todas responderam. */
+  fontesIndisponiveis?: FonteIndisponivel[];
 };
 
 export type ItemOrcamento = {

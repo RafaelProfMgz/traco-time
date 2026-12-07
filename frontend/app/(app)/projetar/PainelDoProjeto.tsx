@@ -14,6 +14,7 @@ import { ROTULOS, UNIDADES } from "@/lib/extracao";
 import { formatarPct } from "@/lib/formato";
 import { agregarMateriais } from "@/lib/materiais";
 import { BarraSemelhanca } from "./BarraSemelhanca";
+import { AvisoDeFontes, OrigemDaReferencia } from "./ObrasParecidas";
 import type { ChavesPedido, ItemOrcamento, ObraSemelhante, ResultadoPlanejamento } from "@/lib/tipos";
 
 export const REFERENCIAS_PADRAO = 5;
@@ -120,8 +121,13 @@ export function PainelDoProjeto({
               <pre className="mt-2 overflow-x-auto rounded-md bg-surface-muted p-3 font-mono text-xs">{resultado.markdown}</pre>
             </details>
           </details>
+          <AvisoDeFontes fontes={resultado.fontesIndisponiveis ?? []} />
           {resultado.semelhantes.length === 0 ? (
-            <p className={`${card} p-4`}>Nenhuma obra do acervo correspondeu a este pedido.</p>
+            resultado.fontesIndisponiveis?.length ? null : (
+              <p className={`${card} p-4`}>
+                {resultado.base === "comum" ? "Nenhuma obra-modelo da base comum correspondeu a este pedido." : "Nenhuma obra do acervo correspondeu a este pedido."}
+              </p>
+            )
           ) : (
             <>
               <p className="text-sm text-muted">Selecione as obras que servirão de base para os materiais e a calculadora.</p>
@@ -144,6 +150,7 @@ export function PainelDoProjeto({
                           >
                             {s.obra.nome}
                           </button>
+                          <OrigemDaReferencia semelhante={s} />
                           <p className="text-xs wrap-anywhere text-muted">
                             {s.obra.tipologia} · {s.obra.ano ?? "ano não identificado"}
                             {s.obra.arquivo ? <> · <span className="font-mono">{s.obra.arquivo}</span></> : null}

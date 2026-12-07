@@ -1,17 +1,23 @@
 import type { ObraDeReferenciaDoAcervo } from "@/lib/acervo";
 import { ApiErro, chamarApi, consultarAcervo } from "@/lib/api";
 import { extrairChaves, gerarMarkdown, lacunasDoPedido, ROTULOS, UNIDADES, type Extracao } from "@/lib/extracao";
+import { chavesDaRevisao, mensagemDaRevisaoInvalida, pendentesDeRecalculo, textoDasCorrecoes } from "@/lib/pedido";
 import { aplicarRespostas, camposRefinados, chavesConfirmadas, descreverOrigens, type Respostas } from "@/lib/refinamento";
 import type {
+  BaseDaBusca,
   CampoConsolidado,
   CampoDaBusca,
   ChavesPedido,
+  CorrecoesDoPedido,
+  FonteIndisponivel,
   Fundacao,
   ItemOrcamento,
   ItemPlanilha,
   Obra,
   ObraSemelhante,
+  PedidoRevisavel,
   PendenciaDoPedido,
+  ResultadoInvalidado,
   ResultadoPlanejamento,
   Tipologia,
 } from "@/lib/tipos";
@@ -52,9 +58,9 @@ type DetalheDaApi = ObraDeReferenciaDoAcervo & {
 
 const numero = (v: string | null) => (v === null ? null : Number(v));
 
-function obraDaApi(o: ObraDeReferenciaDoAcervo, itens: ItemPlanilha[] = []): Obra {
+function obraDaApi(o: ObraDeReferenciaDoAcervo, itens: ItemPlanilha[] = [], id = String(o.id)): Obra {
   return {
-    id: String(o.id),
+    id,
     nome: o.nome,
     tipologia: o.tipologia as Tipologia,
     cidade: o.cidade,
@@ -88,11 +94,33 @@ function itensDaApi(d: DetalheDaApi): ItemPlanilha[] {
 }
 
 type SemelhanteDaApi = {
-  obra: ObraDeReferenciaDoAcervo;
+  obra: Omit<ObraDeReferenciaDoAcervo, "id"> & { id: number | null };
   similaridade: number;
   comparados: { campo: string; diferenca_pct: number }[];
   ausentes: string[];
+  origem?: "privada" | "comum";
+  modelo_versao_id?: number | null;
 };
+
+type FonteIndisponivelDaApi = { fonte: string; mensagem: string };
+
+type ModeloDoCatalogoDetalhe = {
+  id: number;
+  versao: number;
+  titulo: string;
+  quantitativos: { item: string; unidade: string; quantidade: string }[];
+};
+
+/** Busca em que base procurou e quais fontes não responderam, como a API devolveu (ausente = só as minhas obras). */
+type BuscaNaBase = { semelhantes: ObraSemelhante[]; base: BaseDaBusca; fontesIndisponiveis: FonteIndisponivel[] };
+
+function lerBusca(r: { semelhantes: SemelhanteDaApi[]; base?: BaseDaBusca; fontes_indisponiveis?: FonteIndisponivelDaApi[] }, pedida: BaseDaBusca): BuscaNaBase {
+  return {
+    semelhantes: r.semelhantes.map(deSemelhanteDaApi),
+    base: r.base ?? pedida,
+    fontesIndisponiveis: (r.fontes_indisponiveis ?? []).map((f) => ({ fonte: f.fonte, mensagem: f.mensagem })),
+  };
+}
 
 const CAMPOS_COMPARAVEIS = ["area", "capacidade", "comprimento", "largura", "altura", "fundacao", "uf"] as const;
 
@@ -101,12 +129,19 @@ function temChaveComparavel(chaves: ChavesPedido): boolean {
 }
 
 /** Obras ordenadas por semelhança aproximada (POST /planejamento/semelhantes). */
-async function buscarSemelhantes(empresa: string, chaves: ChavesPedido): Promise<ObraSemelhante[]> {
-  const { semelhantes } = await chamarApi<{ semelhantes: SemelhanteDaApi[] }>(
+async function buscarSemelhantes(
+  empresa: string,
+  chaves: ChavesPedido,
+  base: BaseDaBusca,
+  revisaoId: string | null = null,
+): Promise<BuscaNaBase> {
+  const resposta = await chamarApi<{ semelhantes: SemelhanteDaApi[]; base?: BaseDaBusca; fontes_indisponiveis?: FonteIndisponivelDaApi[] }>(
     empresa,
     "/planejamento/semelhantes",
     "POST",
     {
+      base,
+      revisao_id: revisaoId,
       tipologia: chaves.tipologia,
       area: chaves.area,
       capacidade: chaves.capacidade,
@@ -117,12 +152,28 @@ async function buscarSemelhantes(empresa: string, chaves: ChavesPedido): Promise
       uf: chaves.uf,
     },
   );
-  return semelhantes.map(deSemelhanteDaApi);
+  return lerBusca(resposta, base);
 }
 
 async function detalhar(empresa: string, id: string): Promise<Obra> {
   const d = await consultarAcervo<DetalheDaApi>(empresa, `/referencias/${encodeURIComponent(id)}`);
   return obraDaApi(d, itensDaApi(d));
+}
+
+/** Obra-modelo do catálogo comum: os quantitativos entram como itens, sem preço e sem id de planilha. */
+async function detalharModelo(empresa: string, s: ObraSemelhante): Promise<ObraSemelhante> {
+  if (!s.modeloVersaoId) return s;
+  const m = await consultarAcervo<ModeloDoCatalogoDetalhe>(empresa, `/catalogo/modelos/${s.modeloVersaoId}`);
+  const obra = `${m.titulo} (versão ${m.versao})`;
+  const itens: ItemPlanilha[] = m.quantitativos.map((q, posicao) => ({
+    id: `${s.obra.id}:${posicao + 1}`,
+    descricao: q.item,
+    unidade: q.unidade,
+    quantidade: Number(q.quantidade),
+    custoUnitario: null,
+    origem: { obra, arquivo: "Base comum", aba: "quantitativos", linha: posicao + 1 },
+  }));
+  return { ...s, versao: m.versao, obra: { ...s.obra, itens } };
 }
 
 function validarAnexo(arquivo: File) {
@@ -153,6 +204,9 @@ export async function transcreverAudio(empresa: string, audio: Blob): Promise<st
 }
 
 type RespostaDoAssistente = {
+  base?: BaseDaBusca;
+  fontes_indisponiveis?: FonteIndisponivelDaApi[];
+  pedido?: PedidoRevisavel | null;
   entendimento: string;
   chaves: {
     tipologia: string;
@@ -171,11 +225,16 @@ type RespostaDoAssistente = {
 };
 
 function deSemelhanteDaApi(s: SemelhanteDaApi): ObraSemelhante {
+  const comum = s.origem === "comum";
+  const modeloVersaoId = comum ? (s.modelo_versao_id ?? null) : null;
+  const id = comum ? `comum:${modeloVersaoId ?? s.obra.id}` : String(s.obra.id);
   return {
-    obra: obraDaApi(s.obra),
+    obra: obraDaApi({ ...s.obra, id: s.obra.id ?? 0 }, [], id),
     similaridade: s.similaridade,
     comparados: s.comparados.map((c) => ({ campo: c.campo, diferencaPct: c.diferenca_pct })),
     ausentes: s.ausentes,
+    origem: comum ? "comum" : "privada",
+    modeloVersaoId,
   };
 }
 
@@ -185,12 +244,14 @@ async function perguntarAoAssistente(
   pedido: string,
   cidade: string | null,
   anexos: File[],
-): Promise<Pick<ResultadoPlanejamento, "chaves" | "campos" | "pendencias" | "semelhantes"> & { entendimento: string; resposta: string | null }> {
+  base: BaseDaBusca,
+): Promise<Pick<ResultadoPlanejamento, "chaves" | "campos" | "pendencias" | "revisao"> & BuscaNaBase & { entendimento: string; resposta: string | null }> {
   const pergunta = pedido.slice(0, 2000);
   const formulario = new FormData();
   formulario.append("pergunta", pergunta);
+  formulario.append("base", base);
   for (const anexo of anexos) formulario.append("anexos", anexo);
-  const corpo = anexos.length ? formulario : { pergunta };
+  const corpo = anexos.length ? formulario : { pergunta, base };
   const r = await chamarApi<RespostaDoAssistente>(empresa, "/planejamento/assistente", "POST", corpo);
   const chaves: ChavesPedido = {
     tipologia: r.chaves.tipologia as Tipologia,
@@ -204,9 +265,10 @@ async function perguntarAoAssistente(
     cidade,
   };
   return {
+    ...lerBusca(r, base),
     entendimento: r.entendimento,
     resposta: r.resposta,
-    semelhantes: r.semelhantes.map(deSemelhanteDaApi),
+    revisao: r.pedido ?? null,
     chaves: chavesConfirmadas(chaves, r.campos, r.pendencias),
     campos: r.campos,
     pendencias: r.pendencias ?? [],
@@ -214,7 +276,7 @@ async function perguntarAoAssistente(
 }
 
 /** Sem IA: chaves pela extração local e lista por /planejamento/semelhantes. */
-async function planejarSemIa(empresa: string, chaves: ChavesPedido, lacunas: string[]) {
+async function planejarSemIa(empresa: string, chaves: ChavesPedido, lacunas: string[], base: BaseDaBusca, revisaoId: string | null = null) {
   if (!chaves.tipologia) {
     throw new ErroPedido(
       "Não identifiquei a tipologia da obra. Informe, por exemplo: armazém graneleiro, silo metálico, barracão industrial, galpão de classificação, casa de máquinas ou unidade de beneficiamento de grãos.",
@@ -227,18 +289,20 @@ async function planejarSemIa(empresa: string, chaves: ChavesPedido, lacunas: str
       lacunas,
     );
   }
-  return buscarSemelhantes(empresa, chaves);
+  return buscarSemelhantes(empresa, chaves, base, revisaoId);
 }
 
 async function comItens(empresa: string, semelhantes: ObraSemelhante[]) {
   const detalhadas = await Promise.all(
-    semelhantes.slice(0, MAXIMO_DETALHADAS).map((s) => detalhar(empresa, s.obra.id)),
+    semelhantes.slice(0, MAXIMO_DETALHADAS).map(async (s) =>
+      s.origem === "comum" ? detalharModelo(empresa, s) : { ...s, obra: await detalhar(empresa, s.obra.id) },
+    ),
   );
-  const porId = new Map(detalhadas.map((o) => [o.id, o]));
-  return semelhantes.map((s) => ({ ...s, obra: porId.get(s.obra.id) ?? s.obra }));
+  const porId = new Map(detalhadas.map((d) => [d.obra.id, d]));
+  return semelhantes.map((s) => porId.get(s.obra.id) ?? s);
 }
 
-export async function planejar(empresa: string, pedido: string, anexos: File[] = []): Promise<ResultadoPlanejamento> {
+export async function planejar(empresa: string, pedido: string, anexos: File[] = [], base: BaseDaBusca = "minhas"): Promise<ResultadoPlanejamento> {
   const inicio = performance.now();
   const texto = pedido.trim();
   if (!texto && !anexos.length) throw new ErroPedido("Descreva o pedido ou anexe um arquivo.");
@@ -249,12 +313,14 @@ export async function planejar(empresa: string, pedido: string, anexos: File[] =
   let chaves = extracao.chaves;
   let entendimento: string | null = null;
   let respostaIa: string | null = null;
-  let semelhantes: ObraSemelhante[];
+  let busca: BuscaNaBase;
   let campos: ResultadoPlanejamento["campos"];
   let pendencias: ResultadoPlanejamento["pendencias"];
+  let revisao: ResultadoPlanejamento["revisao"] = null;
   try {
-    const ia = await perguntarAoAssistente(empresa, texto || PEDIDO_NOS_ANEXOS, extracao.chaves.cidade, anexos);
-    ({ chaves, entendimento, semelhantes, campos, pendencias } = ia);
+    const ia = await perguntarAoAssistente(empresa, texto || PEDIDO_NOS_ANEXOS, extracao.chaves.cidade, anexos, base);
+    ({ chaves, entendimento, campos, pendencias, revisao } = ia);
+    busca = ia;
     respostaIa = ia.resposta;
   } catch (erro) {
     // IA fora do ar: segue com a extração local, a lista continua funcionando.
@@ -262,7 +328,7 @@ export async function planejar(empresa: string, pedido: string, anexos: File[] =
     const conteudos = await Promise.all(anexos.map((anexo) => lerArquivoDoPedido(empresa, anexo)));
     extracao = extrairChaves([texto, ...conteudos].filter(Boolean).join("\n\n"));
     chaves = extracao.chaves;
-    semelhantes = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves));
+    busca = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves), base);
   }
 
   return {
@@ -270,12 +336,16 @@ export async function planejar(empresa: string, pedido: string, anexos: File[] =
     chaves,
     markdown: gerarMarkdown({ ...extracao, chaves }),
     lacunas: lacunasDoPedido(chaves),
-    semelhantes: await comItens(empresa, semelhantes),
+    semelhantes: await comItens(empresa, busca.semelhantes),
     tempoMs: Math.round(performance.now() - inicio),
     entendimento,
     respostaIa,
     campos,
     pendencias,
+    revisao,
+    invalidados: [],
+    base: busca.base,
+    fontesIndisponiveis: busca.fontesIndisponiveis,
   };
 }
 
@@ -294,10 +364,11 @@ export async function refinarPlanejamento(
   empresa: string,
   anterior: ResultadoPlanejamento,
   respostas: Respostas,
+  base: BaseDaBusca = anterior.base ?? "minhas",
 ): Promise<ResultadoPlanejamento> {
   const inicio = performance.now();
   const { chaves, alterados } = aplicarRespostas(anterior.chaves, respostas);
-  const semelhantes = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves));
+  const busca = await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves), base, anterior.revisao?.revisao_id ?? null);
   const { campos, pendencias } = camposRefinados(anterior, chaves, alterados);
   const trechos: Extracao["trechos"] = {};
   for (const campo of Object.keys(ROTULOS) as (keyof ChavesPedido)[]) {
@@ -311,17 +382,77 @@ export async function refinarPlanejamento(
     chaves,
     markdown: gerarMarkdown({ chaves, trechos }),
     lacunas: lacunasDoPedido(chaves),
-    semelhantes: await comItens(empresa, semelhantes),
+    semelhantes: await comItens(empresa, busca.semelhantes),
     tempoMs: Math.round(performance.now() - inicio),
-    entendimento: `Refiz a busca com ${(Object.keys(ROTULOS) as (keyof ChavesPedido)[])
-      .flatMap((campo) => {
-        const valor = chaves[campo];
-        return valor === null ? [] : [`${ROTULOS[campo]} ${typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor}${UNIDADES[campo] ? ` ${UNIDADES[campo]}` : ""}`];
-      })
-      .join(", ")}.`,
+    entendimento: fraseDaBusca(chaves),
     respostaIa: null,
     campos,
     pendencias,
+    revisao: anterior.revisao ?? null,
+    invalidados: anterior.invalidados ?? [],
+    base: busca.base,
+    fontesIndisponiveis: busca.fontesIndisponiveis,
+  };
+}
+
+function fraseDaBusca(chaves: ChavesPedido) {
+  return `Refiz a busca com ${(Object.keys(ROTULOS) as (keyof ChavesPedido)[])
+    .flatMap((campo) => {
+      const valor = chaves[campo];
+      return valor === null ? [] : [`${ROTULOS[campo]} ${typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor}${UNIDADES[campo] ? ` ${UNIDADES[campo]}` : ""}`];
+    })
+    .join(", ")}.`;
+}
+
+/**
+ * Corrige ou confirma campos do pedido revisável (POST /planejamento/pedido/revisar) e refaz a busca com a
+ * nova revisão só quando as obras parecidas foram invalidadas. Os demais resultados invalidados ficam
+ * marcados para recalcular.
+ */
+export async function revisarPlanejamento(
+  empresa: string,
+  anterior: ResultadoPlanejamento,
+  correcoes: CorrecoesDoPedido,
+): Promise<ResultadoPlanejamento> {
+  if (!anterior.revisao) throw new ErroPedido("Este pedido não tem revisão para corrigir. Envie o pedido de novo.");
+  const inicio = performance.now();
+  const { pedido, invalidados } = await chamarApi<{ pedido: PedidoRevisavel; invalidados: ResultadoInvalidado[] }>(
+    empresa,
+    "/planejamento/pedido/revisar",
+    "POST",
+    { revisao: anterior.revisao, correcoes },
+  ).catch((erro: unknown) => {
+    if (erro instanceof ApiErro && erro.status === 422) {
+      const mensagem = mensagemDaRevisaoInvalida(erro.detalhe);
+      if (mensagem) throw new ApiErro(422, mensagem, erro.detalhe);
+    }
+    throw erro;
+  });
+  const chaves = chavesDaRevisao(pedido);
+  const base = anterior.base ?? "minhas";
+  const busca: BuscaNaBase = invalidados.includes("semelhantes")
+    ? await planejarSemIa(empresa, chaves, lacunasDoPedido(chaves), base, pedido.revisao_id)
+    : { semelhantes: anterior.semelhantes, base, fontesIndisponiveis: anterior.fontesIndisponiveis ?? [] };
+  const trechos: Extracao["trechos"] = {};
+  for (const campo of Object.keys(ROTULOS) as (keyof ChavesPedido)[]) {
+    const valor = pedido.campos[campo];
+    if (valor?.origem.trecho) trechos[campo] = valor.origem.trecho;
+  }
+  return {
+    pedido: [anterior.pedido, textoDasCorrecoes(correcoes)].filter(Boolean).join("\n"),
+    chaves,
+    markdown: gerarMarkdown({ chaves, trechos }),
+    lacunas: lacunasDoPedido(chaves),
+    semelhantes: invalidados.includes("semelhantes") ? await comItens(empresa, busca.semelhantes) : busca.semelhantes,
+    tempoMs: Math.round(performance.now() - inicio),
+    entendimento: invalidados.includes("semelhantes") ? fraseDaBusca(chaves) : "Atualizei o pedido. As obras parecidas continuam as mesmas.",
+    respostaIa: null,
+    campos: undefined,
+    pendencias: (anterior.pendencias ?? []).filter((p) => p.tipo !== "conflito"),
+    revisao: pedido,
+    invalidados: pendentesDeRecalculo(anterior.invalidados, invalidados),
+    base: busca.base,
+    fontesIndisponiveis: busca.fontesIndisponiveis,
   };
 }
 
@@ -335,6 +466,7 @@ export type OrcamentoParaSalvar = {
   markdown: string;
   itens: ItemOrcamento[];
   obrasReferencia: { id: string; similaridade: number }[];
+  referenciasComuns?: { modeloVersaoId: number; similaridade: number }[];
 };
 
 function mensagemOrcamentoInvalido(detalhe: unknown) {
@@ -359,6 +491,9 @@ export async function salvarOrcamento(empresa: string, o: OrcamentoParaSalvar): 
     pedido_texto: o.pedido,
     pedido_md: o.markdown,
     referencias: o.obrasReferencia.map((r) => ({ obra_id: Number(r.id), similaridade: r.similaridade })),
+    ...(o.referenciasComuns?.length
+      ? { referencias_comuns: o.referenciasComuns.map((r) => ({ modelo_versao_id: r.modeloVersaoId, similaridade: r.similaridade })) }
+      : {}),
     itens: o.itens.map((i) => ({
       descricao: i.descricao,
       unidade: i.unidade,
