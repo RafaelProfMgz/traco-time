@@ -12,6 +12,7 @@ O Prisma é o executor de migrações (substituiu o Alembic, que saiu do reposit
 | `migrations/3_importacao_planilha/migration.sql` | Lotes de importação de planilha (`importacao_lote`, `importacao_linha`) com RLS por empresa e grants para o `traco_app`. |
 | `migrations/4_importacao_precos/migration.sql` | Parâmetros do lote e decisões por linha na importação; arquivo idêntico guardado uma vez; preço histórico com origem no documento ou no lote de importação (`custo_insumo_referencia.importacao_lote_id`). |
 | `migrations/5_sinapi/migration.sql` | Base SINAPI pública (`sinapi_referencia`, `sinapi_insumo`, `sinapi_composicao`, `sinapi_composicao_item`) sem `empresa_id` nem RLS; o `traco_app` só tem `SELECT`; a gravação é do comando `importar-sinapi` com o papel dono. |
+| `migrations/6_preco_por_linha/migration.sql` | Vigência (`vigente_desde`) e insumo do catálogo (`insumo_id`, da mesma empresa) opcionais na tabela própria (`custo_insumo_referencia`), para o resolvedor de preço por linha casar pelo código e escolher a última vigência até a data-base. Linha sem vigência não é escolhida. |
 | `migrar.mjs` e `Dockerfile` | Serviço `migrate` do Compose: `prisma migrate deploy` e senhas dos papéis do app e do indexador. |
 
 Os papéis `traco_app` e `traco_indexador` são criados sem senha, porque o Git não guarda segredo. Quem define as
