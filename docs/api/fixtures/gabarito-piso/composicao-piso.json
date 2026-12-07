@@ -1,0 +1,32 @@
+{
+  "codigo": "composicao-piso-teste",
+  "descricao": "Concretagem de piso de teste",
+  "unidade": "m³",
+  "vigente_desde": "2026-01-01",
+  "usa_custo": "filhos",
+  "fonte": "Gabarito fictício do repositório (gabarito-piso.json); coeficientes só para teste de software",
+  "itens": [
+    {
+      "tipo": "material",
+      "codigo": "insumo-concreto-teste",
+      "descricao": "Concreto de teste",
+      "unidade": "m³",
+      "coeficiente": "1.0000",
+      "especialidade": null,
+      "perda_pct": "0",
+      "perda_inclusa_no_coeficiente": false,
+      "composicao_filha_codigo": null
+    },
+    {
+      "tipo": "mao_de_obra",
+      "codigo": "insumo-mao-de-obra-teste",
+      "descricao": "Mão de obra de teste",
+      "unidade": "h",
+      "coeficiente": "0.5000",
+      "especialidade": "pedreiro",
+      "perda_pct": "0",
+      "perda_inclusa_no_coeficiente": false,
+      "composicao_filha_codigo": null
+    }
+  ]
+}

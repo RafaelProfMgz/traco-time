@@ -533,6 +533,7 @@ model empresa {
   centro_custo            centro_custo[]
   centro_custo_descricao  centro_custo_descricao[]
   cliente                 cliente[]
+  composicao_empresa_versao composicao_empresa_versao[]
   controle_proposta       controle_proposta[]
   custo_centro_obra       custo_centro_obra[]
   custo_insumo_referencia custo_insumo_referencia[]
@@ -1293,6 +1294,7 @@ model usuario {
   campo_extraido                                          campo_extraido[]
   centro_custo                                            centro_custo[]
   centro_custo_descricao                                  centro_custo_descricao[]
+  composicao_empresa_versao                               composicao_empresa_versao[]
   controle_proposta                                       controle_proposta[]
   custo_centro_obra                                       custo_centro_obra[]
   custo_insumo_referencia                                 custo_insumo_referencia[]
@@ -1507,4 +1509,86 @@ model modelo_obra_fator {
   modelo_obra_versao modelo_obra_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_modelo_obra_fator_versao")
 
   @@id([versao_id, ordem], map: "pk_modelo_obra_fator")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model composicao_comum_versao {
+  id                    String                  @id(map: "pk_composicao_comum_versao") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo                String                  @db.VarChar(60)
+  versao                Int
+  descricao             String                  @db.VarChar(255)
+  unidade               String                  @db.VarChar(20)
+  vigente_desde         DateTime                @db.Date
+  usa_custo             String                  @db.VarChar(7)
+  fonte                 String
+  conteudo_sha256       String                  @db.VarChar(64)
+  publicada_em          DateTime                @default(now()) @db.Timestamptz(6)
+  composicao_comum_item composicao_comum_item[]
+
+  @@unique([codigo, conteudo_sha256], map: "uq_composicao_comum_versao_codigo_conteudo")
+  @@unique([codigo, versao], map: "uq_composicao_comum_versao_codigo_versao")
+  @@index([codigo, vigente_desde(sort: Desc), versao(sort: Desc)], map: "ix_composicao_comum_versao_vigencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model composicao_comum_item {
+  versao_id                    String                  @db.Uuid
+  ordem                        Int
+  tipo                         String                  @db.VarChar(12)
+  codigo                       String                  @db.VarChar(60)
+  descricao                    String                  @db.VarChar(255)
+  unidade                      String                  @db.VarChar(20)
+  coeficiente                  Decimal                 @db.Decimal(20, 10)
+  especialidade                String?                 @db.VarChar(80)
+  perda_pct                    Decimal?                @db.Decimal(7, 4)
+  perda_inclusa_no_coeficiente Boolean                 @default(false)
+  composicao_filha_codigo      String?                 @db.VarChar(60)
+  composicao_comum_versao      composicao_comum_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_composicao_comum_item_versao")
+
+  @@id([versao_id, ordem], map: "pk_composicao_comum_item")
+  @@index([composicao_filha_codigo], map: "ix_composicao_comum_item_filha", where: raw("(composicao_filha_codigo IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model composicao_empresa_versao {
+  id                      String                    @id(map: "pk_composicao_empresa_versao") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresa_id              String                    @db.Uuid
+  codigo                  String                    @db.VarChar(60)
+  versao                  Int
+  descricao               String                    @db.VarChar(255)
+  unidade                 String                    @db.VarChar(20)
+  vigente_desde           DateTime                  @db.Date
+  usa_custo               String                    @db.VarChar(7)
+  criada_por              String?                   @db.Uuid
+  criada_em               DateTime                  @default(now()) @db.Timestamptz(6)
+  composicao_empresa_item composicao_empresa_item[]
+  usuario                 usuario?                  @relation(fields: [criada_por], references: [id], onUpdate: NoAction, map: "fk_composicao_empresa_versao_criada_por_usuario")
+  empresa                 empresa                   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_composicao_empresa_versao_empresa_id_empresa")
+
+  @@unique([empresa_id, codigo, versao], map: "uq_composicao_empresa_versao_codigo_versao")
+  @@unique([empresa_id, id], map: "uq_composicao_empresa_versao_empresa_id_id")
+  @@index([empresa_id, codigo, vigente_desde(sort: Desc), versao(sort: Desc)], map: "ix_composicao_empresa_versao_vigencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model composicao_empresa_item {
+  empresa_id                   String                    @db.Uuid
+  versao_id                    String                    @db.Uuid
+  ordem                        Int
+  tipo                         String                    @db.VarChar(12)
+  codigo                       String                    @db.VarChar(60)
+  descricao                    String                    @db.VarChar(255)
+  unidade                      String                    @db.VarChar(20)
+  coeficiente                  Decimal                   @db.Decimal(20, 10)
+  especialidade                String?                   @db.VarChar(80)
+  perda_pct                    Decimal?                  @db.Decimal(7, 4)
+  perda_inclusa_no_coeficiente Boolean                   @default(false)
+  composicao_filha_codigo      String?                   @db.VarChar(60)
+  composicao_empresa_versao    composicao_empresa_versao @relation(fields: [empresa_id, versao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_composicao_empresa_item_versao_mesma_empresa")
+
+  @@id([versao_id, ordem], map: "pk_composicao_empresa_item")
+  @@index([empresa_id], map: "ix_composicao_empresa_item_empresa_id")
+  @@index([empresa_id, composicao_filha_codigo], map: "ix_composicao_empresa_item_filha", where: raw("(composicao_filha_codigo IS NOT NULL)"))
 }
