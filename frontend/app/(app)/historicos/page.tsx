@@ -8,7 +8,8 @@ import { Alerta, botao, campo, card, NaoIdentificado, SeloSituacao } from "@/com
 import { rotas } from "@/lib/rotas";
 import { rotuloStatus, useConsultaAcervo, type OrcamentoDoAcervo, type OrcamentosRecentes } from "@/lib/acervo";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
-import { formatarData, formatarMoeda, formatarNumero } from "@/lib/formato";
+import { coberturaDosContadores, textoDaCobertura } from "@/lib/cobertura";
+import { formatarData, formatarNumero } from "@/lib/formato";
 
 const POR_GRUPO = 10;
 const SITUACOES = ["rascunho", "validado", "enviado", "aprovado", "recusado"] as const;
@@ -211,6 +212,7 @@ function ListaDeOrcamentos({ lista, podeVerPrecos }: { lista: OrcamentoDoAcervo[
 }
 
 function Linha({ o, podeVerPrecos }: { o: OrcamentoDoAcervo; podeVerPrecos: boolean }) {
+  const cobertura = textoDaCobertura(coberturaDosContadores(o.n_itens, o.itens_sem_custo, o.total));
   return (
     <li className="group relative grid gap-x-6 gap-y-2 p-4 transition-colors duration-150 ease-out first:rounded-t-lg last:rounded-b-lg focus-within:ring-2 focus-within:ring-ring hover:bg-surface-muted md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-center">
       <div className="min-w-0">
@@ -235,8 +237,11 @@ function Linha({ o, podeVerPrecos }: { o: OrcamentoDoAcervo; podeVerPrecos: bool
         <SeloSituacao status={o.status} rotulo={rotuloStatus(o.status)} />
         {podeVerPrecos ? (
           <p className="text-lg font-semibold tabular-nums">
-            {o.total === null ? <NaoIdentificado /> : formatarMoeda(Number(o.total))}
-            <span className="sr-only">{o.total === null ? ", custo incompleto" : ", custo total"}</span>
+            {cobertura.estado === "completo" ? null : (
+              <span className="block text-xs font-normal text-warning">{cobertura.titulo}</span>
+            )}
+            {cobertura.valor ?? <NaoIdentificado />}
+            <span className="sr-only">{`, ${cobertura.estado === "completo" ? `${cobertura.titulo.toLocaleLowerCase("pt-BR")}, ` : ""}${cobertura.detalhe}`}</span>
           </p>
         ) : null}
       </div>
