@@ -662,7 +662,7 @@
         "properties": {
           "audio": {
             "contentMediaType": "application/octet-stream",
-            "description": "WAV PCM de 16 kHz, 16 bits e mono (ditado), MP3, M4A ou OGG/Opus, até 5 minutos e 25 MB",
+            "description": "WAV PCM de 16 kHz, 16 bits e mono (ditado), MP3, M4A ou OGG/Opus, até 5 minutos e 10 MB",
             "title": "Audio",
             "type": "string"
           }

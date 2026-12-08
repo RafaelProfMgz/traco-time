@@ -3,6 +3,7 @@ import {
   destacarTrechos,
   formatarDuracao,
   mensagemDoErroDeAudio,
+  rotuloDaIncerteza,
   TAMANHO_MAXIMO_AUDIO,
   validarArquivoDeAudio,
   validarDuracaoDoAudio,
@@ -17,12 +18,12 @@ test("aceita MP3, M4A, OGG e Opus em qualquer caixa", () => {
   }
 });
 
-test("recusa formato fora da lista, arquivo vazio e acima de 25 MB", () => {
+test("recusa formato fora da lista, arquivo vazio e acima de 10 MB", () => {
   expect(validarArquivoDeAudio({ name: "pedido.wav", size: 1000 })).toContain("Formato .wav não aceito");
   expect(validarArquivoDeAudio({ name: "pedido", size: 1000 })).toContain("Formato desconhecido");
   expect(validarArquivoDeAudio({ name: "pedido.mp3", size: 0 })).toBe("O arquivo de áudio está vazio.");
   expect(validarArquivoDeAudio({ name: "pedido.mp3", size: TAMANHO_MAXIMO_AUDIO })).toBeNull();
-  expect(validarArquivoDeAudio({ name: "pedido.mp3", size: TAMANHO_MAXIMO_AUDIO + 1 })).toContain("25 MB");
+  expect(validarArquivoDeAudio({ name: "pedido.mp3", size: TAMANHO_MAXIMO_AUDIO + 1 })).toContain("10 MB");
 });
 
 test("duração acima de 5 minutos é recusada; sem duração lida, a API decide", () => {
@@ -43,6 +44,12 @@ test("erro da transcrição: 422 usa o detalhe da API e 503 diz que o serviço e
   expect(mensagemDoErroDeAudio(422, "")).toContain("até 5 minutos");
   expect(mensagemDoErroDeAudio(503, "Serviço temporariamente indisponível.")).toContain("fora do ar");
   expect(mensagemDoErroDeAudio(undefined, "Não foi possível conectar à API do TRAÇO.")).toBe("Não foi possível conectar à API do TRAÇO.");
+});
+
+test("motivo do trecho incerto vira texto legível; motivo desconhecido aparece como veio", () => {
+  expect(rotuloDaIncerteza("numero_ambiguo")).toBe("número que pode ter sido ouvido errado");
+  expect(rotuloDaIncerteza("baixa_confianca")).toBe("palavra pouco clara no áudio");
+  expect(rotuloDaIncerteza("outro")).toBe("outro");
 });
 
 test("destaca o trecho incerto com o contexto em volta", () => {

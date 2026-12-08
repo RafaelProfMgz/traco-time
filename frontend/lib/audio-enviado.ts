@@ -1,9 +1,16 @@
 export const FORMATOS_DE_AUDIO = [".mp3", ".m4a", ".ogg", ".opus"];
 export const TIPOS_DE_AUDIO = ["audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/ogg", "audio/opus"];
-export const TAMANHO_MAXIMO_AUDIO = 25 * 1024 * 1024;
+export const TAMANHO_MAXIMO_AUDIO = 10 * 1024 * 1024;
 export const DURACAO_MAXIMA_AUDIO_S = 5 * 60;
 
 export type TrechoIncerto = { texto: string; inicio_s: number; fim_s: number; motivo: string };
+
+const MOTIVOS_DE_INCERTEZA: Record<string, string> = {
+  numero_ambiguo: "número que pode ter sido ouvido errado",
+  baixa_confianca: "palavra pouco clara no áudio",
+};
+
+export const rotuloDaIncerteza = (motivo: string) => MOTIVOS_DE_INCERTEZA[motivo] ?? motivo;
 
 export type Transcricao = { texto: string; duracao_segundos?: number; trechos_incertos?: TrechoIncerto[] };
 
@@ -23,7 +30,7 @@ export function validarArquivoDeAudio(arquivo: { name: string; size: number }): 
     return `Formato ${ext || "desconhecido"} não aceito. Envie um áudio MP3, M4A, OGG ou Opus.`;
   }
   if (arquivo.size === 0) return "O arquivo de áudio está vazio.";
-  if (arquivo.size > TAMANHO_MAXIMO_AUDIO) return "O áudio tem mais de 25 MB. Envie um arquivo menor.";
+  if (arquivo.size > TAMANHO_MAXIMO_AUDIO) return "O áudio tem mais de 10 MB. Envie um arquivo menor.";
   return null;
 }
 

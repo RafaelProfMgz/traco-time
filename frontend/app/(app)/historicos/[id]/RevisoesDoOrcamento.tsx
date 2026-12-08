@@ -186,7 +186,7 @@ function EmitirRevisao({
       const revisao = await emitirRevisao(
         empresaId,
         orcamento.id,
-        pedidoDeRevisao({ chave: (chave.current ??= crypto.randomUUID()), estado, escopo, exclusoes, premissas, bdi: lido.bdi, servicos, rascunhoVersao: orcamento.rascunho_versao }),
+        pedidoDeRevisao({ chave: (chave.current ??= crypto.randomUUID()), estado, escopo, exclusoes, premissas, bdi: lido.bdi, rascunhoVersao: orcamento.rascunho_versao }),
       );
       chave.current = null;
       setAberto(false);

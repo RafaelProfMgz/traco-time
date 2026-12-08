@@ -29,8 +29,8 @@ test("o formato é conferido antes do tamanho, e 10 MB exatos passam", () => {
   assert.equal(validarArquivo("a.txt", TAMANHO_MAXIMO), ".txt");
 });
 
-test("áudio vazio ou acima de 25 MB é recusado", () => {
+test("áudio vazio ou acima de 10 MB é recusado", () => {
   assert.throws(() => validarAudio(0), { message: "Nenhum áudio recebido." });
-  assert.throws(() => validarAudio(TAMANHO_MAXIMO_AUDIO + 1), { message: "Áudio maior que 25 MB. Grave um trecho menor." });
+  assert.throws(() => validarAudio(TAMANHO_MAXIMO_AUDIO + 1), { message: "Áudio maior que 10 MB. Grave um trecho menor." });
   assert.doesNotThrow(() => validarAudio(TAMANHO_MAXIMO_AUDIO));
 });
