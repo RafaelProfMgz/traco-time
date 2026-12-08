@@ -28,6 +28,7 @@ type Regra =
   | { tipo: "texto"; max: number; nulo?: true }
   | { tipo: "decimal"; nulo?: true }
   | { tipo: "inteiro" }
+  | { tipo: "uuid" }
   | { tipo: "booleano" }
   | { tipo: "data" }
   | { tipo: "objeto"; campos: Record<string, Regra>; nulo?: true }
@@ -49,7 +50,7 @@ const SERVICO = objeto({
   parametros: lista(50, objeto({ campo: texto(40), valor: decimal(), unidade: texto(20, true), natureza: texto(20) })),
   ajuste_manual: objeto({ quantidade: decimal(), justificativa: texto(500) }, true),
   origem: objeto({
-    composicao_id: { tipo: "inteiro" }, codigo: texto(60), descricao: texto(255), versao: { tipo: "inteiro" }, origem: texto(10),
+    composicao_id: { tipo: "uuid" }, codigo: texto(60), descricao: texto(255), versao: { tipo: "inteiro" }, origem: texto(10),
     unidade: texto(20), vigente_desde: { tipo: "data" }, usa_custo: texto(10),
   }, true),
   custo_pela: texto(20, true),
@@ -73,6 +74,7 @@ function lerPrimitivo(regra: Exclude<Regra, { tipo: "objeto" | "lista" }>, valor
   switch (regra.tipo) {
     case "texto": return lerTexto(valor, { minLength: 1, maxLength: regra.max });
     case "decimal": return lerTexto(valor, { pattern: DECIMAL_TEXTO });
+    case "uuid": return lerTexto(valor, { pattern: UUID });
     case "inteiro": return typeof valor === "number" ? lerInteiro(valor, { ge: 0 }) : { ok: false, type: "int_type", msg: "Input should be a valid integer" };
     case "booleano": return typeof valor === "boolean" ? lerBooleano(valor) : { ok: false, type: "bool_type", msg: "Input should be a valid boolean" };
     case "data": return lerValor(valor, { valido: dataValida, mensagem: "data AAAA-MM-DD" });

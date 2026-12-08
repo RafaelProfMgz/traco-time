@@ -8,7 +8,7 @@ const servico = {
   codigo: "PISO", medicao: "area_x_espessura", quantidade_calculada: "100.0000", quantidade_adotada: "100.0000", unidade: "m³",
   formula: "área × espessura", conta: "1000 × 0,10", parametros: [{ campo: "area", valor: "1000", unidade: "m²", natureza: "confirmado" }],
   ajuste_manual: null,
-  origem: { composicao_id: 3, codigo: "PISO", descricao: "Piso", versao: 1, origem: "comum", unidade: "m³", vigente_desde: "2026-01-01", usa_custo: "filhos" },
+  origem: { composicao_id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", codigo: "PISO", descricao: "Piso", versao: 1, origem: "comum", unidade: "m³", vigente_desde: "2026-01-01", usa_custo: "filhos" },
   custo_pela: "insumos",
   insumos: [{ tipo: "material", codigo: "concreto", descricao: "Concreto", unidade: "m³", quantidade: "100.0000",
     origens: [{ composicao: "PISO", composicao_versao: 1, coeficiente: "1.0000000000", perda_pct: "0", perda_aplicada: false, quantidade: "100.0000" }] }],
@@ -49,4 +49,15 @@ test("422 em lista: campos obrigatórios, estado, BDI com 3 casas, versão e dec
   ]);
   assert.equal(lerPedidoDeRevisao(undefined).ok, false);
   assert.equal(lerPedidoDeRevisao({ chave_idempotencia: CHAVE, estado: "aprovada", servicos: new Array(51).fill(servico) }).ok, false);
+});
+
+test("composicao_id da origem é uuid em texto: válido passa, inteiro ou texto qualquer dá 422", () => {
+  assert.ok(lerPedidoDeRevisao({ chave_idempotencia: CHAVE, estado: "aprovada", servicos: [servico] }).ok);
+  for (const composicao_id of ["nao-e-uuid", 3]) {
+    const lido = lerPedidoDeRevisao({
+      chave_idempotencia: CHAVE, estado: "aprovada", servicos: [{ ...servico, origem: { ...servico.origem, composicao_id } }],
+    });
+    assert.ok(!lido.ok);
+    assert.deepEqual(lido.detail.map((f) => (f as { loc: unknown[] }).loc.join(".")), ["body.servicos.0.origem.composicao_id"]);
+  }
 });
