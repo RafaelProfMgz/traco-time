@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ErroAcesso, type Usuario, type Vinculo } from "../domain/acesso";
+import { ErroAcesso, GRUPOS, type Usuario, type Vinculo } from "../domain/acesso";
 import { EmpresaService, type Ator } from "./empresa.service";
 import type { Identidade, RepositorioAcesso, TransacaoAcesso } from "./portas";
 
@@ -37,10 +37,16 @@ class BancoFalso implements RepositorioAcesso {
       registrarNegado: async (uid, usuarioId, empresaId, motivo, ip) => {
         pendentes.push({ uid, usuarioId, empresaId, motivo, ip });
       },
+      empresasDoUsuario: async (usuarioId) => {
+        assert.equal(usuarioId, USUARIO.id);
+        return this.vinculosAtivos.map(({ id, nome }) => ({ id, nome }));
+      },
       vinculos: async (usuarioId, empresaId) => {
         assert.equal(usuarioId, USUARIO.id);
-        if (!empresaId) return this.vinculosAtivos;
-        return (this.vinculosSobContexto ?? this.vinculosAtivos).filter((v) => v.id === empresaId);
+        const contexto = this.contextos.at(-1)?.[2];
+        const grupoVisivel = (v: Vinculo) => (GRUPOS as readonly string[]).includes(v.grupo) || v.id === contexto;
+        const base = empresaId ? (this.vinculosSobContexto ?? this.vinculosAtivos) : this.vinculosAtivos;
+        return base.filter((v) => (!empresaId || v.id === empresaId) && grupoVisivel(v));
       },
       membros: async () => [],
       sincronizar: naoUsado, registrarLogin: naoUsado, planos: naoUsado, planoAtivo: naoUsado, grupoPadrao: naoUsado,
@@ -146,6 +152,22 @@ describe("EmpresaService.autorizar", () => {
     assert.deepEqual(await autorizar(banco, service, A, "membro:gerenciar"),
       { empresa: vinculo(A, "Alfa", ["membro:gerenciar"]) });
     assert.deepEqual(banco.logAcesso, []);
+  });
+
+  test("grupo personalizado da empresa: lê o grupo só depois de fixar a empresa no contexto", async () => {
+    const proprio = { ...vinculo(A, "Alfa", ["orcamento:criar"]), grupo: "orcamentista" };
+    const { banco, service } = montar([proprio]);
+    assert.deepEqual(await autorizar(banco, service, undefined, "orcamento:criar"), { empresa: proprio });
+    assert.deepEqual(await autorizar(banco, service, A, "orcamento:criar"), { empresa: proprio });
+    assert.deepEqual(banco.contextos.at(-1), [ATOR.uid, USUARIO.id, A]);
+    assert.deepEqual(banco.logAcesso, []);
+  });
+
+  test("grupo personalizado com X-Empresa-Id de outra empresa: 403 sem fixar a outra no contexto", async () => {
+    const { banco, service } = montar([{ ...vinculo(A, "Alfa"), grupo: "orcamentista" }]);
+    assert.deepEqual(erro(await autorizar(banco, service, OUTRA)), [403, "Você não tem acesso a esta empresa"]);
+    assert.deepEqual(banco.logAcesso, [negado(OUTRA, "sem_vinculo")]);
+    assert.equal(banco.contextos.some(([, , empresa]) => empresa === OUTRA), false);
   });
 
   test("a rota devolve o erro depois de confirmar o registro no log_acesso", async () => {

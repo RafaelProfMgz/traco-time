@@ -94,6 +94,10 @@ class TransacaoFalsa implements TransacaoAcesso {
     this.banco.negados.push({ empresaId, motivo });
   }
 
+  async empresasDoUsuario(usuarioId: string) {
+    return (await this.vinculos(usuarioId)).map(({ id, nome }) => ({ id, nome }));
+  }
+
   async vinculos(_usuarioId: string, empresaId?: string): Promise<Vinculo[]> {
     if (!this.banco.empresaAtiva || (empresaId && empresaId !== EMPRESA)) return [];
     return [{ id: EMPRESA, nome: "Construtora Exemplo", grupo: "admin", permissoes: this.banco.permissoes }];
