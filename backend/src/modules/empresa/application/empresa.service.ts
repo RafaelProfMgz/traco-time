@@ -24,7 +24,12 @@ export class EmpresaService {
   perfil(ator: Ator) {
     return this.repositorio.transacao(async (tx) => {
       await tx.contexto(ator.uid, ator.usuario.id);
-      return { usuario: ator.usuario, empresas: await tx.vinculos(ator.usuario.id) };
+      const empresas: Vinculo[] = [];
+      for (const { id } of await tx.empresasDoUsuario(ator.usuario.id)) {
+        await tx.contexto(ator.uid, ator.usuario.id, id);
+        empresas.push(...await tx.vinculos(ator.usuario.id, id));
+      }
+      return { usuario: ator.usuario, empresas };
     });
   }
 
