@@ -162,7 +162,6 @@ export type UsoMaterial = {
   obraNome: string;
   ano: number | null;
   quantidade: number;
-  taxaM2: number | null;
   custoUnitario: number | null;
   descricaoOriginal: string;
   unidadeOriginal: string;
@@ -175,9 +174,41 @@ export type Material = {
   unidade: string;
   usos: UsoMaterial[];
   quantidade: ResumoEstatistico;
-  taxaM2: ResumoEstatistico | null;
   custo: ResumoEstatistico | null;
 };
+
+export type ReferenciaDoIndicador = {
+  origem: "privada" | "comum";
+  obra_id: number | null;
+  modelo_versao_id: number | null;
+  nome: string;
+};
+
+/**
+ * Indicador histórico do serviço, calculado na API (POST /planejamento/indicadores) só com denominador pertinente
+ * (área de piso, volume de concreto ou número de peças). Sem ele, `indicador` é nulo e `motivo` diz por quê.
+ */
+export type IndicadorHistorico = {
+  /** `<serviço>|<unidade>`, a mesma chave de `Material`. */
+  chave: string;
+  descricao: string;
+  unidade: string;
+  situacao: "calculado" | "custo_fixo" | "sem_denominador" | "amostra_vazia";
+  denominador: "area_piso" | "volume_concreto" | "pecas" | null;
+  unidade_indicador: string | null;
+  amostra: number;
+  indicador: string | null;
+  media: string | null;
+  dispersao: { minimo: string; maximo: string } | null;
+  obras_usadas: (ReferenciaDoIndicador & { quantidade: string; denominador: string; indicador: string })[];
+  obras_sem_denominador: (ReferenciaDoIndicador & { quantidade: string; motivo: string })[];
+  motivo: string | null;
+};
+
+export type IndicadoresDoQuadro =
+  | { estado: "carregando" }
+  | { estado: "indisponivel" }
+  | { estado: "pronto"; porChave: Map<string, IndicadorHistorico> };
 
 export type ResultadoPlanejamento = {
   pedido: string;

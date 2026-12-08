@@ -1,6 +1,297 @@
 {
   "components": {
     "schemas": {
+      "PedidoDeIndicadores": {
+        "type": "object",
+        "properties": {
+          "obras": {
+            "nullable": true,
+            "maxItems": 30,
+            "description": "Ids das obras da empresa",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1
+            }
+          },
+          "modelos": {
+            "nullable": true,
+            "maxItems": 30,
+            "description": "Ids das versões do catálogo comum (`modelo_versao_id`)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1
+            }
+          }
+        },
+        "description": "Obras da empresa e versões do catálogo comum escolhidas como referência."
+      },
+      "IndicadoresHistoricos": {
+        "type": "object",
+        "properties": {
+          "indicadores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndicadorHistorico"
+            }
+          },
+          "obras_fora": {
+            "description": "Referências pedidas que não entram (versão retirada)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaForaDoIndicador"
+            }
+          }
+        },
+        "required": [
+          "indicadores",
+          "obras_fora"
+        ]
+      },
+      "IndicadorHistorico": {
+        "type": "object",
+        "properties": {
+          "chave": {
+            "type": "string",
+            "description": "`<serviço>|<unidade>`, a mesma chave do quadro de materiais"
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "calculado",
+              "custo_fixo",
+              "sem_denominador",
+              "amostra_vazia"
+            ],
+            "description": "`calculado`; `custo_fixo` (mobilização, canteiro, verba: não se extrapola pela área); `sem_denominador`; `amostra_vazia` (nenhuma obra tem o denominador)"
+          },
+          "denominador": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_piso",
+              "volume_concreto",
+              "pecas"
+            ],
+            "description": "`area_piso` (m² da obra), `volume_concreto` (m³ de concreto estrutural nos itens) ou `pecas` (un do mesmo serviço)"
+          },
+          "unidade_indicador": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ex.: `kg/m³`"
+          },
+          "amostra": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Obras usadas no indicador"
+          },
+          "indicador": {
+            "type": "string",
+            "nullable": true,
+            "description": "Mediana dos indicadores das obras usadas"
+          },
+          "media": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispersao": {
+            "nullable": true,
+            "description": "Nula com menos de duas obras",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DispersaoDoIndicador"
+              }
+            ]
+          },
+          "obras_usadas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsoNoIndicador"
+            }
+          },
+          "obras_sem_denominador": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaSemDenominador"
+            }
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "Quantidade do serviço por unidade de um denominador pertinente a ele, nas obras de referência. Sem denominador pertinente, custo fixo ou nenhuma obra com o denominador, `indicador` é nulo e `motivo` diz por quê: nunca zero nem valor presumido.",
+        "required": [
+          "chave",
+          "descricao",
+          "unidade",
+          "situacao",
+          "denominador",
+          "unidade_indicador",
+          "amostra",
+          "indicador",
+          "media",
+          "dispersao",
+          "obras_usadas",
+          "obras_sem_denominador",
+          "motivo"
+        ]
+      },
+      "DispersaoDoIndicador": {
+        "type": "object",
+        "properties": {
+          "minimo": {
+            "type": "string",
+            "nullable": false
+          },
+          "maximo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "minimo",
+          "maximo"
+        ]
+      },
+      "UsoNoIndicador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Soma das linhas do serviço na obra, na unidade do indicador"
+          },
+          "denominador": {
+            "type": "string",
+            "description": "Valor do denominador na obra"
+          },
+          "indicador": {
+            "type": "string",
+            "description": "quantidade ÷ denominador, até 6 casas"
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "quantidade",
+          "denominador",
+          "indicador"
+        ]
+      },
+      "ReferenciaSemDenominador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "quantidade",
+          "motivo"
+        ]
+      },
+      "ReferenciaForaDoIndicador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "motivo"
+        ]
+      },
       "AcessoAFonte": {
         "properties": {
           "com_fonte": {
@@ -17484,6 +17775,126 @@
           }
         ],
         "summary": "Calcular Servicos",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/indicadores": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nIndicador histórico de cada serviço nas obras da empresa e nas versões do catálogo comum escolhidas.\n\nSó extrapola com um denominador pertinente ao serviço: área de piso da obra (concreto, piso, cobertura), volume de\nconcreto estrutural dos itens (aço, fôrma) ou número de peças do mesmo serviço (estacas). Devolve as obras usadas, o\nindicador (mediana), a média, a amostra e a dispersão disponível. Sem denominador pertinente, custo fixo de mobilização\nou nenhuma obra com o denominador, o indicador é nulo e vem o motivo: nunca zero nem valor presumido.",
+        "operationId": "indicadores_historicos_planejamento_indicadores_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDeIndicadores"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicadoresHistoricos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Obra ou versão do catálogo inexistente ou de outra empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Indicadores Historicos",
         "tags": [
           "Planejamento"
         ],

@@ -1,9 +1,12 @@
 import { UnprocessableEntityException } from "@nestjs/common";
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
-import { IsArray, IsIn, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import {
+  ArrayMaxSize, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength,
+} from "class-validator";
 import { legacyValidation } from "../../../../infra/http/http";
 import { IsPydanticDecimal } from "../../../../infra/http/pydantic";
 import type { ValidarChaves } from "../../domain/assistente";
+import { MAX_MODELOS_INDICADOR, MAX_OBRAS_INDICADOR } from "../../domain/indicador-historico";
 import { MAX_ESPECIFICACOES } from "../../domain/pedido";
 import { BASES, BASE_PADRAO, type Base, type Chaves } from "../../domain/planejamento";
 import { FONTES_DE_PRECO, MAX_SERVICOS, REGIMES, REGRAS_DE_MEDICAO, UFS } from "../../domain/servicos";
@@ -145,6 +148,25 @@ export class PerguntaAoAssistenteDto {
   @IsString() @MinLength(3) @MaxLength(2000) pergunta!: string;
 
   @baseDaBusca() @IsOptional() @IsIn([...BASES]) base?: Base | null;
+}
+
+const ID_MAXIMO = 2_147_483_647;
+
+@ApiSchema({ name: "PedidoDeIndicadores", description: "Obras da empresa e versões do catálogo comum escolhidas como referência." })
+export class PedidoDeIndicadoresDto {
+  @ApiPropertyOptional({
+    type: "integer", isArray: true, nullable: true, maxItems: MAX_OBRAS_INDICADOR, minimum: 1, maximum: ID_MAXIMO,
+    description: "Ids das obras da empresa",
+  })
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_OBRAS_INDICADOR) @IsInt({ each: true }) @Min(1, { each: true }) @Max(ID_MAXIMO, { each: true })
+  obras?: number[] | null;
+
+  @ApiPropertyOptional({
+    type: "integer", isArray: true, nullable: true, maxItems: MAX_MODELOS_INDICADOR, minimum: 1, maximum: ID_MAXIMO,
+    description: "Ids das versões do catálogo comum (`modelo_versao_id`)",
+  })
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_MODELOS_INDICADOR) @IsInt({ each: true }) @Min(1, { each: true }) @Max(ID_MAXIMO, { each: true })
+  modelos?: number[] | null;
 }
 
 type Detalhe = { loc?: unknown[] }[];

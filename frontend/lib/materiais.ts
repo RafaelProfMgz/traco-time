@@ -1,5 +1,5 @@
 import { resumir } from "@/lib/estatistica";
-import type { Material, Obra, UsoMaterial } from "@/lib/tipos";
+import type { IndicadorHistorico, Material, Obra, ReferenciaDoIndicador, UsoMaterial } from "@/lib/tipos";
 
 // Agrupamento dos itens de planilha por material (M11).
 
@@ -60,6 +60,22 @@ export function normalizarUnidade(
   return { unidade: mapa[u] ?? unidade, quantidade, custoUnitario };
 }
 
+/** O mesmo id que `Obra.id` tem no Planejar: o número da obra ou `comum:<versão>` na obra-modelo. */
+export function idDaReferencia(r: ReferenciaDoIndicador): string {
+  return r.origem === "comum" ? `comum:${r.modelo_versao_id}` : String(r.obra_id);
+}
+
+/** Indicador da obra no serviço ou o motivo de ela não entrar. Nulo quando o serviço não tem indicador. */
+export function indicadorDaObra(
+  indicador: IndicadorHistorico,
+  obraId: string,
+): { valor: number; motivo: null } | { valor: null; motivo: string } | null {
+  const usada = indicador.obras_usadas.find((u) => idDaReferencia(u) === obraId);
+  if (usada) return { valor: Number(usada.indicador), motivo: null };
+  const fora = indicador.obras_sem_denominador.find((u) => idDaReferencia(u) === obraId);
+  return fora ? { valor: null, motivo: fora.motivo } : null;
+}
+
 /**
  * Agrupa por material (descrição normalizada + unidade normalizada) e calcula as estatísticas.
  * Itens com unidades diferentes depois da normalização ficam em grupos separados.
@@ -82,7 +98,6 @@ export function agregarMateriais(obras: Obra[]): Material[] {
         obraNome: obra.nome,
         ano: obra.ano,
         quantidade: norm.quantidade,
-        taxaM2: obra.area ? norm.quantidade / obra.area : null,
         custoUnitario: norm.custoUnitario,
         descricaoOriginal: item.descricao,
         unidadeOriginal: item.unidade,
@@ -93,7 +108,6 @@ export function agregarMateriais(obras: Obra[]): Material[] {
 
   const materiais: Material[] = [];
   for (const g of grupos.values()) {
-    const taxas = g.usos.flatMap((u) => (u.taxaM2 === null ? [] : [u.taxaM2]));
     const custos = g.usos.flatMap((u) => (u.custoUnitario === null ? [] : [u.custoUnitario]));
     materiais.push({
       ...g,
@@ -101,7 +115,6 @@ export function agregarMateriais(obras: Obra[]): Material[] {
         g.usos.map((u) => u.quantidade),
         2,
       )!,
-      taxaM2: resumir(taxas, 2),
       custo: resumir(custos, 2),
     });
   }

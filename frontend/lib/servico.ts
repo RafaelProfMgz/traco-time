@@ -12,6 +12,7 @@ import type {
   CorrecoesDoPedido,
   FonteIndisponivel,
   Fundacao,
+  IndicadorHistorico,
   ItemOrcamento,
   ItemPlanilha,
   Obra,
@@ -175,6 +176,21 @@ async function detalharModelo(empresa: string, s: ObraSemelhante): Promise<ObraS
     origem: { obra, arquivo: "Base comum", aba: "quantitativos", linha: posicao + 1 },
   }));
   return { ...s, versao: m.versao, obra: { ...s.obra, itens } };
+}
+
+/** Indicador histórico de cada serviço das referências escolhidas, calculado na API (POST /planejamento/indicadores). */
+export async function buscarIndicadores(
+  empresa: string,
+  referencias: ObraSemelhante[],
+  signal?: AbortSignal,
+): Promise<IndicadorHistorico[]> {
+  const obras = referencias.flatMap((s) => (s.origem === "comum" ? [] : [Number(s.obra.id)]));
+  const modelos = referencias.flatMap((s) => (s.origem === "comum" && s.modeloVersaoId ? [s.modeloVersaoId] : []));
+  const r = await chamarApi<{ indicadores: IndicadorHistorico[] }>(empresa, "/planejamento/indicadores", "POST", {
+    obras: obras.slice(0, MAXIMO_DETALHADAS),
+    modelos: modelos.slice(0, MAXIMO_DETALHADAS),
+  }, signal);
+  return r.indicadores;
 }
 
 function validarAnexo(arquivo: File) {

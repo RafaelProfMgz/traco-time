@@ -12,8 +12,9 @@ import {
 import { ComposicoesIndisponiveis, ComposicoesSemPermissao, FONTES_PADRAO_DE_PRECO, type Composicao } from "../domain/servicos";
 import type {
   Acervo, Acesso, AvisoDoAnexo, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem,
-  ParametrosItens, PedidoDePrecosDoCalculo, PlanejamentoDados, PrecosPort, Ranking,
+  ParametrosItens, PedidoDePrecosDoCalculo, PlanejamentoDados, PrecosPort, Ranking, ReferenciasDoIndicador,
 } from "./portas";
+import type { ObraParaIndicador } from "../domain/indicador-historico";
 
 export const EMPRESA_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const EMPRESA_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -250,5 +251,30 @@ export class PrecosFalsos implements PrecosPort {
         }
         : { situacao: "pendente", motivo: "sem_preco", detalhe: "tabela própria: nenhum preço para o item.", preco_unitario: null, fonte: null, vigente_desde: null })),
     };
+  }
+}
+
+/** Acervo em memória para o indicador: obra de outra empresa ou inexistente é 404, como na interface pública do acervo. */
+export class ReferenciasFalsas implements ReferenciasDoIndicador {
+  readonly chamadas: { empresa: string; tipo: "obra" | "modelo"; id: number }[] = [];
+  constructor(
+    readonly obras: (ObraParaIndicador & { empresa: string })[] = [],
+    readonly modelos: { obra: ObraParaIndicador; estado: string }[] = [],
+  ) {}
+
+  async obra(_: Ator, acesso: Acesso, obraId: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipo: "obra", id: obraId });
+    const achada = this.obras.find((o) => o.empresa === acesso.empresa && o.obra_id === obraId);
+    if (!achada) throw new ErroAcesso(404, "Obra não encontrada");
+    const obra: Partial<typeof achada> = { ...achada };
+    delete obra.empresa;
+    return obra as ObraParaIndicador;
+  }
+
+  async modelo(_: Ator, acesso: Acesso, modeloVersaoId: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipo: "modelo", id: modeloVersaoId });
+    const achado = this.modelos.find((m) => m.obra.modelo_versao_id === modeloVersaoId);
+    if (!achado) throw new ErroAcesso(404, "Versão do catálogo não encontrada");
+    return achado;
   }
 }
