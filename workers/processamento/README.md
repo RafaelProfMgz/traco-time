@@ -1,10 +1,12 @@
 # Serviço de processamento do pedido
 
 Serviço privado e temporário (fase 5, etapa 5.2 do plano de migração). Porte da leitura de pedido do backend Python (removido no corte para o NestJS): lê o arquivo anexado ao pedido (PDF com pdfplumber, XLSX com
-openpyxl, XLS com xlrd, XLSB com pyxlsb, CSV, TXT, MD). A transcrição de áudio não passa por aqui: a API chama o Amazon Transcribe
+openpyxl, XLS com xlrd, XLSB com pyxlsb, CSV, TXT, MD), faz OCR opcional das páginas digitalizadas
+e converte áudio enviado para PCM. A transcrição não passa por aqui: a API chama o Amazon Transcribe
 Streaming.
 
-Não tem credencial nem cliente de PostgreSQL, Firebase ou S3, não guarda o que recebe, não
+Não tem cliente de PostgreSQL, Firebase ou S3; o único cliente AWS é o do Textract, usado só com
+`OCR_PROVEDOR=textract`. Não tem credencial no código, não guarda o que recebe, não
 autentica chamadas e não publica documentação. Só deve ser alcançável pela rede privada, pelo
 NestJS (`PROCESSAMENTO_URL`).
 
@@ -61,11 +63,59 @@ de itens com pdfplumber, blocos de 4.000 caracteres em TXT e MD, aba e linha em 
 - Arquivo sem texto (PDF digitalizado, TXT vazio): 200 com `partes` vazio. Quem importa decide.
   PDF ilegível: 422 como no `/v1/texto`.
 
+### Páginas e avisos (etapa E6)
+
+`/v1/texto` devolve, além de `texto` (igual ao de antes), `paginas` e `avisos`. `/v1/documento`
+devolve `paginas_lidas` e `avisos`: lá `paginas` já é o total de páginas, um inteiro que o
+importador de obras lê, por isso a lista ganhou outro nome.
+
+```json
+{
+  "texto": "...",
+  "paginas": [{"numero": 1, "texto": "...", "fonte": "nativo", "confianca": null}],
+  "avisos": [{"tipo": "ocr_desligado", "pagina": 2, "mensagem": "..."}]
+}
+```
+
+- `paginas` / `paginas_lidas`: uma por página lida do PDF (50 no `/v1/texto`, 500 no
+  `/v1/documento`); `null` em CSV, XLSX, XLS, XLSB, TXT e MD. `fonte` é `nativo` ou `ocr`;
+  `confianca` (0 a 1) só no OCR. A soma dos textos segue o limite de caracteres da rota.
+- `avisos[].tipo`: `ocr_desligado` (página sem texto e OCR desligado), `ocr_indisponivel` (falha,
+  tempo ou limite de páginas do provedor), `pagina_ilegivel` (confiança abaixo do mínimo ou nada
+  reconhecido: a página fica com texto vazio e não gera medida) e `tabela_duplicada` (o que o OCR
+  leu já está como texto em outra página: não entra de novo).
+- Página "sem texto nativo útil" é a que tem menos de 10 letras ou dígitos selecionáveis. Só ela
+  vai ao OCR. Se nenhuma página tiver texto, o `/v1/texto` segue com 422 e a mensagem diz se foi
+  OCR desligado, indisponível ou páginas ilegíveis.
+
+### Áudio
+
+`POST /v1/audio/pcm` (multipart, campo `arquivo`) recebe MP3, M4A (AAC) ou OGG (Opus ou Vorbis),
+conferidos pelo conteúdo e pelo `ffprobe`, nunca pela extensão. Devolve no corpo
+(`application/octet-stream`) o PCM 16 kHz mono s16le (`audio/L16`) e o cabeçalho
+`X-Duracao-Segundos`. Até 10 MB e `AUDIO_MAX_SEGUNDOS`. Formato inválido, áudio longo demais ou
+silêncio: 422 com `{"detail": "..."}`. `ffmpeg` ausente ou travado (60 s): 503. O `ffmpeg` roda
+sem shell sobre um arquivo temporário apagado ao fim.
+
 ## Configuração
 
 | Variável | Padrão | O quê |
 | --- | --- | --- |
 | `PROCESSAMENTO_MAX_CORPO_BYTES` | `11534336` | Tamanho do corpo (10 MB de arquivo mais o envelope multipart) |
+| `OCR_PROVEDOR` | `desligado` | `desligado` (não chama nada pago) ou `textract` |
+| `OCR_MAX_PAGINAS` | `20` | Páginas com OCR por documento; as demais viram `ocr_indisponivel` |
+| `OCR_CONFIANCA_MIN` | `0.8` | Abaixo disso a página vira `pagina_ilegivel` |
+| `OCR_TEMPO_LIMITE_SEGUNDOS` | `25` | Tempo somado das chamadas ao Textract por documento (o NestJS espera 30 s pelo `/v1/texto`) |
+| `AWS_REGION` | sem padrão | Região do Textract; obrigatória com `OCR_PROVEDOR=textract` |
+| `AUDIO_MAX_SEGUNDOS` | `300` | Duração máxima do áudio |
+
+**Textract.** `DetectDocumentText` síncrono, uma chamada por página renderizada (JPEG em tons de
+cinza, 200 dpi, lado máximo de 4.000 px). Custa cerca de US$ 1,50 por 1.000 páginas (US$ 0,0015
+por página; confira o preço da região). Com o padrão de 20 páginas, um PDF todo digitalizado sai
+por até US$ 0,03. A credencial vem do papel da tarefa no ECS (cadeia padrão do boto3), nunca do
+código; o papel precisa de `textract:DetectDocumentText`. Depois da primeira falha o serviço não
+chama mais o provedor naquele documento. Ligar o OCR manda a imagem da página à AWS, na conta da
+própria Traço.
 
 ## Comandos
 
@@ -73,8 +123,12 @@ de itens com pdfplumber, blocos de 4.000 caracteres em TXT e MD, aba e linha em 
 cd workers/processamento
 uv run ruff check
 uv run pytest                          # inclui paridade com o código legado
-docker build -t traco-processamento .  # sobe em :8002
+docker build -t traco-processamento .  # sobe em :8002 (a imagem traz o ffmpeg)
 ```
+
+Os testes de OCR usam um dublê do Textract com resposta no formato do `DetectDocumentText`; nenhum
+teste chama a AWS. Os de áudio geram as amostras com o `ffmpeg` e ficam como `skip` quando ele não
+está instalado.
 
 `tests/legado/pedido_legado.py` é cópia congelada de `pedido.py`, e
 `tests/legado/extracao_legada.py` das definições de `extrair_textos.py` e `importar_obra.py` que o
