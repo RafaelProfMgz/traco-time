@@ -21,6 +21,7 @@ import { agregarMateriais } from "@/lib/materiais";
 import type { Painel } from "@/lib/painel";
 import { referenciasParaSalvar, ROTULOS_DA_BASE, textoDasCorrecoes } from "@/lib/pedido";
 import { atualizarSeMaisRecente, type Respostas } from "@/lib/refinamento";
+import { guardarServicosDoOrcamento } from "@/lib/revisoes";
 import {
   ErroPedido,
   FORMATOS_ACEITOS,
@@ -118,7 +119,7 @@ function turnoComAnexos(turnos: Turno[], ate: number) {
 function temAjustesNaoSalvos(turnos: Turno[]) {
   return turnos.some((t) =>
     t.tipo === "pronto" &&
-    (Object.keys(t.rascunho.ajustes).length > 0 || t.rascunho.nome !== rascunhoInicial(t.resultado).nome),
+    (Object.keys(t.rascunho.ajustes).length > 0 || Boolean(t.rascunho.servicos) || t.rascunho.nome !== rascunhoInicial(t.resultado).nome),
   );
 }
 
@@ -376,6 +377,7 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
         obrasReferencia: privadas,
         referenciasComuns: comuns,
       });
+      if (rascunho.servicos) guardarServicosDoOrcamento(id, rascunho.servicos.geracao_id, rascunho.servicos.servicos);
       router.push(rotas.historico(id));
     } catch (e) {
       atualizarProjeto(indice, (dados) => ({

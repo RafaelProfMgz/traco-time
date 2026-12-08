@@ -133,3 +133,14 @@
     position: static !important;
   }
 }
+
+/* Exportar PDF imprime o rascunho; Imprimir revisão imprime só a revisão aberta, como foi gravada. */
+@media print {
+  :root:not([data-imprimir="revisao"]) .secao-revisoes {
+    display: none !important;
+  }
+  :root[data-imprimir="revisao"] .documento-orcamento > :not(.secao-revisoes),
+  :root[data-imprimir="revisao"] .secao-revisoes > :not(.revisao-aberta) {
+    display: none !important;
+  }
+}
