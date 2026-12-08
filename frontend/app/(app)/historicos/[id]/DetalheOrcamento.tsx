@@ -36,6 +36,7 @@ import { FraseGuia } from "@/components/guia/FraseGuia";
 import { LinhaDeCota } from "@/components/guia/LinhaDeCota";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { OrigemDoPreco } from "./OrigemDoPreco";
+import { RevisoesDoOrcamento } from "./RevisoesDoOrcamento";
 import { TabelaItens, type Item } from "./TabelaItens";
 import "./impressao.css";
 
@@ -262,6 +263,8 @@ export function FichaOrcamento({
 
         <OrigemDoPreco item={selecionado} precos={precos} cobertura={cobertura} />
       </div>
+
+      <RevisoesDoOrcamento orcamento={orcamento} empresa={empresa} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:order-1">
         <Pedido orcamento={orcamento} ocupado={ocupado} aoAlterar={alterar} />

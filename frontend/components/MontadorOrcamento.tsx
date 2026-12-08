@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/shadcn/dialog";
 import { Alerta, botao, campo, card, NaoIdentificado } from "@/components/ui";
+import { linhasDoCalculo, type CalculoDeServicos } from "@/lib/calculo";
 import { coberturaDasLinhas, decimalDoMontador, textoDaCobertura } from "@/lib/cobertura";
 import { NOME_ESTATISTICA, valorDaEstatistica } from "@/lib/estatistica";
 import { casasDaUnidade, formatarMoeda, formatarNumero, lerNumero } from "@/lib/formato";
@@ -26,7 +27,8 @@ type Ajuste = {
   custoTexto?: string;
 };
 
-export type RascunhoOrcamento = { nome: string; ajustes: Record<string, Ajuste> };
+/** `servicos`: cálculo de serviços levado ao rascunho (E3), um por `geracao_id`. */
+export type RascunhoOrcamento = { nome: string; ajustes: Record<string, Ajuste>; servicos?: CalculoDeServicos | null };
 
 const PADRAO: Ajuste = { incluir: true, estQtd: "mediana", estCusto: "mediana" };
 const ESTATISTICAS: Estatistica[] = ["mediana", "media", "moda"];
@@ -122,8 +124,13 @@ export function MontadorOrcamento({
   const incluidas = linhas.filter((l) => l.aj.incluir);
   const qtdInvalidas = incluidas.filter((l) => l.qtd === null);
   const custoInvalidos = incluidas.filter((l) => custoDigitadoInvalido(l.aj.custoTexto));
+  const calculadas = rascunho.servicos ? linhasDoCalculo(rascunho.servicos) : [];
+  const temLinhas = materiais.length > 0 || calculadas.length > 0;
   const cobertura = textoDaCobertura(
-    coberturaDasLinhas(incluidas.map((l) => ({ quantidade: decimalDoMontador(l.qtd), custoUnitario: decimalDoMontador(l.custo) }))),
+    coberturaDasLinhas([
+      ...incluidas.map((l) => ({ quantidade: decimalDoMontador(l.qtd), custoUnitario: decimalDoMontador(l.custo) })),
+      ...calculadas,
+    ]),
   );
   const tomPendencia = cobertura.estado === "completo" ? "text-muted" : "text-warning";
 
@@ -413,7 +420,7 @@ export function MontadorOrcamento({
           ) : null}
           {erro ? <p id="erro-orcamento" role="alert" className="mb-2 text-sm text-danger">{erro}</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            {materiais.length > 0 ? (
+            {temLinhas ? (
               <div>
                 <p className="text-xs text-muted">{cobertura.titulo}</p>
                 {cobertura.valor ? <p className="text-xl font-semibold tabular-nums sm:text-2xl">{cobertura.valor}</p> : null}
@@ -453,6 +460,12 @@ export function MontadorOrcamento({
               <dd className="text-right font-semibold tabular-nums">{cobertura.valor ?? <NaoIdentificado />}</dd>
               <dt className="text-muted">Itens</dt>
               <dd className="text-right tabular-nums">{incluidas.length}</dd>
+              {rascunho.servicos ? (
+                <>
+                  <dt className="text-muted">Serviços calculados</dt>
+                  <dd className="text-right tabular-nums">{rascunho.servicos.servicos.length}</dd>
+                </>
+              ) : null}
               <dt className="text-muted">Cobertura de preço</dt>
               <dd className={`text-right tabular-nums ${tomPendencia}`}>{cobertura.detalhe}</dd>
             </dl>

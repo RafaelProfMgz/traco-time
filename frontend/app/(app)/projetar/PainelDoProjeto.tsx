@@ -15,6 +15,7 @@ import { formatarPct } from "@/lib/formato";
 import { agregarMateriais } from "@/lib/materiais";
 import { BarraSemelhanca } from "./BarraSemelhanca";
 import { AvisoDeFontes, OrigemDaReferencia } from "./ObrasParecidas";
+import { ServicosDoPedido } from "./ServicosDoPedido";
 import type { ChavesPedido, ItemOrcamento, ObraSemelhante, ResultadoPlanejamento } from "@/lib/tipos";
 
 export const REFERENCIAS_PADRAO = 5;
@@ -220,6 +221,15 @@ export function PainelDoProjeto({
             ) : (
               <p className={`${card} p-4`}>A calculadora precisa de uma obra de referência com materiais disponíveis. Confira a seleção na aba Ranking.</p>
             )}
+            <div className="border-t border-border pt-4">
+              <ServicosDoPedido
+                empresaId={empresaId}
+                revisao={resultado.revisao}
+                noRascunho={rascunho.servicos ?? null}
+                precos
+                aoLevarAoRascunho={(servicos) => aoMudarRascunho({ ...rascunho, servicos })}
+              />
+            </div>
           </div>
         </MontadorOrcamento>
       </TabsContent>

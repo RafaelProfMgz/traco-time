@@ -32,10 +32,15 @@ export async function exportarReferencias(
     formato,
     itens: ids.map((id) => ({ id, justificativa: texto || null })),
   });
+  entregarArquivo(arquivo, nomeDoArquivo(formato));
+}
+
+/** Entrega ao navegador um arquivo recebido da API, com o nome sugerido. */
+export function entregarArquivo(arquivo: Blob, nome: string) {
   const endereco = URL.createObjectURL(arquivo);
   const ancora = document.createElement("a");
   ancora.href = endereco;
-  ancora.download = nomeDoArquivo(formato);
+  ancora.download = nome;
   document.body.append(ancora);
   ancora.click();
   ancora.remove();
