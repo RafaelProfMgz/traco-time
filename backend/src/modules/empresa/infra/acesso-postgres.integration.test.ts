@@ -83,6 +83,7 @@ let orcamentista: Ator;
 let engenheiro: Ator;
 let deBeta: Ator;
 let grupoTrocado: Ator;
+let duplo: Ator;
 
 before(async () => {
   if (!host) return;
@@ -97,6 +98,8 @@ before(async () => {
   engenheiro = await usuario("engenheiro", alfa, await grupoSistema("engenheiro"));
   deBeta = await usuario("beta", beta, grupoBeta);
   grupoTrocado = await usuario("trocado", alfa, grupoBeta);
+  duplo = await usuario("duplo", alfa, grupoAlfa);
+  await dono.query("INSERT INTO membro (empresa_id, usuario_id, grupo_id) VALUES ($1, $2, $3)", [beta, duplo.usuario.id, grupoBeta]);
 });
 
 after(async () => {
@@ -141,5 +144,35 @@ describe("EmpresaService.autorizar com RLS real", opcoes, () => {
     assert.equal(resultado.empresa.grupo, "engenheiro");
     assert.ok(resultado.empresa.permissoes.includes("projeto:importar"));
     assert.deepEqual(negado(await autorizar(engenheiro, alfa, "preco:ver")), [403, "Sem permissão"]);
+  });
+});
+
+describe("EmpresaService.perfil com RLS real", opcoes, () => {
+  const resumo = async (ator: Ator) => (await service.perfil(ator)).empresas
+    .map(({ id, grupo, permissoes }) => ({ id, grupo, permissoes }));
+
+  test("usuário só com grupo personalizado vê a empresa e as permissões do grupo", async () => {
+    assert.deepEqual(await resumo(orcamentista),
+      [{ id: alfa, grupo: `orcamentista-${run}`.slice(0, 40), permissoes: ["orcamento:criar", "orcamento:ver"] }]);
+  });
+
+  test("usuário em duas empresas vê as duas, cada uma com o próprio grupo", async () => {
+    assert.deepEqual(await resumo(duplo), [
+      { id: alfa, grupo: `orcamentista-${run}`.slice(0, 40), permissoes: ["orcamento:criar", "orcamento:ver"] },
+      { id: beta, grupo: `auditor-${run}`.slice(0, 40), permissoes: ["log:ver"] },
+    ]);
+  });
+
+  test("membro de uma empresa não enxerga o grupo de outra", async () => {
+    assert.deepEqual(await resumo(grupoTrocado), []);
+    assert.deepEqual((await resumo(deBeta)).map(({ id }) => id), [beta]);
+  });
+
+  test("grupo de sistema segue aparecendo", async () => {
+    const [empresa, ...resto] = await resumo(engenheiro);
+    assert.deepEqual(resto, []);
+    assert.equal(empresa.id, alfa);
+    assert.equal(empresa.grupo, "engenheiro");
+    assert.ok(empresa.permissoes.includes("projeto:importar"));
   });
 });

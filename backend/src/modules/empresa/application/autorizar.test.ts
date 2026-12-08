@@ -177,3 +177,19 @@ describe("EmpresaService.autorizar", () => {
     assert.deepEqual(banco.logAcesso, [negado(A, "sem_permissao:membro:gerenciar"), negado(OUTRA, "sem_vinculo")]);
   });
 });
+
+describe("EmpresaService.perfil", () => {
+  test("lista as empresas pelo membro e lê o grupo de cada uma com a empresa no contexto", async () => {
+    const alfa = { ...vinculo(A, "Alfa", ["orcamento:criar"]), grupo: "orcamentista" };
+    const beta = vinculo(B, "Beta", ["acervo:ler"]);
+    const { banco, service } = montar([alfa, beta]);
+    assert.deepEqual(await service.perfil(ATOR), { usuario: USUARIO, empresas: [alfa, beta] });
+    assert.deepEqual(banco.contextos, [[ATOR.uid, USUARIO.id, undefined], [ATOR.uid, USUARIO.id, A], [ATOR.uid, USUARIO.id, B]]);
+  });
+
+  test("sem empresas: lista vazia sem fixar empresa no contexto", async () => {
+    const { banco, service } = montar([]);
+    assert.deepEqual(await service.perfil(ATOR), { usuario: USUARIO, empresas: [] });
+    assert.equal(banco.contextos.some(([, , empresa]) => empresa), false);
+  });
+});
