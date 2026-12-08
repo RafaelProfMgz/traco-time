@@ -564,6 +564,7 @@ model empresa {
   planilha_linha          planilha_linha[]
   proposta_obra           proposta_obra[]
   quantitativo_servico    quantitativo_servico[]
+  revisao_orcamento       revisao_orcamento[]
 
   @@index([plano_id], map: "ix_empresa_plano_id")
 }
@@ -1024,6 +1025,7 @@ model orcamento {
   orcamento_item_orcamento_item_orcamento_idToorcamento                        orcamento_item[]       @relation("orcamento_item_orcamento_idToorcamento")
   orcamento_referencia_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento_referencia[] @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento")
   orcamento_referencia_orcamento_referencia_orcamento_idToorcamento            orcamento_referencia[] @relation("orcamento_referencia_orcamento_idToorcamento")
+  revisao_orcamento                                                            revisao_orcamento[]
 
   @@unique([empresa_id, codigo], map: "uq_orcamento_empresa_codigo")
   @@unique([empresa_id, id], map: "uq_orcamento_empresa_id_id")
@@ -1591,4 +1593,75 @@ model composicao_empresa_item {
   @@id([versao_id, ordem], map: "pk_composicao_empresa_item")
   @@index([empresa_id], map: "ix_composicao_empresa_item_empresa_id")
   @@index([empresa_id, composicao_filha_codigo], map: "ix_composicao_empresa_item_filha", where: raw("(composicao_filha_codigo IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento {
+  id                        String                      @id(map: "pk_revisao_orcamento") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresa_id                String                      @db.Uuid
+  orcamento_id              String                      @db.Uuid
+  numero                    Int
+  chave_idempotencia        String                      @db.Uuid
+  estado                    String                      @db.VarChar(10)
+  orcamento_codigo          String                      @db.VarChar(30)
+  titulo                    String                      @db.VarChar(200)
+  responsavel_id            String                      @db.Uuid
+  responsavel_nome          String?
+  data_base                 DateTime?                   @db.Date
+  escopo                    String?
+  exclusoes                 String?
+  premissas                 String?
+  rascunho_versao           String                      @db.VarChar(64)
+  cobertura                 String                      @db.VarChar(9)
+  itens_precificados        Int
+  itens_pendentes           Int
+  custo_direto              Decimal?                    @db.Decimal(16, 2)
+  custo_direto_conhecido    Decimal?                    @db.Decimal(16, 2)
+  bdi_pct                   Decimal?                    @db.Decimal(6, 2)
+  preco_final               Decimal?                    @db.Decimal(16, 2)
+  pendencias                Json                        @default("[]")
+  criada_em                 DateTime                    @default(now()) @db.Timestamptz(6)
+  empresa                   empresa                     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_empresa_id_empresa")
+  orcamento                 orcamento                   @relation(fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_orcamento_mesma_empresa")
+  revisao_orcamento_linha   revisao_orcamento_linha[]
+  revisao_orcamento_servico revisao_orcamento_servico[]
+
+  @@unique([empresa_id, id], map: "uq_revisao_orcamento_empresa_id_id")
+  @@unique([orcamento_id, numero], map: "uq_revisao_orcamento_numero")
+  @@unique([empresa_id, orcamento_id, chave_idempotencia], map: "uq_revisao_orcamento_chave_idempotencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento_linha {
+  empresa_id        String            @db.Uuid
+  revisao_id        String            @db.Uuid
+  ordem             Int
+  descricao         String            @db.VarChar(255)
+  unidade           String            @db.VarChar(20)
+  quantidade        Decimal           @db.Decimal(16, 4)
+  preco_unitario    Decimal?          @db.Decimal(16, 4)
+  custo             Decimal?          @db.Decimal(16, 2)
+  fonte             String?           @db.VarChar(9)
+  vigencia          DateTime?         @db.Date
+  origem            Json
+  revisao_orcamento revisao_orcamento @relation(fields: [empresa_id, revisao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_linha_revisao_mesma_empresa")
+
+  @@id([revisao_id, ordem], map: "pk_revisao_orcamento_linha")
+  @@index([empresa_id], map: "ix_revisao_orcamento_linha_empresa_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento_servico {
+  empresa_id        String            @db.Uuid
+  revisao_id        String            @db.Uuid
+  ordem             Int
+  codigo            String            @db.VarChar(60)
+  dados             Json
+  revisao_orcamento revisao_orcamento @relation(fields: [empresa_id, revisao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_servico_revisao_mesma_empresa")
+
+  @@id([revisao_id, ordem], map: "pk_revisao_orcamento_servico")
+  @@index([empresa_id], map: "ix_revisao_orcamento_servico_empresa_id")
 }

@@ -19,7 +19,7 @@ export class ReferenciasNaoEncontradasFilter implements ExceptionFilter<Referenc
   }
 }
 
-class Erro {
+export class Erro {
   @ApiProperty({ example: "exige a permissão orcamento:criar" }) detail!: string;
 }
 
