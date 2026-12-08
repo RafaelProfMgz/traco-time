@@ -12,6 +12,7 @@ import {
   formatarDuracao,
   lerDuracaoDoAudio,
   mensagemDoErroDeAudio,
+  rotuloDaIncerteza,
   TIPOS_DE_AUDIO,
   validarArquivoDeAudio,
   validarDuracaoDoAudio,
@@ -309,7 +310,7 @@ export function CampoPedido({
                     <mark className="border-b-2 border-warning bg-transparent font-semibold text-foreground">{d.marcado}</mark>
                     <span className="text-muted">{d.depois}</span>
                     <span className="block text-xs text-muted">
-                      {d.trecho.motivo}{d.trecho.motivo ? ", " : ""}em {formatarDuracao(d.trecho.inicio_s)} do áudio
+                      {d.trecho.motivo ? `${rotuloDaIncerteza(d.trecho.motivo)}, ` : ""}em {formatarDuracao(d.trecho.inicio_s)} do áudio
                     </span>
                   </span>
                   <button

@@ -252,7 +252,7 @@ test("arquivo: 10 MB exatos seguem para o processamento", async (t) => {
   assert.equal(servico.recebidas.length, 1);
 });
 
-test("transcricao: vazio, acima de 25 MB, fora do formato, acima de 5 minutos e campo ausente não chegam ao transcritor", async (t) => {
+test("transcricao: vazio, acima de 10 MB, fora do formato, acima de 5 minutos e campo ausente não chegam ao transcritor", async (t) => {
   const { chamadas, transcritor } = transcritorFalso();
   const { app, enviar, formulario } = await subir(undefined, 2000, transcritor);
   t.after(async () => { await app.close(); });
@@ -260,7 +260,7 @@ test("transcricao: vazio, acima de 25 MB, fora do formato, acima de 5 minutos e 
   const vazio = await enviar("/pedidos/transcricao", formulario("audio", new Uint8Array(0), "f.wav"));
   assert.deepEqual([vazio.status, vazio.corpo], [422, { detail: "Nenhum áudio recebido." }]);
   const grande = await enviar("/pedidos/transcricao", formulario("audio", new Uint8Array(TAMANHO_MAXIMO_AUDIO + 1), "f.wav"));
-  assert.deepEqual([grande.status, grande.corpo], [422, { detail: "Áudio maior que 25 MB. Grave um trecho menor." }]);
+  assert.deepEqual([grande.status, grande.corpo], [422, { detail: "Áudio maior que 10 MB. Grave um trecho menor." }]);
   const webm = await enviar("/pedidos/transcricao", formulario("audio", "\x1aE\xdf\xa3 webm", "f.webm"));
   assert.deepEqual([webm.status, webm.corpo], [
     422, { detail: "Áudio em formato não aceito. Envie WAV PCM de 16 kHz, 16 bits e mono, MP3, M4A ou OGG/Opus." },

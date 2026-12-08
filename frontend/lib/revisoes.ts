@@ -53,7 +53,6 @@ export type PedidoDeRevisao = {
   exclusoes?: string;
   premissas?: string;
   bdi_pct?: string;
-  servicos?: ServicoCalculado[];
   /** Hex de 64 caracteres lido da ficha; sem ele o servidor não confere se o rascunho mudou. */
   rascunho_versao?: string;
 };
@@ -91,7 +90,6 @@ export function pedidoDeRevisao(dados: {
   exclusoes: string;
   premissas: string;
   bdi: string | null;
-  servicos?: ServicoCalculado[];
   rascunhoVersao?: string | null;
 }): PedidoDeRevisao {
   const texto = (v: string) => (v.trim() ? v.trim() : undefined);
@@ -102,7 +100,6 @@ export function pedidoDeRevisao(dados: {
     ...(texto(dados.exclusoes) ? { exclusoes: texto(dados.exclusoes) } : {}),
     ...(texto(dados.premissas) ? { premissas: texto(dados.premissas) } : {}),
     ...(dados.bdi !== null ? { bdi_pct: dados.bdi } : {}),
-    ...(dados.servicos?.length ? { servicos: dados.servicos } : {}),
     ...(dados.rascunhoVersao ? { rascunho_versao: dados.rascunhoVersao } : {}),
   };
 }
