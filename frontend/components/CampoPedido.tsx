@@ -1,19 +1,35 @@
 "use client";
 
-import { CornerDownRight } from "lucide-react";
+import { CornerDownRight, FileAudio } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { BarrasDoLogo } from "@/components/guia/BarrasDoLogo";
 import { botao, card } from "@/components/ui";
-import { FORMATOS_ACEITOS, MAXIMO_ANEXOS } from "@/lib/servico";
+import { ApiErro } from "@/lib/api";
+import {
+  destacarTrechos,
+  DURACAO_MAXIMA_AUDIO_S,
+  FORMATOS_DE_AUDIO,
+  formatarDuracao,
+  lerDuracaoDoAudio,
+  mensagemDoErroDeAudio,
+  TIPOS_DE_AUDIO,
+  validarArquivoDeAudio,
+  validarDuracaoDoAudio,
+  type TrechoIncerto,
+} from "@/lib/audio-enviado";
+import { FORMATOS_ACEITOS, MAXIMO_ANEXOS, transcreverAudio } from "@/lib/servico";
 import { iniciarCapturaDeVoz, type CapturaDeVoz } from "@/lib/voz";
-
-const DURACAO_MAXIMA_S = 5 * 60;
 
 type Gravacao =
   | { tipo: "parado" }
   | { tipo: "preparando" }
   | { tipo: "gravando"; segundos: number }
   | { tipo: "transcrevendo" };
+
+type EnvioDeAudio =
+  | { tipo: "parado" }
+  | { tipo: "lendo"; nome: string }
+  | { tipo: "enviando"; nome: string; duracao: number | null };
 
 function tempo(segundos: number) {
   return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
@@ -52,12 +68,21 @@ export function CampoPedido({
   const solicitacao = useRef<AbortController | null>(null);
   const [gravacao, setGravacao] = useState<Gravacao>({ tipo: "parado" });
   const [erroAudio, setErroAudio] = useState<string | null>(null);
+  const inputAudio = useRef<HTMLInputElement>(null);
+  const envioAtual = useRef<AbortController | null>(null);
+  const [envio, setEnvio] = useState<EnvioDeAudio>({ tipo: "parado" });
+  const [avisoAudio, setAvisoAudio] = useState<string | null>(null);
+  const [incertos, setIncertos] = useState<TrechoIncerto[]>([]);
+  const [confirmados, setConfirmados] = useState<ReadonlySet<number>>(new Set());
+  const pendentes = destacarTrechos(texto, incertos, confirmados);
   const textoAtual = useRef(texto);
   const enviarAtual = useRef(aoEnviar);
+  const haIncertos = useRef(false);
   useEffect(() => {
     textoAtual.current = texto;
     enviarAtual.current = aoEnviar;
-  }, [texto, aoEnviar]);
+    haIncertos.current = pendentes.length > 0;
+  }, [texto, aoEnviar, pendentes.length]);
 
   const pararGravacao = useCallback(() => {
     if (!captura.current) return;
@@ -75,13 +100,76 @@ export function CampoPedido({
   }, [gravacao.tipo]);
 
   useEffect(() => {
-    if (gravacao.tipo === "gravando" && gravacao.segundos >= DURACAO_MAXIMA_S) pararGravacao();
+    if (gravacao.tipo === "gravando" && gravacao.segundos >= DURACAO_MAXIMA_AUDIO_S) pararGravacao();
   }, [gravacao, pararGravacao]);
 
-  useEffect(() => () => solicitacao.current?.abort(), []);
+  useEffect(() => () => {
+    solicitacao.current?.abort();
+    envioAtual.current?.abort();
+  }, []);
+
+  async function enviarAudio(arquivo: File | undefined) {
+    if (inputAudio.current) inputAudio.current.value = "";
+    if (!arquivo || !empresaId || ocupado || envioAtual.current || solicitacao.current) return;
+    setErroAudio(null);
+    setAvisoAudio(null);
+    const invalido = validarArquivoDeAudio(arquivo);
+    if (invalido) {
+      setErroAudio(invalido);
+      return;
+    }
+    const controle = new AbortController();
+    envioAtual.current = controle;
+    setEnvio({ tipo: "lendo", nome: arquivo.name });
+    try {
+      const duracao = await lerDuracaoDoAudio(arquivo, controle.signal);
+      if (controle.signal.aborted) return;
+      const longo = validarDuracaoDoAudio(duracao);
+      if (longo) {
+        setErroAudio(longo);
+        return;
+      }
+      setEnvio({ tipo: "enviando", nome: arquivo.name, duracao });
+      const resposta = await transcreverAudio(empresaId, arquivo, arquivo.name, controle.signal);
+      if (controle.signal.aborted) return;
+      const falado = resposta.texto.trim();
+      if (!falado) {
+        setErroAudio("Nenhuma fala foi reconhecida nesse áudio.");
+        return;
+      }
+      const trechos = resposta.trechos_incertos ?? [];
+      const total = resposta.duracao_segundos ?? duracao;
+      aoMudarTexto([textoAtual.current.trim(), falado].filter(Boolean).join("\n"));
+      setIncertos((atuais) => [...atuais, ...trechos]);
+      setAvisoAudio(
+        `Áudio${total ? ` de ${formatarDuracao(total)}` : ""} transcrito. Revise o texto${trechos.length ? " e confira os trechos destacados" : ""} antes de buscar.`,
+      );
+      areaTexto.current?.focus();
+    } catch (erro) {
+      if (controle.signal.aborted) return;
+      setErroAudio(mensagemDoErroDeAudio(erro instanceof ApiErro ? erro.status : undefined, erro instanceof Error ? erro.message : ""));
+    } finally {
+      if (envioAtual.current === controle) {
+        envioAtual.current = null;
+        setEnvio({ tipo: "parado" });
+      }
+    }
+  }
+
+  function cancelarEnvio() {
+    envioAtual.current?.abort();
+    envioAtual.current = null;
+    setEnvio({ tipo: "parado" });
+    setAvisoAudio("Envio do áudio cancelado.");
+  }
+
+  function limparIncertos() {
+    setIncertos([]);
+    setConfirmados(new Set());
+  }
 
   async function iniciarGravacao() {
-    if (!empresaId || ocupado || solicitacao.current) return;
+    if (!empresaId || ocupado || solicitacao.current || envioAtual.current) return;
     const controle = new AbortController();
     solicitacao.current = controle;
     setErroAudio(null);
@@ -112,7 +200,7 @@ export function CampoPedido({
           const pedido = [textoAtual.current.trim(), falado.trim()].filter(Boolean).join("\n");
           finalizar();
           aoMudarTexto(pedido);
-          enviarAtual.current(pedido);
+          if (!haIncertos.current) enviarAtual.current(pedido);
         },
       });
       if (voz && solicitacao.current === controle && !controle.signal.aborted) {
@@ -124,16 +212,23 @@ export function CampoPedido({
     }
   }
 
+  function enviarPedido() {
+    if (gravacao.tipo !== "parado" || envio.tipo !== "parado" || pendentes.length) return;
+    limparIncertos();
+    setAvisoAudio(null);
+    aoEnviar();
+  }
+
   function enviar(e: FormEvent) {
     e.preventDefault();
-    if (gravacao.tipo === "parado") aoEnviar();
+    enviarPedido();
   }
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     const toque = window.matchMedia("(pointer: coarse)").matches;
     if (e.key === "Enter" && !e.shiftKey && !toque) {
       e.preventDefault();
-      if (gravacao.tipo === "parado") aoEnviar();
+      enviarPedido();
     }
   }
 
@@ -150,7 +245,13 @@ export function CampoPedido({
   const gravando = gravacao.tipo === "gravando";
   const transcrevendo = gravacao.tipo === "transcrevendo";
   const preparando = gravacao.tipo === "preparando";
-  const podeEnviar = !ocupado && gravacao.tipo === "parado" && Boolean(texto.trim() || arquivos.length);
+  const enviandoAudio = envio.tipo !== "parado";
+  const progressoDoEnvio = envio.tipo === "lendo"
+    ? `Conferindo ${envio.nome}…`
+    : envio.tipo === "enviando"
+      ? `Enviando e transcrevendo ${envio.nome}${envio.duracao ? ` (${formatarDuracao(envio.duracao)})` : ""}…`
+      : null;
+  const podeEnviar = !ocupado && gravacao.tipo === "parado" && !enviandoAudio && !pendentes.length && Boolean(texto.trim() || arquivos.length);
   const iconeBotao = "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium border-border-input bg-surface text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
 
   const formulario = (
@@ -195,7 +296,47 @@ export function CampoPedido({
           </ul>
         ) : null}
 
-        <div className="flex items-center justify-between gap-3">
+        {pendentes.length ? (
+          <section aria-labelledby="titulo-incertos" className="flex flex-col gap-2 rounded-md border-l-[3px] border-warning bg-warning-bg px-3 py-2 text-sm">
+            <h3 id="titulo-incertos" className="font-medium">
+              {pendentes.length === 1 ? "Confira este trecho do áudio antes de buscar" : `Confira estes ${pendentes.length} trechos do áudio antes de buscar`}
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {pendentes.map((d) => (
+                <li key={d.indice} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="min-w-0 wrap-anywhere">
+                    <span className="text-muted">{d.antes}</span>
+                    <mark className="border-b-2 border-warning bg-transparent font-semibold text-foreground">{d.marcado}</mark>
+                    <span className="text-muted">{d.depois}</span>
+                    <span className="block text-xs text-muted">
+                      {d.trecho.motivo}{d.trecho.motivo ? ", " : ""}em {formatarDuracao(d.trecho.inicio_s)} do áudio
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmados((atuais) => new Set(atuais).add(d.indice))}
+                    className={botao.pequeno}
+                  >
+                    Está certo<span className="sr-only">: {d.marcado}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted">Se estiver errado, corrija direto no texto do pedido.</p>
+          </section>
+        ) : null}
+
+        {enviandoAudio ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
+            <BarrasDoLogo montando className="scale-75" />
+            <span className="min-w-0 wrap-anywhere">{progressoDoEnvio}</span>
+            <button type="button" onClick={cancelarEnvio} className={botao.pequeno}>
+              Cancelar envio
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <input
               ref={inputArquivo}
@@ -211,7 +352,7 @@ export function CampoPedido({
             <button
               type="button"
               onClick={() => inputArquivo.current?.click()}
-              disabled={ocupado || gravando || transcrevendo || preparando || arquivos.length >= MAXIMO_ANEXOS}
+              disabled={ocupado || gravando || transcrevendo || preparando || enviandoAudio || arquivos.length >= MAXIMO_ANEXOS}
               className={iconeBotao}
               aria-label={`Anexar arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até ${MAXIMO_ANEXOS})`}
               title={`Anexar arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até ${MAXIMO_ANEXOS})`}
@@ -236,7 +377,7 @@ export function CampoPedido({
               <button
                 type="button"
                 onClick={() => void iniciarGravacao()}
-                disabled={ocupado || transcrevendo || preparando || !empresaId}
+                disabled={ocupado || transcrevendo || preparando || enviandoAudio || !empresaId}
                 className={iconeBotao}
                 aria-label="Gravar áudio e converter em texto"
                 title="Gravar áudio e converter em texto"
@@ -248,6 +389,27 @@ export function CampoPedido({
                 <span className="hidden sm:inline">Gravar áudio</span>
               </button>
             )}
+            <input
+              ref={inputAudio}
+              id="arquivo-audio"
+              type="file"
+              accept={[...FORMATOS_DE_AUDIO, ...TIPOS_DE_AUDIO].join(",")}
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Arquivo de áudio do pedido (MP3, M4A, OGG ou Opus, até 5 minutos)"
+              onChange={(e) => void enviarAudio(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => inputAudio.current?.click()}
+              disabled={ocupado || gravacao.tipo !== "parado" || enviandoAudio || !empresaId}
+              className={iconeBotao}
+              aria-label="Enviar áudio (MP3, M4A, OGG ou Opus, até 5 minutos)"
+              title="Enviar áudio (MP3, M4A, OGG ou Opus, até 5 minutos)"
+            >
+              <FileAudio aria-hidden="true" strokeWidth={1.75} className="size-5" />
+              <span className="hidden sm:inline">Enviar áudio</span>
+            </button>
             {transcrevendo || preparando ? (
               <span role="status" className="text-xs text-muted">
                 {preparando ? "Ativando o microfone…" : "Transcrevendo o áudio…"}
@@ -273,6 +435,10 @@ export function CampoPedido({
       <p id="dica-pedido" className={`text-xs text-muted ${centralizado ? "sm:text-center" : ""}`}>
         <span className="hidden pointer-fine:inline">Enter envia, Shift + Enter quebra a linha. </span>
         Escreva, anexe até {MAXIMO_ANEXOS} arquivos (PDF com texto selecionável, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada) ou grave um áudio: ao parar, o TRAÇO transcreve e envia o pedido.
+        {" "}Um áudio enviado (MP3, M4A, OGG ou Opus, até 5 minutos) volta como texto para você revisar antes de buscar.
+      </p>
+      <p role="status" className={avisoAudio && !progressoDoEnvio ? "text-xs text-muted" : "sr-only"}>
+        {progressoDoEnvio ?? avisoAudio}
       </p>
       {erro || erroAudio ? (
         <p role="alert" className="text-xs text-danger">

@@ -11,6 +11,7 @@ import type {
   NaturezaDoValor,
   ObraSemelhante,
   PedidoRevisavel,
+  PendenciaDoPedido,
   ResultadoInvalidado,
   Tipologia,
   ValorDoPedido,
@@ -69,6 +70,18 @@ export function descreverEvidencia(origem: EvidenciaDoCampo, anexos: readonly st
     origem.aba ? `aba ${origem.aba}` : null,
     origem.linha ? `linha ${origem.linha}` : null,
   ].filter(Boolean).join(", ");
+}
+
+/** Pendência de leitura que aponta a página: diz qual página faltou e o que fazer. Sem página, a mensagem da API. */
+export function descreverPendenciaDeLeitura(pendencia: PendenciaDoPedido, anexos: readonly string[] = []) {
+  const pagina = pendencia.pagina ?? pendencia.origem?.pagina;
+  if (pendencia.tipo !== "leitura" || !pagina) return { titulo: null, mensagem: pendencia.mensagem };
+  const origem = pendencia.origem;
+  const nome = origem?.nome ?? (origem?.anexo ? anexos[origem.anexo - 1] ?? `anexo ${origem.anexo}` : null);
+  return {
+    titulo: `Não foi possível ler a página ${pagina}${nome ? ` de ${nome}` : ""}`,
+    mensagem: `${pendencia.mensagem} Informe o valor que está nessa página ou envie um arquivo mais legível.`,
+  };
 }
 
 /** Chaves da busca a partir da revisão: campo nulo (lacuna ou conflito) fica nulo, nunca presumido. */
