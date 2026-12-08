@@ -69,6 +69,17 @@ class AcessoTransacao implements TransacaoAcesso {
     `, [uid, usuarioId, empresaId, motivo, ipValido(ip)]);
   }
 
+  async empresasDoUsuario(usuarioId: string) {
+    const result = await this.client.query<Pick<Vinculo, "id" | "nome">>(`
+      SELECT e.id, e.nome
+      FROM membro m
+      JOIN empresa e ON e.id = m.empresa_id
+      WHERE m.usuario_id = $1 AND m.ativo AND e.ativa
+      ORDER BY e.nome
+    `, [usuarioId]);
+    return result.rows;
+  }
+
   async vinculos(usuarioId: string, empresaId?: string) {
     const result = await this.client.query<Vinculo>(`
       SELECT e.id, e.nome, g.codigo AS grupo,

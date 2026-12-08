@@ -13,6 +13,7 @@ export interface TransacaoAcesso {
   sincronizar(conta: Conta): Promise<Usuario>;
   registrarLogin(sessao: Sessao, usuarioId: string, origem: Origem): Promise<void>;
   registrarNegado(uid: string, usuarioId: string, empresaId: string, motivo: string, ip?: string): Promise<void>;
+  empresasDoUsuario(usuarioId: string): Promise<Pick<Vinculo, "id" | "nome">[]>;
   vinculos(usuarioId: string, empresaId?: string): Promise<Vinculo[]>;
   planos(): Promise<Plano[]>;
   planoAtivo(codigo: string): Promise<string | undefined>;
