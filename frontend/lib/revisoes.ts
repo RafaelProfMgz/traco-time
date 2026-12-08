@@ -6,37 +6,43 @@ import { lerNumero } from "@/lib/formato";
 export type EstadoDaRevisao = "preliminar" | "aprovada";
 
 export type LinhaDaRevisao = {
-  id?: string;
+  ordem: number;
   descricao: string;
   unidade: string | null;
   quantidade: string | null;
-  custo_unitario: string | null;
+  preco_unitario: string | null;
   custo?: string | null;
-  servico?: string | null;
   fonte?: string | null;
   vigencia?: string | null;
 };
 
 export type PendenciaDaRevisao = { tipo: string; mensagem: string; linha?: number | string | null };
 
-export type RevisaoOrcamento = {
+type CamposDaRevisao = {
   id: string;
   numero: number;
-  orcamento_id: string;
   estado: EstadoDaRevisao;
   criada_em: string;
   responsavel: { id: string; nome: string | null };
   data_base: string | null;
-  escopo: string | null;
-  exclusoes: string | null;
-  premissas: string | null;
-  linhas: LinhaDaRevisao[];
-  servicos: ServicoCalculado[];
   cobertura: { estado: EstadoCobertura; itens_precificados: number; itens_pendentes: number };
   custo_direto: string | null;
   custo_direto_conhecido: string | null;
   bdi_pct: string | null;
   preco_final: string | null;
+};
+
+/** Item de `GET /orcamentos/{id}/revisoes`: sem linhas, com a contagem de pendências. */
+export type RevisaoOrcamentoResumo = CamposDaRevisao & { n_pendencias: number };
+
+export type RevisaoOrcamento = CamposDaRevisao & {
+  orcamento_id: string;
+  rascunho_versao?: string;
+  escopo: string | null;
+  exclusoes: string | null;
+  premissas: string | null;
+  linhas: LinhaDaRevisao[];
+  servicos: ServicoCalculado[];
   pendencias: PendenciaDaRevisao[];
 };
 
@@ -48,7 +54,8 @@ export type PedidoDeRevisao = {
   premissas?: string;
   bdi_pct?: string;
   servicos?: ServicoCalculado[];
-  rascunho_versao?: number;
+  /** Hex de 64 caracteres lido da ficha; sem ele o servidor não confere se o rascunho mudou. */
+  rascunho_versao?: string;
 };
 
 export type FormatoDaPlanilha = "xlsx" | "csv";
@@ -85,6 +92,7 @@ export function pedidoDeRevisao(dados: {
   premissas: string;
   bdi: string | null;
   servicos?: ServicoCalculado[];
+  rascunhoVersao?: string | null;
 }): PedidoDeRevisao {
   const texto = (v: string) => (v.trim() ? v.trim() : undefined);
   return {
@@ -95,7 +103,13 @@ export function pedidoDeRevisao(dados: {
     ...(texto(dados.premissas) ? { premissas: texto(dados.premissas) } : {}),
     ...(dados.bdi !== null ? { bdi_pct: dados.bdi } : {}),
     ...(dados.servicos?.length ? { servicos: dados.servicos } : {}),
+    ...(dados.rascunhoVersao ? { rascunho_versao: dados.rascunhoVersao } : {}),
   };
+}
+
+export function resumoDaRevisao(r: RevisaoOrcamento): RevisaoOrcamentoResumo {
+  const { id, numero, estado, criada_em, responsavel, data_base, cobertura, custo_direto, custo_direto_conhecido, bdi_pct, preco_final } = r;
+  return { id, numero, estado, criada_em, responsavel, data_base, cobertura, custo_direto, custo_direto_conhecido, bdi_pct, preco_final, n_pendencias: r.pendencias.length };
 }
 
 export function nomeDaPlanilha(codigo: string, numero: number, formato: FormatoDaPlanilha) {
@@ -104,8 +118,8 @@ export function nomeDaPlanilha(codigo: string, numero: number, formato: FormatoD
 
 const caminho = (orcamento: string) => `/orcamentos/${encodeURIComponent(orcamento)}/revisoes`;
 
-export async function listarRevisoes(empresa: string, orcamento: string, signal?: AbortSignal): Promise<RevisaoOrcamento[]> {
-  const r = await consultarAcervo<RevisaoOrcamento[] | { revisoes: RevisaoOrcamento[] }>(empresa, caminho(orcamento), signal);
+export async function listarRevisoes(empresa: string, orcamento: string, signal?: AbortSignal): Promise<RevisaoOrcamentoResumo[]> {
+  const r = await consultarAcervo<RevisaoOrcamentoResumo[] | { revisoes: RevisaoOrcamentoResumo[] }>(empresa, caminho(orcamento), signal);
   const lista = Array.isArray(r) ? r : (r.revisoes ?? []);
   return [...lista].sort((a, b) => b.numero - a.numero);
 }

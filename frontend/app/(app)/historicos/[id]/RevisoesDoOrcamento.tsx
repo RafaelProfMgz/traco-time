@@ -34,14 +34,21 @@ import {
   ROTULOS_DO_ESTADO,
   type EstadoDaRevisao,
   type FormatoDaPlanilha,
+  resumoDaRevisao,
   type RevisaoOrcamento,
+  type RevisaoOrcamentoResumo,
 } from "@/lib/revisoes";
+
+const valorOuPendencia = (valor: string | null | undefined, formatar: (n: number) => string) => {
+  const numero = valor === null || valor === undefined || valor === "" ? NaN : Number(valor);
+  return Number.isFinite(numero) ? formatar(numero) : <NaoIdentificado />;
+};
 
 const mensagem = (causa: unknown, padrao: string) => (causa instanceof Error ? causa.message : padrao);
 
 /** Etapa E5: emitir, listar e abrir revisões gravadas. A impressão da revisão lê a revisão, não o rascunho. */
 export function RevisoesDoOrcamento({ orcamento, empresa }: { orcamento: FichaDoOrcamento; empresa: { id: string; nome: string } }) {
-  const [revisoes, setRevisoes] = useState<RevisaoOrcamento[] | null>(null);
+  const [revisoes, setRevisoes] = useState<RevisaoOrcamentoResumo[] | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [aberta, setAberta] = useState<RevisaoOrcamento | null>(null);
   const [abrindo, setAbrindo] = useState<number | null>(null);
@@ -75,7 +82,7 @@ export function RevisoesDoOrcamento({ orcamento, empresa }: { orcamento: FichaDo
   }
 
   function emitida(revisao: RevisaoOrcamento) {
-    setRevisoes((atual) => [revisao, ...(atual ?? []).filter((r) => r.numero !== revisao.numero)]);
+    setRevisoes((atual) => [resumoDaRevisao(revisao), ...(atual ?? []).filter((r) => r.numero !== revisao.numero)]);
     setAberta(revisao);
     requestAnimationFrame(() => document.getElementById("revisao-aberta")?.focus());
   }
@@ -158,6 +165,13 @@ function EmitirRevisao({
   const [mudou, setMudou] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
   const emAndamento = useRef(false);
+  const chave = useRef<string | null>(null);
+
+  function abrirDialogo(v: boolean) {
+    if (emitindo) return;
+    if (v && !aberto) chave.current = crypto.randomUUID();
+    setAberto(v);
+  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -172,8 +186,9 @@ function EmitirRevisao({
       const revisao = await emitirRevisao(
         empresaId,
         orcamento.id,
-        pedidoDeRevisao({ chave: crypto.randomUUID(), estado, escopo, exclusoes, premissas, bdi: lido.bdi, servicos }),
+        pedidoDeRevisao({ chave: (chave.current ??= crypto.randomUUID()), estado, escopo, exclusoes, premissas, bdi: lido.bdi, servicos, rascunhoVersao: orcamento.rascunho_versao }),
       );
+      chave.current = null;
       setAberto(false);
       aoEmitir(revisao);
     } catch (causa) {
@@ -202,8 +217,8 @@ function EmitirRevisao({
   );
 
   return (
-    <Dialog open={aberto} onOpenChange={(v) => !emitindo && setAberto(v)}>
-      <button type="button" onClick={() => setAberto(true)} className={botao.primario}>Emitir revisão</button>
+    <Dialog open={aberto} onOpenChange={abrirDialogo}>
+      <button type="button" onClick={() => abrirDialogo(true)} className={botao.primario}>Emitir revisão</button>
       <DialogContent className="app-shell max-h-[90dvh] overflow-y-auto border-border bg-surface! sm:max-w-xl">
         <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
           <DialogHeader>
@@ -402,17 +417,17 @@ function RevisaoAberta({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {revisao.linhas.map((l, n) => (
-                  <tr key={l.id ?? n}>
+                {revisao.linhas.map((l) => (
+                  <tr key={l.ordem}>
                     <td className="px-3 py-2 wrap-anywhere">{l.descricao}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
-                      {l.quantidade === null ? <NaoIdentificado /> : formatarNumeroLivre(Number(l.quantidade), 4)}
+                      {valorOuPendencia(l.quantidade, (n) => formatarNumeroLivre(n, 4))}
                       {l.unidade ? <span className="text-muted"> {l.unidade}</span> : null}
                     </td>
                     {precos ? (
                       <>
-                        <td className="px-3 py-2 text-right tabular-nums">{l.custo_unitario === null ? <NaoIdentificado /> : formatarMoeda(Number(l.custo_unitario))}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{l.custo === null || l.custo === undefined ? <NaoIdentificado /> : formatarMoeda(Number(l.custo))}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{valorOuPendencia(l.preco_unitario, formatarMoeda)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{valorOuPendencia(l.custo, formatarMoeda)}</td>
                       </>
                     ) : null}
                   </tr>

@@ -61,7 +61,7 @@ const REVISAO = {
   escopo: "Piso do armazém",
   exclusoes: "Terraplenagem",
   premissas: "Concreto usinado",
-  linhas: [{ descricao: "Aço CA-50", unidade: "kg", quantidade: "1200.0000", custo_unitario: "8.50", custo: "10200.00" }],
+  linhas: [{ ordem: 1, descricao: "Aço CA-50", unidade: "kg", quantidade: "1200.0000", preco_unitario: "8.50", custo: "10200.00" }],
   servicos: [servico("100.0000", null)],
   cobertura: { estado: "parcial", itens_precificados: 2, itens_pendentes: 1 },
   custo_direto: null,

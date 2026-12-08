@@ -39,6 +39,12 @@ test("corpo da emissão não manda texto vazio nem BDI ausente", () => {
     escopo: "Galpão",
     bdi_pct: "20",
   });
+  const versao = "a".repeat(64);
+  expect(pedidoDeRevisao({ chave: "k", estado: "preliminar", escopo: "", exclusoes: "", premissas: "", bdi: null, rascunhoVersao: versao })).toEqual({
+    chave_idempotencia: "k",
+    estado: "preliminar",
+    rascunho_versao: versao,
+  });
 });
 
 test("nome da planilha da revisão", () => {

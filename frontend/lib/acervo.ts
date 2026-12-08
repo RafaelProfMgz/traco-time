@@ -59,6 +59,8 @@ type ObraDeReferencia = { obra_id: number; obra_nome: string };
 export type FichaDoOrcamento = OrcamentoDoAcervo & {
   pedido_texto: string | null;
   observacao: string | null;
+  /** Hex de 64 caracteres; vai em `rascunho_versao` ao emitir a revisão. */
+  rascunho_versao?: string;
   referencias: (ObraDeReferencia & { similaridade: string | null })[];
   itens: {
     id: string;
