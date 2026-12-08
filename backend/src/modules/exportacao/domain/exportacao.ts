@@ -60,18 +60,20 @@ export function linhaDe(referencia: ReferenciaRevisada, justificativa: string | 
 const COLUNAS_DE_TEXTO = new Set([1, 2, 3, 4, 5, 7]);
 const INICIO_DE_FORMULA = /^(?:[\t\r]|[\s\uFEFF]*[=+\-@])/;
 
-function celulaCsv(valor: string, coluna: number): string {
-  const seguro = COLUNAS_DE_TEXTO.has(coluna) && INICIO_DE_FORMULA.test(valor) ? `'${valor}` : valor;
+function celulaCsv(valor: string, textoLivre: boolean): string {
+  const seguro = textoLivre && INICIO_DE_FORMULA.test(valor) ? `'${valor}` : valor;
   return /[;"\r\n]/.test(seguro) ? `"${seguro.replaceAll("\"", "\"\"")}"` : seguro;
 }
 
-/** UTF-8 com BOM e `;` para abrir direto no Excel em português. */
-export function gerarCsv(linhas: readonly Linha[]): Buffer {
-  const texto = [CABECALHO, ...linhas]
-    .map((linha) => linha.map((valor, coluna) => celulaCsv(valor, coluna)).join(";"))
+/** UTF-8 com BOM e `;` para abrir direto no Excel em português. Célula de texto livre que pareça fórmula ganha `'`. */
+export function csvDe(linhas: readonly Linha[], textoLivre: (coluna: number) => boolean = () => true): Buffer {
+  const texto = linhas
+    .map((linha) => linha.map((valor, coluna) => celulaCsv(valor, textoLivre(coluna))).join(";"))
     .join("\r\n");
   return Buffer.from(`\uFEFF${texto}\r\n`, "utf8");
 }
+
+export const gerarCsv = (linhas: readonly Linha[]): Buffer => csvDe([CABECALHO, ...linhas], (coluna) => COLUNAS_DE_TEXTO.has(coluna));
 
 export class ReferenciasNaoEncontradas extends Error {
   constructor(readonly ids: string[]) {

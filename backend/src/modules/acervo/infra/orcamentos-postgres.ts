@@ -12,6 +12,22 @@ const campos = `o.id, o.codigo, o.titulo, o.status,
   END || 'Z' AS criado_em,
   CASE WHEN $2 THEN o.total END AS total, ${autor} AS autor`;
 
+const microssegundos = (coluna: string) => `((extract(epoch FROM ${coluna}) * 1000000)::bigint)::text`;
+
+/**
+ * Versão do rascunho: SHA-256 do instante da última alteração do orçamento e de cada item (id e instante). Muda ao
+ * editar, incluir ou remover um item, sem expor preço. `null` quando o orçamento não existe nesta empresa.
+ */
+export async function versaoDoRascunho(client: PoolClient, empresa: string, orcamentoId: string) {
+  const { rows: [linha] } = await client.query<{ versao: string }>(`
+    SELECT encode(sha256(convert_to(${microssegundos("o.atualizado_em")} || ':' || coalesce((
+      SELECT string_agg(i.id::text || '@' || ${microssegundos("i.atualizado_em")}, ',' ORDER BY i.id)
+      FROM orcamento_item i WHERE i.empresa_id = o.empresa_id AND i.orcamento_id = o.id), ''), 'UTF8')), 'hex') AS versao
+    FROM orcamento o WHERE o.empresa_id = $1 AND o.id = $2
+  `, [empresa, orcamentoId]);
+  return linha?.versao ?? null;
+}
+
 export class OrcamentosPostgres {
   constructor(
     private readonly client: PoolClient,
@@ -75,7 +91,7 @@ export class OrcamentosPostgres {
     return { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, n_itens: 0, itens_sem_custo: 0, cliente: null,
       pedido_texto, observacao, referencias, referencias_comuns: referenciasComuns,
       itens: itens.map((item) => ({ ...item, origens: porItem.get(item.id) ?? [] })),
-      pode_ver_precos: this.precos };
+      pode_ver_precos: this.precos, rascunho_versao: await versaoDoRascunho(this.client, this.empresa, orcamentoId) };
   }
 
   async propostas() {

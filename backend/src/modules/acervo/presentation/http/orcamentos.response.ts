@@ -70,4 +70,8 @@ export class OrcamentoDetalheResposta {
   @ApiProperty({ type: [ReferenciaComumDoOrcamentoResposta] }) referencias_comuns!: ReferenciaComumDoOrcamentoResposta[];
   @ApiProperty({ type: [LinhaDoOrcamentoResposta] }) itens!: LinhaDoOrcamentoResposta[];
   @ApiProperty() pode_ver_precos!: boolean;
+  @ApiProperty({
+    type: String, pattern: "^[0-9a-f]{64}$",
+    description: "Versão do rascunho lido. Envie em `rascunho_versao` ao emitir a revisão: se o rascunho mudou, a emissão dá 409.",
+  }) rascunho_versao!: string;
 }

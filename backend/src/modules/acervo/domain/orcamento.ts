@@ -127,13 +127,16 @@ export const aparaPydantic = (texto: string) => aparar(texto, ESPACO_RUST);
 /** `str.strip()` do Python. */
 export const aparaPython = (texto: string) => aparar(texto, ESPACO_PYTHON);
 
-const comLimite = (escalado: bigint) => {
+/** Valor em duas casas que cabe em `numeric(16, 2)`; senão lança `TotalForaDoLimite`. */
+export const comLimite = (escalado: bigint) => {
   if (escalado >= LIMITE_TOTAL || escalado <= -LIMITE_TOTAL) throw new TotalForaDoLimite();
   return escaladoParaTexto(escalado, 2);
 };
 
 /** Total do rascunho: soma de quantidade × custo com a precisão de 28 dígitos do `Decimal` do Python. */
-export function totalDoRascunho(itens: readonly ItemNovo[], podeVerPrecos: boolean): string | null {
+export function totalDoRascunho(
+  itens: readonly Pick<ItemNovo, "quantidade" | "custo_unitario">[], podeVerPrecos: boolean,
+): string | null {
   if (!podeVerPrecos) return null;
   let soma: DecimalExato | undefined;
   for (const item of itens) {

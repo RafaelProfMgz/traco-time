@@ -4753,6 +4753,11 @@
             "items": {
               "$ref": "#/components/schemas/ReferenciaComumDoOrcamento"
             }
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Versão do rascunho lido. Envie em `rascunho_versao` ao emitir a revisão: se o rascunho mudou, a emissão dá 409."
           }
         },
         "required": [
@@ -4766,7 +4771,8 @@
           "referencias",
           "referencias_comuns",
           "itens",
-          "pode_ver_precos"
+          "pode_ver_precos",
+          "rascunho_versao"
         ],
         "title": "OrcamentoDetalhe",
         "type": "object"
@@ -11033,6 +11039,564 @@
           "descricao",
           "unidade",
           "coeficiente"
+        ]
+      },
+      "ServicoEmitido": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantidade_calculada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto"
+          },
+          "quantidade_adotada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "formula": {
+            "type": "string",
+            "nullable": true
+          },
+          "conta": {
+            "type": "string",
+            "nullable": true
+          },
+          "parametros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParametroDaMedicao"
+            }
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "origem": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDoServico"
+              }
+            ],
+            "description": "Composição usada e a versão"
+          },
+          "custo_pela": {
+            "type": "string",
+            "nullable": true
+          },
+          "insumos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsumoCalculado"
+            }
+          },
+          "horas_por_especialidade": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorasDaEspecialidade"
+            }
+          },
+          "chave_medicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "recalculo": {
+            "type": "string",
+            "nullable": true
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoServico"
+            }
+          }
+        },
+        "description": "Serviço calculado em `POST /planejar/servicos` (`ServicoCalculado`), copiado como veio: composição, versão, coeficientes, insumos, horas e pendências ficam gravados na revisão.",
+        "required": [
+          "codigo",
+          "medicao",
+          "quantidade_calculada",
+          "quantidade_adotada",
+          "unidade",
+          "formula",
+          "conta",
+          "parametros",
+          "ajuste_manual",
+          "origem",
+          "custo_pela",
+          "insumos",
+          "horas_por_especialidade",
+          "chave_medicao",
+          "recalculo",
+          "pendencias"
+        ]
+      },
+      "NovaRevisaoOrcamento": {
+        "type": "object",
+        "properties": {
+          "chave_idempotencia": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "description": "A mesma chave devolve a mesma revisão (200)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "escopo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000,
+            "description": "Escopo coberto"
+          },
+          "exclusoes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000
+          },
+          "premissas": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000
+          },
+          "bdi_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "BDI em %, até duas casas (ex.: `\"10\"`). Ausente: o preço final fica em aberto."
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Data-base dos preços `AAAA-MM-DD`"
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoEmitido"
+            },
+            "maxItems": 50,
+            "nullable": true
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "`rascunho_versao` do orçamento lido. Diferente da atual: 409."
+          }
+        },
+        "description": "Emite a revisão a partir do rascunho atual do orçamento.",
+        "required": [
+          "chave_idempotencia",
+          "estado"
+        ]
+      },
+      "ResponsavelDaRevisao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ]
+      },
+      "CoberturaDaRevisao": {
+        "type": "object",
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "sem_preco",
+              "parcial",
+              "completo"
+            ]
+          },
+          "itens_precificados": {
+            "type": "integer"
+          },
+          "itens_pendentes": {
+            "type": "integer"
+          }
+        },
+        "description": "Regra do B3: zero confirmado conta como precificado; preço ausente, como pendente.",
+        "required": [
+          "estado",
+          "itens_precificados",
+          "itens_pendentes"
+        ]
+      },
+      "OrigemDaLinhaEmitida": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id do item no rascunho no momento da emissão"
+          },
+          "estatistica": {
+            "type": "string"
+          },
+          "estatistica_custo": {
+            "type": "string",
+            "nullable": true
+          },
+          "n_obras": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ajustado": {
+            "type": "boolean"
+          },
+          "justificativa_ajuste": {
+            "type": "string",
+            "nullable": true
+          },
+          "itens_planilha": {
+            "description": "Itens de planilha de origem. Vazia sem `projeto:ver`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrcamentoOrigem"
+            }
+          }
+        },
+        "description": "De onde veio a linha do rascunho e quem a ajustou.",
+        "required": [
+          "item_id",
+          "estatistica",
+          "estatistica_custo",
+          "n_obras",
+          "ajustado",
+          "justificativa_ajuste",
+          "itens_planilha"
+        ]
+      },
+      "LinhaEmitida": {
+        "type": "object",
+        "properties": {
+          "ordem": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com 4 casas. Nulo: preço ausente (pendência). Nulo sem `preco:ver`."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "quantidade × preço, 2 casas. Nulo sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "historico",
+              "manual"
+            ],
+            "description": "Nulo quando a linha não tem preço ou a fonte não foi registrada"
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Vigência do preço; nula quando o rascunho não a registra"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDaLinhaEmitida"
+          }
+        },
+        "required": [
+          "ordem",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "origem"
+        ]
+      },
+      "PendenciaDaRevisao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`preco_ausente`, `bdi_ausente` ou o tipo da pendência do serviço (E3)"
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "description": "`ordem` da linha"
+          },
+          "servico": {
+            "type": "string",
+            "description": "Código do serviço"
+          }
+        },
+        "required": [
+          "tipo",
+          "mensagem"
+        ]
+      },
+      "RevisaoOrcamentoResumo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responsavel": {
+            "$ref": "#/components/schemas/ResponsavelDaRevisao"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "cobertura": {
+            "$ref": "#/components/schemas/CoberturaDaRevisao"
+          },
+          "custo_direto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas, só com cobertura completa. Nulo sem `preco:ver`."
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas com preço (zero confirmado conta). Nulo sem nenhuma. Nulo sem `preco:ver`."
+          },
+          "bdi_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "BDI em %, 2 casas"
+          },
+          "preco_final": {
+            "type": "string",
+            "nullable": true,
+            "description": "custo_direto × (1 + bdi_pct / 100), uma vez. Nulo com cobertura incompleta ou sem BDI. Nulo sem `preco:ver`."
+          },
+          "n_pendencias": {
+            "type": "integer"
+          },
+          "pode_ver_precos": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "estado",
+          "criada_em",
+          "responsavel",
+          "data_base",
+          "cobertura",
+          "custo_direto",
+          "custo_direto_conhecido",
+          "bdi_pct",
+          "preco_final",
+          "n_pendencias",
+          "pode_ver_precos"
+        ]
+      },
+      "RevisaoOrcamento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "orcamento_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orcamento_codigo": {
+            "type": "string",
+            "description": "Código do orçamento"
+          },
+          "titulo": {
+            "type": "string",
+            "description": "Título do orçamento na emissão"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responsavel": {
+            "$ref": "#/components/schemas/ResponsavelDaRevisao"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "escopo": {
+            "type": "string",
+            "nullable": true
+          },
+          "exclusoes": {
+            "type": "string",
+            "nullable": true
+          },
+          "premissas": {
+            "type": "string",
+            "nullable": true
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Versão do rascunho usada na emissão"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaEmitida"
+            }
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoEmitido"
+            }
+          },
+          "cobertura": {
+            "$ref": "#/components/schemas/CoberturaDaRevisao"
+          },
+          "custo_direto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas, só com cobertura completa. Nulo sem `preco:ver`."
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas com preço (zero confirmado conta). Nulo sem nenhuma. Nulo sem `preco:ver`."
+          },
+          "bdi_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "BDI em %, 2 casas"
+          },
+          "preco_final": {
+            "type": "string",
+            "nullable": true,
+            "description": "custo_direto × (1 + bdi_pct / 100), uma vez. Nulo com cobertura incompleta ou sem BDI. Nulo sem `preco:ver`."
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDaRevisao"
+            }
+          },
+          "pode_ver_precos": {
+            "type": "boolean",
+            "description": "Falso: preços, custos e totais vêm nulos por falta de `preco:ver`, não por ausência"
+          }
+        },
+        "description": "Cópia imutável do rascunho no momento da emissão.",
+        "required": [
+          "id",
+          "numero",
+          "orcamento_id",
+          "orcamento_codigo",
+          "titulo",
+          "estado",
+          "criada_em",
+          "responsavel",
+          "data_base",
+          "escopo",
+          "exclusoes",
+          "premissas",
+          "rascunho_versao",
+          "linhas",
+          "servicos",
+          "cobertura",
+          "custo_direto",
+          "custo_direto_conhecido",
+          "bdi_pct",
+          "preco_final",
+          "pendencias",
+          "pode_ver_precos"
         ]
       }
     },
@@ -19440,6 +20004,553 @@
           "Acervo"
         ],
         "x-permissao": "insumo:gerenciar"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes": {
+      "post": {
+        "description": "**Permissão:** `orcamento:criar`\n\nGrava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços enviados,\ncom cobertura, totais e pendências. 201 na primeira vez; a mesma `chave_idempotencia` devolve a revisão já gravada\ncom 200, sem duplicar. Com `rascunho_versao` diferente da versão atual do rascunho, 409.",
+        "operationId": "emitir_revisao_orcamentos__orcamento_id__revisoes_post",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaRevisaoOrcamento"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revisão já emitida com esta chave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O rascunho mudou desde a última leitura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Emitir Revisao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:criar"
+      },
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nRevisões emitidas, da mais nova para a mais antiga. Orçamento sem revisão devolve lista vazia.",
+        "operationId": "listar_revisoes_orcamentos__orcamento_id__revisoes_get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisaoOrcamentoResumo"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Revisoes",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:ver"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes/{numero}": {
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nA revisão como foi gravada: mudanças posteriores no rascunho, na tabela de preços, no catálogo ou no SINAPI\nnão a alteram. Sem `preco:ver`, preços, custos e totais vêm nulos e as quantidades ficam.",
+        "operationId": "detalhar_revisao_orcamentos__orcamento_id__revisoes__numero__get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "numero",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhar Revisao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:ver"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes/{numero}/planilha": {
+      "get": {
+        "description": "**Permissão:** `orcamento:exportar`\n\nPlanilha da revisão gravada: identificação, cobertura, totais (custo direto, conhecido, BDI e preço final), as\nlinhas com quantidade, preço, custo, fonte, vigência, origem e situação, os serviços e as pendências. Os valores\nsão os da revisão, não os da tabela de preços atual. Valor ausente sai em branco com o motivo ao lado, nunca zero;\nsem `preco:ver`, preços, custos e totais saem em branco e as quantidades ficam.\n\n`xlsx` (padrão) traz todas as células como texto. `csv` sai em UTF-8 com BOM, separado por `;`.",
+        "operationId": "planilha_da_revisao_orcamentos__orcamento_id__revisoes__numero__planilha_get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "numero",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          },
+          {
+            "name": "formato",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "default": "xlsx"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo gerado",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Orçamento ou revisão não encontrados na empresa ativa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Planilha Da Revisao",
+        "tags": [
+          "Exportação"
+        ],
+        "x-permissao": "orcamento:exportar"
       }
     }
   },
