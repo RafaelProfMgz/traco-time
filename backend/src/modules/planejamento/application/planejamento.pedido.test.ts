@@ -43,7 +43,7 @@ function montar() {
   const leitor = new LeitorFalso();
   leitor.ler = async (nome: string, conteudo?: Buffer) => {
     leitor.lidos.push(nome);
-    return lerComoOProcessamento(nome, conteudo ?? Buffer.from(""));
+    return { texto: lerComoOProcessamento(nome, conteudo ?? Buffer.from("")), avisos: [] };
   };
   const servico = new PlanejamentoService({
     dados, candidatos, ranking, modelo, anexos: leitor, validarChaves: validarChavesFalso, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO,

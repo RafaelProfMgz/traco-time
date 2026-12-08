@@ -102,11 +102,15 @@ export class ChavesDoPedidoResposta {
   @ApiPropertyOptional({ type: String, nullable: true, pattern: "^[A-Z]{2}$" }) uf?: string | null;
 }
 
-@ApiSchema({ name: "OrigemDoCampo", description: "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome." })
+@ApiSchema({
+  name: "OrigemDoCampo",
+  description: "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome e, na pendência de leitura, a página.",
+})
 export class OrigemDoCampoResposta {
   @ApiProperty({ type: String, enum: ["pedido", "anexo"] }) fonte!: "pedido" | "anexo";
   @ApiPropertyOptional({ type: "integer", minimum: 1, maximum: 3, description: "Número do anexo, na ordem do envio" }) anexo?: number;
   @ApiPropertyOptional({ type: String }) nome?: string;
+  @ApiPropertyOptional({ type: "integer", minimum: 1, description: "Página do anexo a que a pendência de leitura se refere" }) pagina?: number;
 }
 
 @ApiSchema({ name: "CampoConsolidado" })
@@ -141,7 +145,9 @@ export class ValorDeFonteResposta {
 @ApiSchema({
   name: "PendenciaDoPedido",
   description: "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). "
-    + "`leitura`: anexo ilegível ou leitor fora do ar. `leitura_cortada`: só o início do anexo foi lido.",
+    + "`leitura`: anexo ilegível, leitor fora do ar ou aviso do leitor (página ilegível, OCR desligado ou indisponível, "
+    + "tabela repetida como texto e imagem), com a página em `origem` quando o aviso é de uma página. "
+    + "`leitura_cortada`: só o início do anexo foi lido.",
 })
 export class PendenciaDoPedidoResposta {
   @ApiProperty({ type: String, enum: ["conflito", "leitura", "leitura_cortada"] }) tipo!: string;

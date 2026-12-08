@@ -334,8 +334,10 @@ export class PlanejamentoService {
       const base = { numero: indice + 1, nome: nomeDoAnexo(anexo.nome) };
       if (!this.d.anexos) return { ...base, estado: "indisponivel", erro: new AnexoIndisponivel() };
       try {
-        const texto = await this.d.anexos.ler(anexo.nome, anexo.conteudo);
-        return aparar(texto) ? { ...base, estado: "lida", texto } : { ...base, estado: "ilegivel", erro: new ErroFerramenta(MENSAGEM_SEM_TEXTO) };
+        const { texto, avisos } = await this.d.anexos.ler(anexo.nome, anexo.conteudo);
+        const comAvisos = avisos.length ? { ...base, avisos } : base;
+        return aparar(texto) ? { ...comAvisos, estado: "lida", texto }
+          : { ...comAvisos, estado: "ilegivel", erro: new ErroFerramenta(MENSAGEM_SEM_TEXTO) };
       } catch (erro) {
         if (erro instanceof AnexoIndisponivel) return { ...base, estado: "indisponivel", erro };
         if (erro instanceof ErroFerramenta) return { ...base, estado: "ilegivel", erro };

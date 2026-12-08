@@ -11,7 +11,7 @@ import {
 } from "../domain/custos";
 import { ComposicoesIndisponiveis, ComposicoesSemPermissao, FONTES_PADRAO_DE_PRECO, type Composicao } from "../domain/servicos";
 import type {
-  Acervo, Acesso, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem,
+  Acervo, Acesso, AvisoDoAnexo, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem,
   ParametrosItens, PedidoDePrecosDoCalculo, PlanejamentoDados, PrecosPort, Ranking,
 } from "./portas";
 
@@ -203,13 +203,14 @@ export class AcervoFalso implements Acervo {
 export class LeitorFalso implements LeitorDeAnexo {
   readonly lidos: string[] = [];
   readonly falhas = new Map<string, Error>();
+  readonly avisos = new Map<string, AvisoDoAnexo[]>();
   constructor(readonly textos: Record<string, string> = {}) {}
 
   async ler(nome: string) {
     this.lidos.push(nome);
     const falha = this.falhas.get(nome);
     if (falha) throw falha;
-    return this.textos[nome] ?? "";
+    return { texto: this.textos[nome] ?? "", avisos: this.avisos.get(nome) ?? [] };
   }
 }
 

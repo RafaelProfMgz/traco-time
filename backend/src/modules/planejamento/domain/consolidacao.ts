@@ -10,7 +10,7 @@ export const UNIDADES: Record<CampoChave, string | null> = {
   tipologia: null, area: "m²", capacidade: "t", comprimento: "m", largura: "m", altura: "m", fundacao: null, uf: null,
 };
 
-export type Origem = { fonte: "pedido" } | { fonte: "anexo"; anexo: number; nome: string };
+export type Origem = { fonte: "pedido" } | { fonte: "anexo"; anexo: number; nome: string; pagina?: number };
 
 export interface CampoConsolidado {
   valor: string;
@@ -42,9 +42,11 @@ export interface LeituraDeAnexo {
   estado: "lida" | "ilegivel" | "indisponivel";
   texto?: string;
   erro?: Error;
+  /** Avisos do leitor sobre partes do anexo (página ilegível, OCR fora do ar). */
+  avisos?: { pagina: number | null; mensagem: string }[];
 }
 
-export const origemDoAnexo = (leitura: LeituraDeAnexo): Origem => ({ fonte: "anexo", anexo: leitura.numero, nome: leitura.nome });
+export const origemDoAnexo = (leitura: LeituraDeAnexo): Extract<Origem, { fonte: "anexo" }> => ({ fonte: "anexo", anexo: leitura.numero, nome: leitura.nome });
 
 /** Pergunta sem o texto substituto do frontend: vazia quando nada foi digitado. */
 export function pedidoDigitado(pergunta: string) {
@@ -199,15 +201,18 @@ export async function consolidar(
   return { chaves, campos, pendencias };
 }
 
-/** Pendências de leitura: anexo ilegível, leitor fora do ar e texto cortado no limite. */
+/** Pendências de leitura: anexo ilegível, leitor fora do ar, avisos do leitor (com a página) e texto cortado no limite. */
 export function pendenciasDeLeitura(leituras: LeituraDeAnexo[]): Pendencia[] {
   return leituras.flatMap((leitura): Pendencia[] => {
     const origem = origemDoAnexo(leitura);
     if (leitura.estado === "indisponivel") return [{ tipo: "leitura", origem, mensagem: "A leitura deste anexo está indisponível no momento. Envie de novo ou digite o pedido." }];
-    if (leitura.estado === "ilegivel") return [{ tipo: "leitura", origem, mensagem: leitura.erro?.message ?? "O anexo não tem texto legível." }];
+    const avisos = (leitura.avisos ?? []).map(({ pagina, mensagem }): Pendencia => ({
+      tipo: "leitura", origem: pagina === null ? origem : { ...origem, pagina }, mensagem,
+    }));
+    if (leitura.estado === "ilegivel") return [{ tipo: "leitura", origem, mensagem: leitura.erro?.message ?? "O anexo não tem texto legível." }, ...avisos];
     const total = [...aparar(leitura.texto ?? "")].length;
     return total > LIMITE_TEXTO_ANEXO
-      ? [{ tipo: "leitura_cortada", origem, mensagem: `Só os primeiros ${LIMITE_TEXTO_ANEXO} caracteres de ${total} foram lidos.` }]
-      : [];
+      ? [...avisos, { tipo: "leitura_cortada", origem, mensagem: `Só os primeiros ${LIMITE_TEXTO_ANEXO} caracteres de ${total} foram lidos.` }]
+      : avisos;
   });
 }

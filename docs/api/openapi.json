@@ -662,7 +662,7 @@
         "properties": {
           "audio": {
             "contentMediaType": "application/octet-stream",
-            "description": "WAV PCM de 16 kHz, 16 bits e mono, até 5 minutos e 25 MB",
+            "description": "WAV PCM de 16 kHz, 16 bits e mono (ditado), MP3, M4A ou OGG/Opus, até 5 minutos e 25 MB",
             "title": "Audio",
             "type": "string"
           }
@@ -7559,6 +7559,84 @@
         "title": "TextoDoPedido",
         "type": "object"
       },
+      "TranscricaoDoPedido": {
+        "description": "Texto falado, editável pelo usuário antes de entrar no pedido.",
+        "example": {
+          "duracao_segundos": 12.4,
+          "texto": "Laje de quinze centímetros",
+          "trechos_incertos": [
+            {
+              "fim_s": 1.6,
+              "inicio_s": 1.1,
+              "motivo": "numero_ambiguo",
+              "texto": "quinze"
+            }
+          ]
+        },
+        "properties": {
+          "duracao_segundos": {
+            "description": "Duração do áudio, em segundos",
+            "minimum": 0,
+            "title": "Duracao Segundos",
+            "type": "number"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "trechos_incertos": {
+            "items": {
+              "$ref": "#/components/schemas/TrechoIncerto"
+            },
+            "title": "Trechos Incertos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "texto",
+          "duracao_segundos",
+          "trechos_incertos"
+        ],
+        "title": "TranscricaoDoPedido",
+        "type": "object"
+      },
+      "TrechoIncerto": {
+        "description": "Palavra que o usuário deve conferir no áudio. `numero_ambiguo`: número falado que se confunde com outro (\"quinze\" e \"cinquenta\"). `baixa_confianca`: o Amazon Transcribe informou confiança baixa.",
+        "properties": {
+          "fim_s": {
+            "description": "Fim no áudio, em segundos",
+            "minimum": 0,
+            "title": "Fim S",
+            "type": "number"
+          },
+          "inicio_s": {
+            "description": "Início no áudio, em segundos",
+            "minimum": 0,
+            "title": "Inicio S",
+            "type": "number"
+          },
+          "motivo": {
+            "enum": [
+              "numero_ambiguo",
+              "baixa_confianca"
+            ],
+            "title": "Motivo",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto",
+          "inicio_s",
+          "fim_s",
+          "motivo"
+        ],
+        "title": "TrechoIncerto",
+        "type": "object"
+      },
       "TextoEncontrado": {
         "description": "Trecho de documento achado na busca. Texto bruto, sem revisão: conferir no documento.",
         "properties": {
@@ -9367,7 +9445,7 @@
         "type": "object"
       },
       "OrigemDoCampo": {
-        "description": "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome.",
+        "description": "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome e, na pendência de leitura, a página.",
         "properties": {
           "anexo": {
             "description": "Número do anexo, na ordem do envio",
@@ -9387,6 +9465,12 @@
           "nome": {
             "title": "Nome",
             "type": "string"
+          },
+          "pagina": {
+            "description": "Página do anexo a que a pendência de leitura se refere",
+            "minimum": 1,
+            "title": "Pagina",
+            "type": "integer"
           }
         },
         "required": [
@@ -9396,7 +9480,7 @@
         "type": "object"
       },
       "PendenciaDoPedido": {
-        "description": "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). `leitura`: anexo ilegível ou leitor fora do ar. `leitura_cortada`: só o início do anexo foi lido.",
+        "description": "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). `leitura`: anexo ilegível, leitor fora do ar ou aviso do leitor (página ilegível, OCR desligado ou indisponível, tabela repetida como texto e imagem), com a página em `origem` quando o aviso é de uma página. `leitura_cortada`: só o início do anexo foi lido.",
         "properties": {
           "campo": {
             "enum": [
@@ -16805,7 +16889,7 @@
     },
     "/pedidos/transcricao": {
       "post": {
-        "description": "**Permissão:** `orcamento:criar`\n\nTranscreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. O áudio não é guardado.",
+        "description": "**Permissão:** `orcamento:criar`\n\nTranscreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. MP3, M4A e OGG/Opus são convertidos antes pelo serviço de processamento. Números falados que se confundem (\"quinze\" e \"cinquenta\") e palavras de baixa confiança voltam em `trechos_incertos` para o usuário conferir. O áudio não é guardado.",
         "operationId": "transcrever_pedidos_transcricao_post",
         "parameters": [
           {
@@ -16843,7 +16927,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TextoDoPedido"
+                  "$ref": "#/components/schemas/TranscricaoDoPedido"
                 }
               }
             },

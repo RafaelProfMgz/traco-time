@@ -20,9 +20,10 @@ interface Pedido {
   detalhe: string;
   campo: "arquivo" | "audio";
   descricaoCampo: string;
+  resposta?: typeof TextoDoPedido;
 }
 
-export function ApiPedido({ operationId, summary, detalhe, campo, descricaoCampo }: Pedido) {
+export function ApiPedido({ operationId, summary, detalhe, campo, descricaoCampo, resposta = TextoDoPedido }: Pedido) {
   const titulo = campo === "arquivo" ? "Arquivo" : "Audio";
   const corpo = {
     title: `Body_${operationId}`,
@@ -38,7 +39,7 @@ export function ApiPedido({ operationId, summary, detalhe, campo, descricaoCampo
     ApiConsumes("multipart/form-data"),
     ApiBody({ required: true, schema: corpo }),
     ApiHeaderEmpresa(),
-    ApiResponse({ status: 200, description: "Successful Response", type: TextoDoPedido }),
+    ApiResponse({ status: 200, description: "Successful Response", type: resposta }),
     ...[400, 401, 403, 503].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: Erro })),
     ApiResposta422(),
   );

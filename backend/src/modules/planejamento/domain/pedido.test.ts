@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { enxuto } from "./decimal";
 import { createHash } from "node:crypto";
-import { RevisaoInvalida, idDaRevisao, lerMedida, lerNumero, lerRevisao, pedidoDasFontes, revisar } from "./pedido";
+import { RevisaoInvalida, idDaRevisao, lerMedida, lerNumero, lerRevisao, marcadorDePagina, pedidoDasFontes, revisar } from "./pedido";
 
 const SEGREDO = "segredo-dos-testes-de-unidade-da-revisao";
 const EMPRESA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -87,4 +87,29 @@ test("pedido: apagar um campo devolve a lacuna e invalida os dependentes", () =>
   assert.equal(novo.campos.area, null);
   assert.ok(novo.lacunas.includes("area"));
   assert.deepEqual(invalidados, ["semelhantes", "volume", "itens_por_m2"]);
+});
+
+const doAnexo = (nome: string, texto: string, dados: Record<string, unknown>) => ({
+  origem: { fonte: "anexo" as const, anexo: 1, nome }, texto, dados,
+});
+
+test("pedido: com o marcador de página do leitor, a medida extraída guarda a página na origem", () => {
+  const texto = `${marcadorDePagina(1)}\nGalpão em MT\n${marcadorDePagina(4)}\nPé-direito de 8 m\nLaje de 15 cm`;
+  const pedido = pedidoDasFontes([doAnexo("memorial.pdf", texto, { tipologia: "Galpão", altura: 8, espessura: 0.15 })], EMPRESA, SEGREDO);
+  assert.deepEqual(pedido.campos.tipologia?.origem, { fonte: "anexo", anexo: 1, nome: "memorial.pdf", pagina: 1, trecho: "Galpão em MT" });
+  assert.deepEqual(pedido.campos.altura?.origem, { fonte: "anexo", anexo: 1, nome: "memorial.pdf", pagina: 4, trecho: "Pé-direito de 8 m" });
+  assert.equal(pedido.campos.espessura?.origem.fonte === "anexo" && pedido.campos.espessura.origem.pagina, 4);
+  assert.equal(pedido.campos.espessura?.natureza, "extraido");
+  assert.deepEqual(lerRevisao(structuredClone(pedido), EMPRESA, SEGREDO), pedido);
+});
+
+test("pedido: marcador escapado pelo leitor (texto da própria página) não muda a página", () => {
+  const texto = `${marcadorDePagina(2)}\n ## Página 9\nÁrea de 500 m²`;
+  const pedido = pedidoDasFontes([doAnexo("memorial.pdf", texto, { area: 500 })], EMPRESA, SEGREDO);
+  assert.deepEqual(pedido.campos.area?.origem, { fonte: "anexo", anexo: 1, nome: "memorial.pdf", pagina: 2, trecho: "Área de 500 m²" });
+});
+
+test("pedido: sem marcador nem quebra de página (leitor antigo), a origem fica sem página", () => {
+  const pedido = pedidoDasFontes([doAnexo("memorial.pdf", "Galpão\nÁrea de 500 m²", { area: 500 })], EMPRESA, SEGREDO);
+  assert.deepEqual(pedido.campos.area?.origem, { fonte: "anexo", anexo: 1, nome: "memorial.pdf", trecho: "Área de 500 m²" });
 });
