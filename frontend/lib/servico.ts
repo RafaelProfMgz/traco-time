@@ -1,4 +1,5 @@
 import type { ObraDeReferenciaDoAcervo } from "@/lib/acervo";
+import type { Transcricao } from "@/lib/audio-enviado";
 import { ApiErro, chamarApi, consultarAcervo } from "@/lib/api";
 import { extrairChaves, gerarMarkdown, lacunasDoPedido, ROTULOS, UNIDADES, type Extracao } from "@/lib/extracao";
 import { chavesDaRevisao, mensagemDaRevisaoInvalida, pendentesDeRecalculo, textoDasCorrecoes } from "@/lib/pedido";
@@ -195,12 +196,14 @@ export async function lerArquivoDoPedido(empresa: string, arquivo: File): Promis
   return texto;
 }
 
-/** Converte em texto o WAV gravado (PCM, 16 kHz, 16 bits, mono). A API transcreve com o Amazon Transcribe e não guarda o áudio. */
-export async function transcreverAudio(empresa: string, audio: Blob): Promise<string> {
+/**
+ * Converte em texto o WAV gravado (PCM, 16 kHz, 16 bits, mono) ou o áudio enviado (MP3, M4A, OGG, Opus).
+ * A API transcreve com o Amazon Transcribe e não guarda o áudio.
+ */
+export function transcreverAudio(empresa: string, audio: Blob, nome = "pedido.wav", sinal?: AbortSignal): Promise<Transcricao> {
   const corpo = new FormData();
-  corpo.append("audio", audio, "pedido.wav");
-  const { texto } = await chamarApi<{ texto: string }>(empresa, "/pedidos/transcricao", "POST", corpo);
-  return texto;
+  corpo.append("audio", audio, nome);
+  return chamarApi<Transcricao>(empresa, "/pedidos/transcricao", "POST", corpo, sinal);
 }
 
 type RespostaDoAssistente = {

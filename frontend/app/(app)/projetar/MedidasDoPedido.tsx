@@ -7,6 +7,7 @@ import {
   correcoesInvalidas,
   correcoesPreenchidas,
   descreverEvidencia,
+  descreverPendenciaDeLeitura,
   formatarValorDoPedido,
   medidasDoPedido,
   ROTULOS_DO_PEDIDO,
@@ -146,9 +147,17 @@ export function MedidasDoPedido({
         </Alerta>
       ) : null}
 
-      {leituras.map((p, posicao) => (
-        <p key={`${p.tipo}-${posicao}`} className="text-sm text-muted">{p.mensagem}</p>
-      ))}
+      {leituras.map((p, posicao) => {
+        const { titulo, mensagem } = descreverPendenciaDeLeitura(p, anexos);
+        return titulo ? (
+          <div key={`${p.tipo}-${posicao}`} className="rounded-md border-l-[3px] border-warning bg-warning-bg px-3 py-2 text-sm">
+            <p className="font-medium">{titulo}</p>
+            <p className="mt-0.5">{mensagem}</p>
+          </div>
+        ) : (
+          <p key={`${p.tipo}-${posicao}`} className="text-sm text-muted">{mensagem}</p>
+        );
+      })}
 
       {conflitos.map((c) => (
         <fieldset key={c.campo} className="flex flex-col gap-2 rounded-md border-l-[3px] border-warning bg-warning-bg px-3 py-2">

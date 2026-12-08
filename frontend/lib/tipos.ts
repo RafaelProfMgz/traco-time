@@ -63,7 +63,7 @@ export type ChavesPedido = {
 export type CampoDaBusca = Exclude<keyof ChavesPedido, "cidade">;
 
 /** De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome. */
-export type OrigemDoCampo = { fonte: "pedido" | "anexo"; anexo?: number; nome?: string };
+export type OrigemDoCampo = { fonte: "pedido" | "anexo"; anexo?: number; nome?: string; pagina?: number };
 
 export type CampoConsolidado = { valor: string; unidade: string | null; origens: OrigemDoCampo[] };
 
@@ -72,6 +72,8 @@ export type PendenciaDoPedido = {
   mensagem: string;
   campo?: CampoDaBusca;
   origem?: OrigemDoCampo;
+  /** Página do PDF que não pôde ser lida (ilegível, OCR desligado ou indisponível). */
+  pagina?: number;
   valores?: { valor: string; unidade: string | null; origem: OrigemDoCampo }[];
 };
 

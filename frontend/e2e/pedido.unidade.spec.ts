@@ -6,6 +6,7 @@ import {
   correcoesPreenchidas,
   descreverEvidencia,
   descreverOrigemDaReferencia,
+  descreverPendenciaDeLeitura,
   formatarValorDoPedido,
   medidasDoPedido,
   mensagemDaRevisaoInvalida,
@@ -71,6 +72,20 @@ test("evidência cita o anexo pelo nome, a página e a linha; texto digitado e c
   expect(descreverEvidencia({ fonte: "anexo", anexo: 3 })).toBe("anexo 3");
   expect(descreverEvidencia({ fonte: "pedido" })).toBe("digitado no pedido");
   expect(descreverEvidencia({ fonte: "usuario" })).toBe("informado por você");
+});
+
+test("pendência de leitura com página diz qual página faltou e pede o valor ou um arquivo melhor", () => {
+  const ilegivel = { tipo: "leitura" as const, mensagem: "A página não tem texto legível.", pagina: 3, origem: { fonte: "anexo" as const, anexo: 1 } };
+  expect(descreverPendenciaDeLeitura(ilegivel, ["memorial.pdf"])).toEqual({
+    titulo: "Não foi possível ler a página 3 de memorial.pdf",
+    mensagem: "A página não tem texto legível. Informe o valor que está nessa página ou envie um arquivo mais legível.",
+  });
+  const naOrigem = { tipo: "leitura" as const, mensagem: "OCR indisponível.", origem: { fonte: "anexo" as const, anexo: 2, nome: "planta.pdf", pagina: 5 } };
+  expect(descreverPendenciaDeLeitura(naOrigem).titulo).toBe("Não foi possível ler a página 5 de planta.pdf");
+  const semPagina = { tipo: "leitura" as const, mensagem: "O anexo não tem texto legível." };
+  expect(descreverPendenciaDeLeitura(semPagina)).toEqual({ titulo: null, mensagem: "O anexo não tem texto legível." });
+  const cortada = { tipo: "leitura_cortada" as const, mensagem: "Só o início foi lido.", pagina: 2 };
+  expect(descreverPendenciaDeLeitura(cortada).titulo).toBeNull();
 });
 
 test("valor normalizado é mostrado em pt-BR com a unidade", () => {

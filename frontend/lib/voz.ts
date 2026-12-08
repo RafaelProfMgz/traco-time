@@ -132,7 +132,7 @@ export async function iniciarCapturaDeVoz(
     }
     eventos.aoTranscrever();
     try {
-      const texto = await transcreverAudio(empresa, wav);
+      const { texto } = await transcreverAudio(empresa, wav);
       if (!sinal.aborted) eventos.aoConcluir(texto);
     } catch (erro) {
       if (!sinal.aborted) eventos.aoFalhar(erro instanceof Error ? erro.message : "Não foi possível transcrever o áudio.");
