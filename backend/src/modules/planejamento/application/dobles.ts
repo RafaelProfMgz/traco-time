@@ -6,9 +6,13 @@ import {
   type CampoNumerico, type Chaves, type ModeloComum, type ObraReferencia, type ResultadoRanking,
 } from "../domain/planejamento";
 import { ErroFerramenta, type FiltroPreco, type ObraDoAcervo, type PrecoDeReferencia } from "../domain/ferramentas";
-import { ComposicoesIndisponiveis, type Composicao } from "../domain/servicos";
+import {
+  PrecosIndisponiveis, PrecosSemPermissao, type PrecoResolvido, type PrecosResolvidos,
+} from "../domain/custos";
+import { ComposicoesIndisponiveis, ComposicoesSemPermissao, FONTES_PADRAO_DE_PRECO, type Composicao } from "../domain/servicos";
 import type {
-  Acervo, Acesso, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
+  Acervo, Acesso, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem,
+  ParametrosItens, PedidoDePrecosDoCalculo, PlanejamentoDados, PrecosPort, Ranking,
 } from "./portas";
 
 export const EMPRESA_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -215,10 +219,35 @@ export class ComposicoesFalsas implements ComposicoesPort {
   readonly chamadas: { empresa: string; filtro: FiltroDeComposicoes }[] = [];
   constructor(readonly porEmpresa: Record<string, Composicao[]> = {}) {}
 
-  async obterComposicoes(_: Ator, empresa: string, filtro: FiltroDeComposicoes) {
+  async obterComposicoes(_: Ator, { empresa, permissoes }: Acesso, filtro: FiltroDeComposicoes) {
     this.chamadas.push({ empresa, filtro: structuredClone(filtro) });
     if (this.indisponivel) throw new ComposicoesIndisponiveis();
+    if (!permissoes.includes("insumo:ver")) throw new ComposicoesSemPermissao();
     const visiveis = [...(this.porEmpresa.comum ?? []), ...(this.porEmpresa[empresa] ?? [])];
     return new Map(visiveis.filter(({ codigo }) => filtro.codigos.includes(codigo)).map((c) => [c.codigo, structuredClone(c)]));
+  }
+}
+
+/** Preço falso por código: o mesmo para qualquer unidade, da tabela própria. Sem `preco:ver` os valores voltam nulos, como no acervo. */
+export class PrecosFalsos implements PrecosPort {
+  indisponivel = false;
+  readonly chamadas: { empresa: string; pedido: PedidoDePrecosDoCalculo }[] = [];
+  constructor(readonly porCodigo: Record<string, string> = {}) {}
+
+  async resolver(_: Ator, { empresa, permissoes }: Acesso, pedido: PedidoDePrecosDoCalculo): Promise<PrecosResolvidos> {
+    this.chamadas.push({ empresa, pedido: structuredClone(pedido) });
+    if (this.indisponivel) throw new PrecosIndisponiveis();
+    if (!permissoes.includes("orcamento:criar")) throw new PrecosSemPermissao();
+    const podeVer = permissoes.includes("preco:ver");
+    return {
+      fontes: [...(pedido.fontes ?? FONTES_PADRAO_DE_PRECO)],
+      pode_ver_precos: podeVer,
+      linhas: pedido.linhas.map(({ codigo }): PrecoResolvido => (codigo in this.porCodigo
+        ? {
+          situacao: "precificado", motivo: "codigo_unidade", detalhe: "tabela própria: vigência de 2026-01-01.",
+          preco_unitario: podeVer ? this.porCodigo[codigo] : null, fonte: "tabela_propria", vigente_desde: "2026-01-01",
+        }
+        : { situacao: "pendente", motivo: "sem_preco", detalhe: "tabela própria: nenhum preço para o item.", preco_unitario: null, fonte: null, vigente_desde: null })),
+    };
   }
 }

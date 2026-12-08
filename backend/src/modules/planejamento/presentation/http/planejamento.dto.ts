@@ -6,7 +6,7 @@ import { IsPydanticDecimal } from "../../../../infra/http/pydantic";
 import type { ValidarChaves } from "../../domain/assistente";
 import { MAX_ESPECIFICACOES } from "../../domain/pedido";
 import { BASES, BASE_PADRAO, type Base, type Chaves } from "../../domain/planejamento";
-import { MAX_SERVICOS, REGRAS_DE_MEDICAO } from "../../domain/servicos";
+import { FONTES_DE_PRECO, MAX_SERVICOS, REGIMES, REGRAS_DE_MEDICAO, UFS } from "../../domain/servicos";
 import { AjusteManualDoServicoResposta, PedidoRevisavelResposta } from "./planejamento.response";
 
 const UF = /^[A-Z]{2}$/;
@@ -87,13 +87,27 @@ export class RevisarPedidoDto {
   @IsOptional() @IsArray() especificacoes?: unknown[];
 }
 
+@ApiSchema({ name: "ParametrosSinapiDoCalculo", description: "Referência SINAPI usada quando `fontes` inclui `sinapi`." })
+export class ParametrosSinapiDoCalculoDto {
+  @ApiProperty({ type: String, enum: [...UFS] }) uf!: string;
+  @ApiProperty({ type: String, enum: [...REGIMES] }) regime!: string;
+  @ApiPropertyOptional({
+    type: String, nullable: true, pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+    description: "Competência `AAAA-MM`, até o mês da data-base. Ausente vale o mês da data-base; sem referência importada até ela, "
+      + "a linha fica pendente.",
+  }) mes?: string | null;
+}
+
 @ApiSchema({
   name: "ServicoACalcular",
   description: "Serviço pelo código da composição, com a regra de medição, a quantidade adotada à mão ou as duas (a adotada vale e a "
     + "calculada fica como alternativa).",
 })
 export class ServicoACalcularDto {
-  @ApiProperty({ type: String, minLength: 1, maxLength: 60, description: "Código da composição da empresa ou da base comum" }) codigo!: string;
+  @ApiProperty({
+    type: String, minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+    description: "Código da composição da empresa ou da base comum (a mesma regra do cadastro de composições)",
+  }) codigo!: string;
   @ApiPropertyOptional({
     type: String, nullable: true, enum: [...REGRAS_DE_MEDICAO],
     description: "`area_x_espessura`: área × espessura do pedido, em m³. `verba`: 1 vb fixo (ex.: mobilização), não escala com a área.",
@@ -115,6 +129,14 @@ export class CalcularServicosDto {
 
   @ApiProperty({ type: () => [ServicoACalcularDto], minItems: 1, maxItems: MAX_SERVICOS })
   @IsArray() servicos!: unknown[];
+
+  @ApiPropertyOptional({
+    type: String, isArray: true, nullable: true, minItems: 1, uniqueItems: true, enum: [...FONTES_DE_PRECO],
+    description: "Fontes de preço, da preferida à última. Ausente: a política padrão (tabela própria e depois fornecedor).",
+  }) fontes?: string[] | null;
+
+  @ApiPropertyOptional({ type: () => ParametrosSinapiDoCalculoDto, nullable: true, description: "Obrigatório quando `fontes` inclui `sinapi`." })
+  sinapi?: ParametrosSinapiDoCalculoDto | null;
 }
 
 @ApiSchema({ name: "PerguntaAoAssistente" })

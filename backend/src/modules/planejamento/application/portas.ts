@@ -4,7 +4,8 @@ import type { FiltroPreco, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia } from
 import type {
   AtributosRanking, CampoNumerico, CandidatoRanking, ModeloComum, ObraReferencia, ResultadoRanking,
 } from "../domain/planejamento";
-import type { Composicao, OrigemComposicao } from "../domain/servicos";
+import type { LinhaDePreco, PrecosResolvidos } from "../domain/custos";
+import type { Composicao, FonteDePreco, OrigemComposicao, ParametrosSinapiDoCalculo } from "../domain/servicos";
 
 export interface Acesso {
   empresa: string;
@@ -96,11 +97,29 @@ export interface FiltroDeComposicoes {
 }
 
 /**
- * Composições versionadas da empresa ou da base comum, pela interface pública do acervo. Código sem composição vigente
- * não aparece no mapa. Fonte fora do ar lança `ComposicoesIndisponiveis`; nunca devolve mapa vazio no lugar da falha.
+ * Composições versionadas da empresa ou da base comum, pela interface pública do acervo, que volta a autorizar o ator.
+ * Código sem composição vigente não aparece no mapa. Fonte fora do ar lança `ComposicoesIndisponiveis`; recusa só porque o
+ * `acesso` não tem `insumo:ver` lança `ComposicoesSemPermissao`. Nunca devolve mapa vazio no lugar da falha.
  */
 export interface ComposicoesPort {
-  obterComposicoes(ator: Ator, empresa: string, filtro: FiltroDeComposicoes): Promise<Map<string, Composicao>>;
+  obterComposicoes(ator: Ator, acesso: Acesso, filtro: FiltroDeComposicoes): Promise<Map<string, Composicao>>;
+}
+
+export interface PedidoDePrecosDoCalculo {
+  data_base: string;
+  /** Ausente: as fontes padrão da política do acervo. */
+  fontes?: FonteDePreco[];
+  sinapi?: ParametrosSinapiDoCalculo;
+  linhas: LinhaDePreco[];
+}
+
+/**
+ * Preço de cada linha pelo resolvedor do acervo (`AcervoPublico.resolverPrecos`), na ordem das linhas. Sem `preco:ver` os
+ * valores voltam nulos com fonte, vigência e motivo. Fonte fora do ar lança `PrecosIndisponiveis`; recusa só porque o
+ * `acesso` não tem `orcamento:criar` lança `PrecosSemPermissao`.
+ */
+export interface PrecosPort {
+  resolver(ator: Ator, acesso: Acesso, pedido: PedidoDePrecosDoCalculo): Promise<PrecosResolvidos>;
 }
 
 export interface DependenciasPlanejamento {
@@ -118,6 +137,8 @@ export interface DependenciasPlanejamento {
   catalogo?: Catalogo;
   /** Sem as composições, o cálculo de serviços responde 503. */
   composicoes?: ComposicoesPort;
+  /** Sem os preços, o cálculo de serviços responde 503 quando há linha a precificar. */
+  precos?: PrecosPort;
   /** Chave do HMAC que identifica a revisão do pedido (`PLANEJAMENTO_REVISAO_SEGREDO`). */
   segredoDaRevisao: string;
   validarChaves: ValidarChaves;

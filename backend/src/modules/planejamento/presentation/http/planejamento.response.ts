@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
 import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../../domain/pedido";
 import { BASES, CAMPOS_CHAVES } from "../../domain/planejamento";
+import { SITUACOES_DE_PRECO } from "../../domain/custos";
 import {
-  ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
+  FONTES_DE_PRECO, ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
 } from "../../domain/servicos";
 
 const texto = (nullable = false) => ApiProperty({ type: String, nullable });
@@ -271,7 +272,7 @@ export class ParametroDaMedicaoResposta {
 
 @ApiSchema({ name: "OrigemDoServico", description: "Composição usada: id, versão vigente na data-base e se é da empresa ou da base comum." })
 export class OrigemDoServicoResposta {
-  @ApiProperty({ type: "integer" }) composicao_id!: number;
+  @ApiProperty({ type: String, format: "uuid", description: "Id da versão da composição" }) composicao_id!: string;
   @texto() codigo!: string;
   @texto() descricao!: string;
   @ApiProperty({ type: "integer" }) versao!: number;
@@ -291,10 +292,29 @@ export class ContribuicaoDoInsumoResposta {
   @ApiProperty({ type: String, description: QUANTIDADE }) quantidade!: string;
 }
 
+const SITUACAO_PRECO = "`precificado`: a fonte deu um preço (zero confirmado conta). `pendente`: nenhuma fonte deu preço. `revisao`: "
+  + "preços empatados ou código SINAPI ambíguo. `sem_permissao`: o usuário não tem `orcamento:criar`.";
+
+const PRECO = {
+  situacao: () => ApiProperty({ type: String, enum: [...SITUACOES_DE_PRECO], description: SITUACAO_PRECO }),
+  unitario: () => ApiProperty({
+    type: String, nullable: true, description: "Decimal com a escala da fonte. `null` sem preço ou sem `preco:ver`, nunca zero.",
+  }),
+  custo: () => ApiProperty({
+    type: String, nullable: true, description: "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`.",
+  }),
+  fonte: () => ApiProperty({ type: String, nullable: true, enum: [...FONTES_DE_PRECO] }),
+  vigencia: () => ApiProperty({ type: String, format: "date", nullable: true, description: "Início da vigência do preço escolhido" }),
+  motivo: () => ApiProperty({
+    type: String, nullable: true, description: "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`.",
+  }),
+  detalhe: () => ApiProperty({ type: String, description: "Explicação da escolha ou da falta de preço, com as fontes que não deram preço" }),
+};
+
 @ApiSchema({
   name: "InsumoCalculado",
-  description: "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade. Composição filha `filhos` entra "
-    + "pelos itens dela; `fechado` entra como uma linha de serviço.",
+  description: "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade, com o preço e o custo da linha. "
+    + "Composição filha `filhos` entra pelos itens dela; `fechado` entra como uma linha de serviço.",
 })
 export class InsumoCalculadoResposta {
   @ApiProperty({ type: String, enum: [...TIPOS_DE_ITEM] }) tipo!: string;
@@ -303,6 +323,34 @@ export class InsumoCalculadoResposta {
   @texto() unidade!: string;
   @ApiProperty({ type: String, description: QUANTIDADE }) quantidade!: string;
   @ApiProperty({ type: () => [ContribuicaoDoInsumoResposta] }) origens!: ContribuicaoDoInsumoResposta[];
+  @PRECO.situacao() situacao_preco!: string;
+  @PRECO.unitario() preco_unitario!: string | null;
+  @PRECO.custo() custo!: string | null;
+  @PRECO.fonte() fonte!: string | null;
+  @PRECO.vigencia() vigencia!: string | null;
+  @PRECO.motivo() motivo!: string | null;
+  @PRECO.detalhe() detalhe_preco!: string;
+  @ApiProperty({
+    type: Boolean,
+    description: "Falso quando o serviço é custeado pela composição fechada (`custo_pela: \"composicao\"`): a linha vem só para "
+      + "conferência e não se soma ao custo.",
+  }) entra_no_custo!: boolean;
+}
+
+@ApiSchema({
+  name: "PrecoDaComposicao",
+  description: "Preço da composição fechada que dá o custo do serviço: custo = quantidade adotada × preço unitário.",
+})
+export class PrecoDaComposicaoResposta {
+  @texto() codigo!: string;
+  @texto() unidade!: string;
+  @PRECO.situacao() situacao_preco!: string;
+  @PRECO.unitario() preco_unitario!: string | null;
+  @PRECO.custo() custo!: string | null;
+  @PRECO.fonte() fonte!: string | null;
+  @PRECO.vigencia() vigencia!: string | null;
+  @PRECO.motivo() motivo!: string | null;
+  @PRECO.detalhe() detalhe_preco!: string;
 }
 
 @ApiSchema({ name: "HorasDaEspecialidade" })
@@ -341,7 +389,8 @@ export class ServicoCalculadoResposta {
   origem!: OrigemDoServicoResposta | null;
   @ApiProperty({
     type: String, nullable: true, enum: ["composicao", "insumos"],
-    description: "`composicao`: preço da composição fechada. `insumos`: soma das linhas de `insumos`. Nulo sem composição.",
+    description: "`composicao`: o custo é o da composição fechada (`preco_composicao`); os `insumos` vêm só para conferência e não "
+      + "devem ser somados. `insumos`: soma das linhas de `insumos`. Nulo sem composição.",
   }) custo_pela!: string | null;
   @ApiProperty({ type: () => [InsumoCalculadoResposta] }) insumos!: InsumoCalculadoResposta[];
   @ApiProperty({ type: () => [HorasDaEspecialidadeResposta] }) horas_por_especialidade!: HorasDaEspecialidadeResposta[];
@@ -352,6 +401,15 @@ export class ServicoCalculadoResposta {
     description: "Comparação com `chave_medicao_anterior`. Nulo quando ela não veio.",
   }) recalculo!: string | null;
   @ApiProperty({ type: () => [PendenciaDoServicoResposta] }) pendencias!: PendenciaDoServicoResposta[];
+  @ApiProperty({ type: () => PrecoDaComposicaoResposta, nullable: true, description: "Só com `custo_pela: \"composicao\"`" })
+  preco_composicao!: PrecoDaComposicaoResposta | null;
+  @ApiProperty({
+    type: String, nullable: true,
+    description: "Soma dos custos conhecidos das linhas que entram no custo, decimal com 2 casas. `null` sem nenhum custo conhecido ou "
+      + "sem `preco:ver`, nunca zero no lugar da ausência.",
+  }) custo_direto_conhecido!: string | null;
+  @ApiProperty({ type: "integer", minimum: 0, description: "Linhas que entram no custo e têm preço" }) itens_precificados!: number;
+  @ApiProperty({ type: "integer", minimum: 0, description: "Linhas que entram no custo e ainda não têm preço" }) itens_pendentes!: number;
 }
 
 @ApiSchema({ name: "CalculoDeServicos" })
@@ -361,4 +419,7 @@ export class CalculoDeServicosResposta {
   @ApiProperty({ type: String, format: "date" }) data_base!: string;
   @ApiProperty({ type: () => [ServicoCalculadoResposta] }) servicos!: ServicoCalculadoResposta[];
   @ApiProperty({ type: [String], description: "Serviços cuja medida mudou desde `chave_medicao_anterior`" }) afetados!: string[];
+  @ApiProperty({ type: String, isArray: true, enum: [...FONTES_DE_PRECO], description: "Fontes de preço consultadas, na ordem da política" })
+  fontes_preco!: string[];
+  @ApiProperty({ type: Boolean, description: "Falso sem `preco:ver`: preço, custo e custo direto vêm `null`" }) pode_ver_precos!: boolean;
 }

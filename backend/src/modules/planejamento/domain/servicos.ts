@@ -26,7 +26,8 @@ export interface ItemComposicao {
 }
 
 export interface Composicao {
-  id: number;
+  /** UUID da versão. */
+  id: string;
   versao: number;
   codigo: string;
   descricao: string;
@@ -46,6 +47,37 @@ export class ComposicoesIndisponiveis extends Error {
   constructor() {
     super(DETALHE_COMPOSICOES_INDISPONIVEIS);
   }
+}
+
+export const MENSAGEM_COMPOSICOES_SEM_PERMISSAO = "sem permissão para ver composições";
+
+/** O acervo recusou as composições porque o ator não tem `insumo:ver`: vira pendência por serviço, nunca lista vazia. */
+export class ComposicoesSemPermissao extends Error {
+  constructor() {
+    super(MENSAGEM_COMPOSICOES_SEM_PERMISSAO);
+  }
+}
+
+/** Mesma regra de `CODIGO_COMPOSICAO` do acervo: letras e dígitos, separados por um `.`, `_` ou `-`. */
+export const CODIGO_COMPOSICAO = /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/;
+
+/* ---------- preço: o que o resolvedor do acervo aceita ---------- */
+
+export const FONTES_DE_PRECO = ["tabela_propria", "fornecedor", "sinapi"] as const;
+export type FonteDePreco = (typeof FONTES_DE_PRECO)[number];
+/** As fontes padrão da política do acervo, quando o pedido não lista outras. */
+export const FONTES_PADRAO_DE_PRECO: readonly FonteDePreco[] = ["tabela_propria", "fornecedor"];
+export const UFS = [
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
+  "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+] as const;
+export const REGIMES = ["desonerado", "nao_desonerado"] as const;
+
+export interface ParametrosSinapiDoCalculo {
+  uf: (typeof UFS)[number];
+  regime: (typeof REGIMES)[number];
+  /** Competência `AAAA-MM`; ausente vale o mês da data-base. */
+  mes?: string;
 }
 
 /** Composição filha mais funda que é expandida; a de cima é a profundidade 0. */
@@ -114,6 +146,9 @@ export interface ServicoPedido {
 export interface PedidoDeCalculo {
   data_base: string;
   servicos: ServicoPedido[];
+  /** Ordem das fontes de preço; nulo usa a política padrão do acervo. */
+  fontes: FonteDePreco[] | null;
+  sinapi: ParametrosSinapiDoCalculo | null;
 }
 
 type Loc = (string | number)[];
@@ -126,6 +161,7 @@ const HASH = /^[0-9a-f]{64}$/;
 const QUANTIDADE = /^\d{1,12}(?:\.\d{1,6})?$/;
 const CODIGO_MAXIMO = 60;
 const JUSTIFICATIVA = { minimo: 3, maximo: 500 };
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function lerData(valor: unknown): string {
   const partes = typeof valor === "string" ? DATA.exec(valor) : null;
@@ -151,8 +187,40 @@ function lerAjuste(bruto: unknown, loc: Loc): AjusteManual | null {
   return { quantidade: fixo(quantidade, CASAS).texto, justificativa };
 }
 
-/** Lê a lista de serviços: cada um com a regra de medição, a quantidade adotada à mão (com justificativa) ou as duas. */
-export function lerPedidoDeCalculo(bruto: { data_base: unknown; servicos: unknown }): PedidoDeCalculo {
+function lerFontes(valor: unknown): FonteDePreco[] | null {
+  if (valor === undefined || valor === null) return null;
+  if (!Array.isArray(valor) || !valor.length) return invalida(["body", "fontes"], `fontes: uma lista com ${FONTES_DE_PRECO.join(", ")}`, valor);
+  valor.forEach((fonte, i) => {
+    if (!(FONTES_DE_PRECO as readonly unknown[]).includes(fonte)) invalida(["body", "fontes", i], `fonte deve ser ${FONTES_DE_PRECO.join(", ")}`, fonte);
+  });
+  if (new Set(valor).size !== valor.length) invalida(["body", "fontes"], "fonte de preço repetida", valor);
+  return valor as FonteDePreco[];
+}
+
+function lerSinapi(valor: unknown, fontes: FonteDePreco[] | null, dataBase: string): ParametrosSinapiDoCalculo | null {
+  const habilitada = fontes?.includes("sinapi") ?? false;
+  if (valor === undefined || valor === null) {
+    return habilitada ? invalida(["body", "sinapi"], "a fonte sinapi exige sinapi.uf e sinapi.regime", null) : null;
+  }
+  if (!habilitada) return invalida(["body", "sinapi"], "sinapi só vale com a fonte sinapi em fontes", valor);
+  if (!ehObjeto(valor)) return invalida(["body", "sinapi"], "deve ser um objeto ou null", valor);
+  const uf = typeof valor.uf === "string" ? aparar(valor.uf).toUpperCase() : "";
+  if (!(UFS as readonly string[]).includes(uf)) invalida(["body", "sinapi", "uf"], "uf deve ser a sigla de uma UF, ex.: MT", valor.uf);
+  if (!(REGIMES as readonly unknown[]).includes(valor.regime)) {
+    invalida(["body", "sinapi", "regime"], `regime deve ser ${REGIMES.join(" ou ")}`, valor.regime);
+  }
+  const lido: ParametrosSinapiDoCalculo = { uf: uf as ParametrosSinapiDoCalculo["uf"], regime: valor.regime as ParametrosSinapiDoCalculo["regime"] };
+  if (valor.mes === undefined || valor.mes === null) return lido;
+  if (typeof valor.mes !== "string" || !MES.test(valor.mes)) return invalida(["body", "sinapi", "mes"], "mes deve ser AAAA-MM", valor.mes);
+  if (valor.mes > dataBase.slice(0, 7)) invalida(["body", "sinapi", "mes"], "mes não pode ser posterior ao mês da data-base", valor.mes);
+  return { ...lido, mes: valor.mes };
+}
+
+/**
+ * Lê a lista de serviços (cada um com a regra de medição, a quantidade adotada à mão com justificativa, ou as duas) e a
+ * política de preço opcional (`fontes` e `sinapi`).
+ */
+export function lerPedidoDeCalculo(bruto: { data_base: unknown; servicos: unknown; fontes?: unknown; sinapi?: unknown }): PedidoDeCalculo {
   const data_base = lerData(bruto.data_base);
   const lista = bruto.servicos;
   if (!Array.isArray(lista) || !lista.length || lista.length > MAX_SERVICOS) {
@@ -164,6 +232,9 @@ export function lerPedidoDeCalculo(bruto: { data_base: unknown; servicos: unknow
     if (!ehObjeto(item)) return invalida(loc, "deve ser um objeto", item);
     const codigo = typeof item.codigo === "string" ? aparar(item.codigo) : "";
     if (!codigo || [...codigo].length > CODIGO_MAXIMO) invalida([...loc, "codigo"], `codigo da composição, de 1 a ${CODIGO_MAXIMO} caracteres`, item.codigo);
+    if (!CODIGO_COMPOSICAO.test(codigo)) {
+      invalida([...loc, "codigo"], "codigo da composição: letras e dígitos, separados por um ponto, hífen ou sublinhado", item.codigo);
+    }
     if (vistos.has(codigo)) invalida([...loc, "codigo"], "serviço repetido", item.codigo);
     vistos.add(codigo);
     const medicao = item.medicao === undefined || item.medicao === null ? null
@@ -177,19 +248,21 @@ export function lerPedidoDeCalculo(bruto: { data_base: unknown; servicos: unknow
         : invalida([...loc, "chave_medicao_anterior"], "chave_medicao_anterior inválida", anterior);
     return { codigo: prefixo(codigo, CODIGO_MAXIMO), medicao, ajuste_manual, chave_medicao_anterior };
   });
-  return { data_base, servicos };
+  const fontes = lerFontes(bruto.fontes);
+  return { data_base, servicos, fontes, sinapi: lerSinapi(bruto.sinapi, fontes, data_base) };
 }
 
 const sha256 = (valor: unknown) => createHash("sha256").update(JSON.stringify(valor)).digest("hex");
 
 /**
- * Identificador da geração: SHA-256 da entrada normalizada (empresa, revisão do pedido, data-base e serviços em ordem de
- * código). Repetir a mesma solicitação dá o mesmo id, para quem grava o resultado não duplicar.
+ * Identificador da geração: SHA-256 da entrada normalizada (empresa, revisão do pedido, data-base, serviços em ordem de
+ * código e política de preço). Repetir a mesma solicitação dá o mesmo id, para quem grava o resultado não duplicar.
  */
 export function idDaGeracao(empresa: string, revisaoId: string, pedido: PedidoDeCalculo): string {
   const servicos = [...pedido.servicos].sort((a, b) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0))
     .map((s) => [s.codigo, s.medicao, s.ajuste_manual && [s.ajuste_manual.quantidade, s.ajuste_manual.justificativa], s.chave_medicao_anterior]);
-  return sha256(["traco-geracao-servicos-1", empresa.toLowerCase(), revisaoId, pedido.data_base, servicos]);
+  const sinapi = pedido.sinapi && [pedido.sinapi.uf, pedido.sinapi.regime, pedido.sinapi.mes ?? null];
+  return sha256(["traco-geracao-servicos-1", empresa.toLowerCase(), revisaoId, pedido.data_base, servicos, pedido.fontes, sinapi]);
 }
 
 /* ---------- resultado ---------- */
@@ -197,6 +270,7 @@ export function idDaGeracao(empresa: string, revisaoId: string, pedido: PedidoDe
 export const TIPOS_DE_PENDENCIA = [
   "medida_ausente", "medida_em_conflito", "medida_inferida", "unidade_incompativel", "composicao_ausente",
   "coeficiente_ausente", "perda_invalida", "ciclo", "profundidade_excedida", "conflito_ajuste_manual",
+  "composicao_sem_permissao", "preco_pendente", "preco_sem_permissao",
 ] as const;
 export type TipoDePendencia = (typeof TIPOS_DE_PENDENCIA)[number];
 
@@ -242,7 +316,8 @@ export interface HorasDaEspecialidade {
 }
 
 export interface OrigemDoServico {
-  composicao_id: number;
+  /** UUID da versão da composição. */
+  composicao_id: string;
   codigo: string;
   descricao: string;
   versao: number;
@@ -420,11 +495,14 @@ function origemDe(c: Composicao): OrigemDoServico {
   };
 }
 
-function calcularServico(pedido: PedidoRevisavel, servico: ServicoPedido, composicoes: Map<string, Composicao>): ServicoCalculado {
+function calcularServico(
+  pedido: PedidoRevisavel, servico: ServicoPedido, composicoes: Map<string, Composicao>, semPermissao: boolean,
+): ServicoCalculado {
   const a: Acumulador = { servico: servico.codigo, composicoes, pendencias: [], insumos: new Map(), horas: new Map() };
   const medida = servico.medicao === null ? null : medir(pedido, servico.medicao, a);
   const composicao = composicoes.get(servico.codigo) ?? null;
-  if (!composicao) pendencia(a, "composicao_ausente", `composição ${servico.codigo} não encontrada na data-base`, { composicao: servico.codigo });
+  if (semPermissao) pendencia(a, "composicao_sem_permissao", MENSAGEM_COMPOSICOES_SEM_PERMISSAO, { composicao: servico.codigo });
+  else if (!composicao) pendencia(a, "composicao_ausente", `composição ${servico.codigo} não encontrada na data-base`, { composicao: servico.codigo });
   const unidade = medida?.definicao.unidade ?? (composicao ? unidadeCanonica(composicao.unidade) : null);
   const compativel = !composicao || !medida || unidadeCanonica(composicao.unidade) === medida.definicao.unidade;
   if (!compativel) {
@@ -462,11 +540,14 @@ function calcularServico(pedido: PedidoRevisavel, servico: ServicoPedido, compos
   };
 }
 
-/** Serviços, insumos e horas a partir das medidas do pedido revisado e das composições vigentes na data-base. */
+/**
+ * Serviços, insumos e horas a partir das medidas do pedido revisado e das composições vigentes na data-base. Com
+ * `semPermissao` (o ator não tem `insumo:ver`), cada serviço traz a pendência `composicao_sem_permissao` e nenhum insumo.
+ */
 export function calcularServicos(
-  pedido: PedidoRevisavel, entrada: PedidoDeCalculo, composicoes: Map<string, Composicao>, empresa: string,
+  pedido: PedidoRevisavel, entrada: PedidoDeCalculo, composicoes: Map<string, Composicao>, empresa: string, semPermissao = false,
 ): CalculoDeServicos {
-  const servicos = entrada.servicos.map((servico) => calcularServico(pedido, servico, composicoes));
+  const servicos = entrada.servicos.map((servico) => calcularServico(pedido, servico, composicoes, semPermissao));
   return {
     geracao_id: idDaGeracao(empresa, pedido.revisao_id, entrada),
     revisao_id: pedido.revisao_id,

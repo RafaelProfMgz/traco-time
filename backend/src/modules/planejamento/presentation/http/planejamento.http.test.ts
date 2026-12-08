@@ -10,8 +10,8 @@ import { ErroAcesso } from "../../../empresa/domain/acesso";
 import { FastApiExceptionFilter, legacyJsonBody, legacyValidation } from "../../../../infra/http/http";
 import { ArquivoInvalido, PedidosPublico } from "../../../pedidos/pedidos.module";
 import {
-  ATOR, AcervoFalso, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, RankingFalso, SEGREDO,
-  CatalogoFalso,
+  ATOR, AcervoFalso, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, PrecosFalsos, RankingFalso,
+  SEGREDO, CatalogoFalso,
 } from "../../application/dobles";
 import { pedidoDasFontes } from "../../domain/pedido";
 import { PlanejamentoService } from "../../application/planejamento.service";
@@ -29,7 +29,7 @@ const obra = (id: number, empresa: string): ObraReferencia & { empresa: string }
 });
 
 const GABARITO = {
-  id: 11, versao: 1, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", unidade: "m³", origem: "comum" as const,
+  id: "00000000-0000-4000-8000-000000000011", versao: 1, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", unidade: "m³", origem: "comum" as const,
   vigente_desde: "2026-01-01", usa_custo: "filhos" as const, itens: [
     { tipo: "material" as const, codigo: "CONCRETO-TESTE", descricao: "Concreto de teste", unidade: "m³", coeficiente: "1.0000", especialidade: null,
       perda_pct: "0", perda_inclusa_no_coeficiente: false, composicao_filha_codigo: null },
@@ -38,8 +38,8 @@ const GABARITO = {
   ],
 };
 
-async function subir() {
-  const dados = new DadosFalsos([obra(1, EMPRESA_A), obra(2, EMPRESA_B)], PERMISSOES);
+async function subir(permissoes: Record<string, string[]> = PERMISSOES) {
+  const dados = new DadosFalsos([obra(1, EMPRESA_A), obra(2, EMPRESA_B)], permissoes);
   const candidatos = new CandidatosFalsos({ [EMPRESA_A]: [1], [EMPRESA_B]: [2] });
   const ranking = new RankingFalso((_, lista) => lista.map((c) => ({
     id: c.id, similaridade: 88, comparados: [{ campo: "Área construída", diferenca_pct: -79.16666666666666 }], ausentes: [],
@@ -50,9 +50,10 @@ async function subir() {
     modelo_versao_id: 7, titulo: "Galpão-modelo", tipologia: "Galpão", uf: "MT", area_m2: "1000.0000", estado: "publicada",
   }]);
   const composicoes = new ComposicoesFalsas({ comum: [GABARITO] });
+  const precos = new PrecosFalsos({ "CONCRETO-TESTE": "300.00", "MO-TESTE": "40.00" });
   const servico = new PlanejamentoService({
     dados, candidatos, ranking, modelo, validarChaves, catalogo, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO, anexos: leitor, acervo: new AcervoFalso(),
-    composicoes,
+    composicoes, precos,
   });
   const pedidos = {
     validarNome: (nome: string) => {
@@ -97,7 +98,7 @@ async function subir() {
     const resposta = await fetch(`http://127.0.0.1:${port}/planejamento/assistente`, { method: "POST", headers: cabecalhos, body: formulario });
     return { status: resposta.status, corpo: await resposta.json() as unknown };
   };
-  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor, catalogo, composicoes };
+  return { app, chamar, chamarMultipart, candidatos, ranking, modelo, leitor, catalogo, composicoes, precos };
 }
 
 test("HTTP semelhantes: 200 com a resposta do legado, decimais do pedido convertidos e empresa isolada", async (t) => {
@@ -404,8 +405,10 @@ const revisaoDoGabarito = (empresa = EMPRESA_A) => pedidoDasFontes([{
   origem: { fonte: "pedido" }, texto: "Galpão de 1.000 m² em MT, piso de 0,10 m", dados: { tipologia: "Galpão", area: "1.000 m²", espessura: "0,10 m" },
 }], empresa, SEGREDO);
 
-test("HTTP servicos/calcular: gabarito do piso com fórmula, insumos, horas e geracao_id estável", async (t) => {
-  const { app, chamar, composicoes } = await subir();
+const ORCAMENTISTA = { [EMPRESA_A]: ["obra:ver", "insumo:ver", "orcamento:criar", "preco:ver"], [EMPRESA_B]: ["obra:ver"] };
+
+test("HTTP servicos/calcular: gabarito do piso com fórmula, insumos, horas, preços, custo e geracao_id estável", async (t) => {
+  const { app, chamar, composicoes, precos } = await subir(ORCAMENTISTA);
   t.after(() => app.close());
   const corpo = { revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos: [{ codigo: "PISO-TESTE", medicao: "area_x_espessura" }] };
   const ok = await chamar("servicos/calcular", corpo);
@@ -418,19 +421,33 @@ test("HTTP servicos/calcular: gabarito do piso com fórmula, insumos, horas e ge
     [["CONCRETO-TESTE", "100.0000"], ["MO-TESTE", "50.0000"]]);
   assert.deepEqual(piso.horas_por_especialidade, [{ especialidade: "concreteiro", horas: "50.0000" }]);
   assert.deepEqual(piso.pendencias, []);
+  assert.deepEqual((piso.insumos as Record<string, unknown>[]).map(({ preco_unitario, custo, fonte, vigencia, entra_no_custo }) =>
+    [preco_unitario, custo, fonte, vigencia, entra_no_custo]), [
+    ["300.00", "30000.00", "tabela_propria", "2026-01-01", true], ["40.00", "2000.00", "tabela_propria", "2026-01-01", true],
+  ]);
+  assert.deepEqual([piso.custo_direto_conhecido, piso.itens_precificados, piso.itens_pendentes, piso.preco_composicao], ["32000.00", 2, 0, null]);
+  assert.match((piso.origem as { composicao_id: string }).composicao_id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual([(r as unknown as { fontes_preco: string[] }).fontes_preco, (r as unknown as { pode_ver_precos: boolean }).pode_ver_precos],
+    [["tabela_propria", "fornecedor"], true]);
   assert.equal(composicoes.chamadas[0].empresa, EMPRESA_A);
+  assert.deepEqual(precos.chamadas.map(({ empresa, pedido }) => [empresa, pedido.data_base, pedido.linhas.map(({ codigo }) => codigo)]),
+    [[EMPRESA_A, "2026-01-15", ["CONCRETO-TESTE", "MO-TESTE"]]]);
   const repetida = await chamar("servicos/calcular", corpo);
   assert.equal((repetida.corpo as { geracao_id: string }).geracao_id, r.geracao_id);
 });
 
-test("HTTP servicos/calcular: composições fora do ar é 503; revisão de outra empresa e entrada inválida são 422", async (t) => {
-  const { app, chamar, composicoes } = await subir();
+test("HTTP servicos/calcular: composições ou preços fora do ar é 503; revisão de outra empresa e entrada inválida são 422", async (t) => {
+  const { app, chamar, composicoes, precos } = await subir(ORCAMENTISTA);
   t.after(() => app.close());
   const servicos = [{ codigo: "PISO-TESTE", medicao: "area_x_espessura" }];
   composicoes.indisponivel = true;
   assert.deepEqual(await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos })
     .then(({ status, corpo }) => [status, corpo]), [503, { detail: "Composições indisponíveis" }]);
   composicoes.indisponivel = false;
+  precos.indisponivel = true;
+  assert.deepEqual(await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos })
+    .then(({ status, corpo }) => [status, corpo]), [503, { detail: "Preços indisponíveis" }]);
+  precos.indisponivel = false;
   const outra = await chamar("servicos/calcular", { revisao: revisaoDoGabarito(EMPRESA_B), data_base: "2026-01-15", servicos });
   assert.equal(outra.status, 422);
   assert.deepEqual((outra.corpo as { detail: { loc: unknown[] }[] }).detail[0].loc, ["body", "revisao", "revisao_id"]);
@@ -438,4 +455,35 @@ test("HTTP servicos/calcular: composições fora do ar é 503; revisão de outra
   assert.deepEqual([semData.status, (semData.corpo as { detail: { loc: unknown[] }[] }).detail[0].loc], [422, ["body", "data_base"]]);
   const semServicos = await chamar("servicos/calcular", { revisao: revisaoDoGabarito(), data_base: "2026-01-15" });
   assert.equal(semServicos.status, 422);
+});
+
+test("HTTP servicos/calcular: código fora da regra das composições é 422 em lista, antes de chegar ao acervo", async (t) => {
+  const { app, chamar, composicoes } = await subir(ORCAMENTISTA);
+  t.after(() => app.close());
+  const r = await chamar("servicos/calcular", {
+    revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos: [{ codigo: "PISO TESTE", medicao: "area_x_espessura" }],
+  });
+  assert.equal(r.status, 422);
+  assert.deepEqual(r.corpo, { detail: [{
+    type: "value_error", loc: ["body", "servicos", 0, "codigo"],
+    msg: "Value error, codigo da composição: letras e dígitos, separados por um ponto, hífen ou sublinhado", input: "PISO TESTE", ctx: { error: {} },
+  }] });
+  assert.equal(composicoes.chamadas.length, 0);
+});
+
+test("HTTP servicos/calcular: sem insumo:ver calcula a quantidade e traz a pendência por serviço, sem lista vazia nem zero", async (t) => {
+  const { app, chamar, precos } = await subir({ [EMPRESA_A]: ["obra:ver"] });
+  t.after(() => app.close());
+  const r = await chamar("servicos/calcular", {
+    revisao: revisaoDoGabarito(), data_base: "2026-01-15", servicos: [{ codigo: "PISO-TESTE", medicao: "area_x_espessura" }],
+  });
+  assert.equal(r.status, 200);
+  const [piso] = (r.corpo as { servicos: Record<string, unknown>[] }).servicos;
+  assert.deepEqual([piso.quantidade_adotada, piso.origem, piso.custo_pela, piso.insumos, piso.custo_direto_conhecido],
+    ["100.0000", null, null, [], null]);
+  assert.deepEqual(piso.pendencias, [{
+    tipo: "composicao_sem_permissao", servico: "PISO-TESTE", composicao: "PISO-TESTE", item: null, campo: null,
+    mensagem: "sem permissão para ver composições",
+  }]);
+  assert.equal(precos.chamadas.length, 0);
 });
