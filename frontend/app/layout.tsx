@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter, JetBrains_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { RegistrarServiceWorker } from "@/components/app/RegistrarServiceWorker";
 import { SCRIPT_TEMA } from "@/lib/tema";
 import "./globals.css";
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans text-sm">
         {children}
         <RegistrarServiceWorker />
+        <Analytics />
       </body>
     </html>
   );
