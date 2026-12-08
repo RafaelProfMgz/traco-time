@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
 import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../../domain/pedido";
 import { BASES, CAMPOS_CHAVES } from "../../domain/planejamento";
 import { SITUACOES_DE_PRECO } from "../../domain/custos";
+import { DENOMINADORES, SITUACOES_INDICADOR } from "../../domain/indicador-historico";
 import {
   FONTES_DE_PRECO, ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
 } from "../../domain/servicos";
@@ -428,4 +429,73 @@ export class CalculoDeServicosResposta {
   @ApiProperty({ type: String, isArray: true, enum: [...FONTES_DE_PRECO], description: "Fontes de preço consultadas, na ordem da política" })
   fontes_preco!: string[];
   @ApiProperty({ type: Boolean, description: "Falso sem `preco:ver`: preço, custo e custo direto vêm `null`" }) pode_ver_precos!: boolean;
+}
+
+@ApiSchema({ name: "ReferenciaDoIndicador" })
+export class ReferenciaDoIndicadorResposta {
+  @ApiProperty({ type: String, enum: ["privada", "comum"] }) origem!: string;
+  @ApiProperty({ type: "integer", nullable: true, description: "Id da obra da empresa; nulo na obra-modelo" }) obra_id!: number | null;
+  @ApiProperty({ type: "integer", nullable: true, description: "Versão do catálogo comum; nulo na obra da empresa" })
+  modelo_versao_id!: number | null;
+  @texto() nome!: string;
+}
+
+@ApiSchema({ name: "UsoNoIndicador" })
+export class UsoNoIndicadorResposta extends ReferenciaDoIndicadorResposta {
+  @ApiProperty({ type: String, description: "Soma das linhas do serviço na obra, na unidade do indicador" }) quantidade!: string;
+  @ApiProperty({ type: String, description: "Valor do denominador na obra" }) denominador!: string;
+  @ApiProperty({ type: String, description: "quantidade ÷ denominador, até 6 casas" }) indicador!: string;
+}
+
+@ApiSchema({ name: "ReferenciaSemDenominador" })
+export class ReferenciaSemDenominadorResposta extends ReferenciaDoIndicadorResposta {
+  @texto() quantidade!: string;
+  @texto() motivo!: string;
+}
+
+@ApiSchema({ name: "ReferenciaForaDoIndicador" })
+export class ReferenciaForaDoIndicadorResposta extends ReferenciaDoIndicadorResposta {
+  @texto() motivo!: string;
+}
+
+@ApiSchema({ name: "DispersaoDoIndicador" })
+export class DispersaoDoIndicadorResposta {
+  @texto() minimo!: string;
+  @texto() maximo!: string;
+}
+
+@ApiSchema({
+  name: "IndicadorHistorico",
+  description: "Quantidade do serviço por unidade de um denominador pertinente a ele, nas obras de referência. Sem denominador "
+    + "pertinente, custo fixo ou nenhuma obra com o denominador, `indicador` é nulo e `motivo` diz por quê: nunca zero nem valor presumido.",
+})
+export class IndicadorHistoricoResposta {
+  @ApiProperty({ type: String, description: "`<serviço>|<unidade>`, a mesma chave do quadro de materiais" }) chave!: string;
+  @texto() descricao!: string;
+  @texto() unidade!: string;
+  @ApiProperty({
+    type: String, enum: [...SITUACOES_INDICADOR],
+    description: "`calculado`; `custo_fixo` (mobilização, canteiro, verba: não se extrapola pela área); `sem_denominador`; "
+      + "`amostra_vazia` (nenhuma obra tem o denominador)",
+  }) situacao!: string;
+  @ApiProperty({
+    type: String, nullable: true, enum: [...DENOMINADORES],
+    description: "`area_piso` (m² da obra), `volume_concreto` (m³ de concreto estrutural nos itens) ou `pecas` (un do mesmo serviço)",
+  }) denominador!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: "Ex.: `kg/m³`" }) unidade_indicador!: string | null;
+  @ApiProperty({ type: "integer", minimum: 0, description: "Obras usadas no indicador" }) amostra!: number;
+  @ApiProperty({ type: String, nullable: true, description: "Mediana dos indicadores das obras usadas" }) indicador!: string | null;
+  @texto(true) media!: string | null;
+  @ApiProperty({ type: () => DispersaoDoIndicadorResposta, nullable: true, description: "Nula com menos de duas obras" })
+  dispersao!: DispersaoDoIndicadorResposta | null;
+  @ApiProperty({ type: () => [UsoNoIndicadorResposta] }) obras_usadas!: UsoNoIndicadorResposta[];
+  @ApiProperty({ type: () => [ReferenciaSemDenominadorResposta] }) obras_sem_denominador!: ReferenciaSemDenominadorResposta[];
+  @texto(true) motivo!: string | null;
+}
+
+@ApiSchema({ name: "IndicadoresHistoricos" })
+export class IndicadoresHistoricosResposta {
+  @ApiProperty({ type: () => [IndicadorHistoricoResposta] }) indicadores!: IndicadorHistoricoResposta[];
+  @ApiProperty({ type: () => [ReferenciaForaDoIndicadorResposta], description: "Referências pedidas que não entram (versão retirada)" })
+  obras_fora!: ReferenciaForaDoIndicadorResposta[];
 }

@@ -19,6 +19,9 @@ import {
   MENSAGEM_LIMITE_CHAMADAS, MENSAGEM_SEM_TEXTO, OBRAS_PARECIDAS, SECAO_PRECOS, filtroDePreco, idDeObra, idsDeObras,
   indiceDoAnexo, jsonPlano, nomeDoAnexo, textoDoAnexo, type Anexo,
 } from "../domain/ferramentas";
+import {
+  DETALHE_INDICADORES_INDISPONIVEIS, MOTIVO_RETIRADA, calcularIndicadores, type ObraParaIndicador, type ReferenciaDoIndicador,
+} from "../domain/indicador-historico";
 import { itensFaltantes } from "../domain/itens-faltantes";
 import { lerRevisao, pedidoDasFontes, revisar, type PedidoRevisavel, type Resultado } from "../domain/pedido";
 import {
@@ -286,6 +289,24 @@ export class PlanejamentoService {
     const geracao_id = createHash("sha256").update(JSON.stringify([gravado.registro_id, dados])).digest("hex");
     const salva = await this.d.registros.gravarGeracao(ator, acesso, gravado.registro_id, { ...dados, geracao_id });
     return resposta.pode_ver_precos ? { ...salva, pode_ver_precos: true } : mascararPrecosDeServico(salva);
+  }
+
+  /**
+   * Indicador histórico de cada serviço das obras e obras-modelo escolhidas, lidas no acervo com a autorização do ator.
+   * Versão retirada do catálogo fica em `obras_fora`. Ids repetidos contam uma vez.
+   */
+  async indicadores(ator: Ator, acesso: Acesso, pedido: { obras: number[]; modelos: number[] }) {
+    if (!this.d.referenciasDoIndicador) throw new ErroAcesso(503, DETALHE_INDICADORES_INDISPONIVEIS);
+    const referencias = this.d.referenciasDoIndicador;
+    const obras: ObraParaIndicador[] = [];
+    const obras_fora: (ReferenciaDoIndicador & { motivo: string })[] = [];
+    for (const id of new Set(pedido.obras)) obras.push(await referencias.obra(ator, acesso, id));
+    for (const id of new Set(pedido.modelos)) {
+      const { obra, estado } = await referencias.modelo(ator, acesso, id);
+      if (estado === "publicada") obras.push(obra);
+      else obras_fora.push({ origem: obra.origem, obra_id: obra.obra_id, modelo_versao_id: obra.modelo_versao_id, nome: obra.nome, motivo: MOTIVO_RETIRADA });
+    }
+    return { indicadores: calcularIndicadores(obras), obras_fora };
   }
 
   /** Nulo quando o ator não pode precificar. Sem linha, não consulta o acervo. */

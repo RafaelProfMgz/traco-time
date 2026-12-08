@@ -11,7 +11,7 @@ import { FastApiExceptionFilter, legacyJsonBody, legacyValidation } from "../../
 import { ArquivoInvalido, PedidosPublico } from "../../../pedidos/pedidos.module";
 import {
   ATOR, AcervoFalso, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, LeitorFalso, ModeloFalso, PrecosFalsos, RankingFalso,
-  SEGREDO, CatalogoFalso,
+  ReferenciasFalsas, SEGREDO, CatalogoFalso,
 } from "../../application/dobles";
 import { pedidoDasFontes } from "../../domain/pedido";
 import { PlanejamentoService } from "../../application/planejamento.service";
@@ -54,6 +54,10 @@ async function subir(permissoes: Record<string, string[]> = PERMISSOES) {
   const servico = new PlanejamentoService({
     dados, candidatos, ranking, modelo, validarChaves, catalogo, nomeDoModelo: "modelo-teste", segredoDaRevisao: SEGREDO, anexos: leitor, acervo: new AcervoFalso(),
     composicoes, precos,
+    referenciasDoIndicador: new ReferenciasFalsas([{
+      empresa: EMPRESA_A, origem: "privada", obra_id: 1, modelo_versao_id: null, nome: "Obra 1", area_m2: "1000.00",
+      itens: [{ descricao: "Piso industrial", unidade: "m³", quantidade: "120.0000" }, { descricao: "Mobilização", unidade: "vb", quantidade: "1" }],
+    }]),
   });
   const pedidos = {
     validarNome: (nome: string) => {
@@ -486,4 +490,21 @@ test("HTTP servicos/calcular: sem insumo:ver calcula a quantidade e traz a pend�
     mensagem: "sem permissão para ver composições",
   }]);
   assert.equal(precos.chamadas.length, 0);
+});
+
+test("HTTP indicadores: 200 com indicador por área e custo fixo sem extrapolar; corpo inválido é 422; sem obra:ver é 403", async (t) => {
+  const { app, chamar } = await subir();
+  t.after(() => app.close());
+  const ok = await chamar("indicadores", { obras: [1] });
+  assert.equal(ok.status, 200);
+  const { indicadores, obras_fora } = ok.corpo as { indicadores: Record<string, unknown>[]; obras_fora: unknown[] };
+  assert.deepEqual(obras_fora, []);
+  assert.deepEqual(indicadores.map((i) => [i.chave, i.situacao, i.indicador, i.unidade_indicador]), [
+    ["mobilizacao|vb", "custo_fixo", null, null], ["piso-industrial|m³", "calculado", "0.12", "m³/m²"],
+  ]);
+  assert.equal((await chamar("indicadores", { obras: ["um"] })).status, 422);
+  assert.equal((await chamar("indicadores", { obras: Array.from({ length: 31 }, (_, i) => i + 1) })).status, 422);
+  assert.equal((await chamar("indicadores", { modelos: [0] })).status, 422);
+  const outra = await chamar("indicadores", { obras: [1] }, { Authorization: "Bearer valido", "X-Empresa-Id": EMPRESA_B });
+  assert.equal(outra.status, 403);
 });

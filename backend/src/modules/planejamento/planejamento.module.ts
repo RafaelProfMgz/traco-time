@@ -15,6 +15,7 @@ import { LeitorDeAnexoDePedidos } from "./infra/leitor-anexo";
 import { ModeloBedrock } from "./infra/modelo-linguagem";
 import { PlanejamentoPostgres } from "./infra/planejamento-postgres";
 import { PrecosDoAcervo } from "./infra/precos-acervo";
+import { ReferenciasDoAcervo } from "./infra/referencias-indicador";
 import { RegistrosPlanejamentoPostgres } from "./infra/registros-planejamento-postgres";
 import { segredoDaRevisao } from "./infra/segredo-revisao";
 import { SimilaridadeHttp } from "./infra/similaridade-http";
@@ -45,6 +46,7 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
         catalogo: new CatalogoDoAcervo(acervo),
         composicoes: new ComposicoesDoAcervo(acervo),
         precos: new PrecosDoAcervo(acervo),
+        referenciasDoIndicador: new ReferenciasDoAcervo(acervo),
         anexos: new LeitorDeAnexoDePedidos(pedidos),
         ranking: new SimilaridadeHttp({
           url: config.similaridadeUrl,

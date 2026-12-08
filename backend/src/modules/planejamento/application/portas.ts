@@ -4,6 +4,7 @@ import type { FiltroPreco, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia } from
 import type {
   AtributosRanking, CampoNumerico, CandidatoRanking, ModeloComum, ObraReferencia, ResultadoRanking,
 } from "../domain/planejamento";
+import type { ObraParaIndicador } from "../domain/indicador-historico";
 import type { PedidoRevisavel } from "../domain/pedido";
 import type { CalculoComCustos, LinhaDePreco, PrecosResolvidos } from "../domain/custos";
 import type { Composicao, FonteDePreco, OrigemComposicao, ParametrosSinapiDoCalculo } from "../domain/servicos";
@@ -142,6 +143,16 @@ export interface RegistrosDePlanejamento {
   gravarGeracao(ator: Ator, acesso: Acesso, registro: string, calculo: CalculoComCustos): Promise<CalculoComCustos>;
 }
 
+/**
+ * Obras e obras-modelo com os itens revisados, para o indicador histórico, pela interface pública do acervo, que volta a
+ * autorizar o ator. Obra de outra empresa ou inexistente lança `ErroAcesso` 404; acervo fora do ar, `ErroAcesso` 503.
+ */
+export interface ReferenciasDoIndicador {
+  obra(ator: Ator, acesso: Acesso, obraId: number): Promise<ObraParaIndicador>;
+  /** `estado` da versão: só `publicada` entra no indicador. */
+  modelo(ator: Ator, acesso: Acesso, modeloVersaoId: number): Promise<{ obra: ObraParaIndicador; estado: string }>;
+}
+
 export interface DependenciasPlanejamento {
   registros?: RegistrosDePlanejamento;
   dados: PlanejamentoDados;
@@ -160,6 +171,8 @@ export interface DependenciasPlanejamento {
   composicoes?: ComposicoesPort;
   /** Sem os preços, o cálculo de serviços responde 503 quando há linha a precificar. */
   precos?: PrecosPort;
+  /** Sem as referências, o indicador histórico responde 503. */
+  referenciasDoIndicador?: ReferenciasDoIndicador;
   /** Chave do HMAC que identifica a revisão do pedido (`PLANEJAMENTO_REVISAO_SEGREDO`). */
   segredoDaRevisao: string;
   validarChaves: ValidarChaves;

@@ -23,10 +23,10 @@ import { RevisaoInvalida } from "../../domain/pedido";
 import { DETALHE_PRECOS_INDISPONIVEIS, PrecosIndisponiveis } from "../../domain/custos";
 import { ComposicoesIndisponiveis, DETALHE_COMPOSICOES_INDISPONIVEIS } from "../../domain/servicos";
 import {
-  CalcularServicosDto, ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo,
+  CalcularServicosDto, ChavesDoPedidoDto, PedidoDeIndicadoresDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo,
 } from "./planejamento.dto";
 import {
-  CalculoDeServicosResposta, ErroPlanejamento, ObrasSemelhantesResposta, PedidoRevisavelResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
+  CalculoDeServicosResposta, ErroPlanejamento, IndicadoresHistoricosResposta, ObrasSemelhantesResposta, PedidoRevisavelResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
 } from "./planejamento.response";
 
 type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel | ComposicoesIndisponiveis | PrecosIndisponiveis;
@@ -247,5 +247,23 @@ export class PlanejamentoController {
       if (erro instanceof RevisaoInvalida) throw revisaoInvalida(erro);
       throw erro;
     }
+  }
+
+  @Post("indicadores")
+  @HttpCode(200)
+  @ApiPlanejamento(
+    "indicadores_historicos_planejamento_indicadores_post", "Indicadores Historicos",
+    "Indicador histórico de cada serviço nas obras da empresa e nas versões do catálogo comum escolhidas.\n\n"
+      + "Só extrapola com um denominador pertinente ao serviço: área de piso da obra (concreto, piso, cobertura), volume de\n"
+      + "concreto estrutural dos itens (aço, fôrma) ou número de peças do mesmo serviço (estacas). Devolve as obras usadas, o\n"
+      + "indicador (mediana), a média, a amostra e a dispersão disponível. Sem denominador pertinente, custo fixo de mobilização\n"
+      + "ou nenhuma obra com o denominador, o indicador é nulo e vem o motivo: nunca zero nem valor presumido.",
+    PedidoDeIndicadoresDto, IndicadoresHistoricosResposta,
+  )
+  @ApiResponse({ status: 404, description: "Obra ou versão do catálogo inexistente ou de outra empresa", type: ErroPlanejamento })
+  async indicadores(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {
+    const acesso = await this.planejamento.acessar(ator, empresa);
+    const { obras, modelos } = await validarCorpo(PedidoDeIndicadoresDto, corpo);
+    return this.planejamento.indicadores(ator, acesso, { obras: obras ?? [], modelos: modelos ?? [] });
   }
 }

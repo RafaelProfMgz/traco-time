@@ -63,6 +63,7 @@ function rotasPadrao(): Rota[] {
       return id && DETALHES[id] ? { json: DETALHES[id] } : undefined;
     },
     (r, u) => (u.pathname === "/planejamento/assistente" ? { json: RESPOSTA_ASSISTENTE } : undefined),
+    (r, u) => (u.pathname === "/planejamento/indicadores" ? { json: { indicadores: [], obras_fora: [] } } : undefined),
     (r, u) => {
       if (u.pathname !== "/exportacao/referencias") return undefined;
       const { formato } = JSON.parse(r.postData() ?? "{}") as { formato?: string };

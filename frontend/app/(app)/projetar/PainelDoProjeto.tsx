@@ -1,7 +1,7 @@
 "use client";
 
 import { Calculator, ListOrdered, Package, X } from "lucide-react";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DialogObra } from "@/components/DialogObra";
 import { ExportarReferencias } from "@/components/ExportarReferencias";
 import { MontadorOrcamento, type RascunhoOrcamento } from "@/components/MontadorOrcamento";
@@ -13,10 +13,18 @@ import { idsDosItens } from "@/lib/exportacao";
 import { ROTULOS, UNIDADES } from "@/lib/extracao";
 import { formatarPct } from "@/lib/formato";
 import { agregarMateriais } from "@/lib/materiais";
+import { buscarIndicadores } from "@/lib/servico";
 import { BarraSemelhanca } from "./BarraSemelhanca";
 import { AvisoDeFontes, OrigemDaReferencia } from "./ObrasParecidas";
 import { ServicosDoPedido } from "./ServicosDoPedido";
-import type { ChavesPedido, ItemOrcamento, ObraSemelhante, ResultadoPlanejamento } from "@/lib/tipos";
+import type {
+  ChavesPedido,
+  IndicadorHistorico,
+  IndicadoresDoQuadro,
+  ItemOrcamento,
+  ObraSemelhante,
+  ResultadoPlanejamento,
+} from "@/lib/tipos";
 
 export const REFERENCIAS_PADRAO = 5;
 
@@ -51,6 +59,31 @@ function valorChave(chaves: ChavesPedido, chave: keyof ChavesPedido) {
   return <Texto valor={valor} />;
 }
 
+/** Indicadores das referências escolhidas, lidos da API a cada mudança da seleção. */
+function useIndicadores(empresaId: string | undefined, referencias: ObraSemelhante[]): IndicadoresDoQuadro {
+  const pedido = referencias.map((s) => s.obra.id).join(",");
+  const [lido, setLido] = useState<{ pedido: string; indicadores: IndicadorHistorico[] | null } | null>(null);
+  useEffect(() => {
+    if (!empresaId || !pedido) return;
+    const abortar = new AbortController();
+    buscarIndicadores(empresaId, referencias, abortar.signal)
+      .then((indicadores) => {
+        if (!abortar.signal.aborted) setLido({ pedido, indicadores });
+      })
+      .catch(() => {
+        if (!abortar.signal.aborted) setLido({ pedido, indicadores: null });
+      });
+    return () => abortar.abort();
+    // `pedido` resume as referências: a busca só se repete quando a seleção muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresaId, pedido]);
+  if (!empresaId) return { estado: "indisponivel" };
+  if (!pedido) return { estado: "pronto", porChave: new Map() };
+  if (lido?.pedido !== pedido) return { estado: "carregando" };
+  if (!lido.indicadores) return { estado: "indisponivel" };
+  return { estado: "pronto", porChave: new Map(lido.indicadores.map((i) => [i.chave, i])) };
+}
+
 export function PainelDoProjeto({
   dados,
   aberto,
@@ -76,10 +109,12 @@ export function PainelDoProjeto({
 }) {
   const [obraAberta, setObraAberta] = useState<ObraSemelhante | null>(null);
   const { resultado, selecionadas, rascunho, erroSalvar } = dados;
-  const materiais = useMemo(
-    () => agregarMateriais(resultado.semelhantes.filter((s) => selecionadas.has(s.obra.id)).map((s) => s.obra)),
+  const referencias = useMemo(
+    () => resultado.semelhantes.filter((s) => selecionadas.has(s.obra.id)),
     [resultado, selecionadas],
   );
+  const materiais = useMemo(() => agregarMateriais(referencias.map((s) => s.obra)), [referencias]);
+  const indicadores = useIndicadores(empresaId, referencias);
   const idsParaExportar = useMemo(() => idsDosItens(materiais), [materiais]);
 
   const larga = useTelaLarga();
@@ -196,7 +231,7 @@ export function PainelDoProjeto({
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Materiais das obras de referência</h2>
           <ExportarReferencias empresaId={empresaId} ids={idsParaExportar} />
-          <QuadroMateriais materiais={materiais} />
+          <QuadroMateriais materiais={materiais} indicadores={indicadores} />
         </div>
       </TabsContent>
 
