@@ -11342,7 +11342,10 @@
             "nullable": true,
             "enum": [
               "historico",
-              "manual"
+              "manual",
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
             ],
             "description": "Nulo quando a linha não tem preço ou a fonte não foi registrada"
           },
@@ -11597,6 +11600,200 @@
           "preco_final",
           "pendencias",
           "pode_ver_precos"
+        ]
+      },
+      "ArquivoObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "LeituraObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "aba": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "linha_cabecalho": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "separador": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";"
+            ]
+          },
+          "mapeamento": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "nullable": true
+            }
+          },
+          "convencao_decimal": {
+            "type": "string",
+            "enum": [
+              "virgula",
+              "ponto"
+            ],
+            "default": "virgula"
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "ArquivoParaObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "aba": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "linha_cabecalho": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "separador": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";"
+            ]
+          },
+          "mapeamento": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "nullable": true
+            }
+          },
+          "convencao_decimal": {
+            "type": "string",
+            "enum": [
+              "virgula",
+              "ponto"
+            ],
+            "default": "virgula"
+          },
+          "disciplina": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "revisao": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "ignorar_linhas_com_erro": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "PedidoImportacaoObraDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tipologia": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planejada",
+              "em_andamento",
+              "concluida"
+            ]
+          },
+          "arquivos": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArquivoParaObraDto"
+            }
+          },
+          "incluir_alertas": {
+            "type": "boolean",
+            "default": false
+          },
+          "justificativa": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "nome",
+          "status",
+          "arquivos"
         ]
       }
     },
@@ -16838,7 +17035,7 @@
     },
     "/planejamento/pedido/revisar": {
       "post": {
-        "description": "**Permissão:** `obra:ver`\n\nCorrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\nRecebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\nconteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\nrevisão com os resultados invalidados. O pedido não é guardado: como o servidor não reconfere anexo aqui, valor\n`extraido` reenviado vira `declarado` com origem `usuario`. Mesma entrada, mesma revisão.",
+        "description": "**Permissão:** `obra:ver`\n\nCorrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\nRecebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\nconteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\nrevisão com os resultados invalidados. Com `registro_id`, as evidências dos campos preservados vêm do servidor.\nSem registro, pedidos anteriores continuam aceitos e evidência de anexo reenviada tem origem `usuario`.",
         "operationId": "revisar_pedido_planejamento_pedido_revisar_post",
         "parameters": [
           {
@@ -17057,7 +17254,7 @@
     },
     "/planejamento/servicos/calcular": {
       "post": {
-        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.\n\n**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\nacervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\ntraz o custo direto conhecido (só o que tem preço), os itens precificados e os pendentes; preço ausente vira pendência\n`preco_pendente`, nunca zero. Com `custo_pela: \"insumos\"` o custo é a soma dos insumos. Com `custo_pela: \"composicao\"`\n(composição `fechado` no topo) o custo é a quantidade × o preço da própria composição (`preco_composicao`): os insumos\nvêm só para conferência (`entra_no_custo: false`) e não devem ser somados.\n\n**Permissões.** Sem `insumo:ver` o cálculo segue: cada serviço traz a pendência `composicao_sem_permissao`, sem insumos.\nSem `orcamento:criar` as linhas vêm `sem_permissao`, com a pendência `preco_sem_permissao`. Sem `preco:ver` preço, custo\ne custo direto vêm `null`, com fonte, vigência e motivo.",
+        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` identifica a geração. Com um pedido registrado e permissão de criar orçamento, o servidor guarda o resultado. Repetir o cálculo com os mesmos dados e preços devolve o mesmo id.\n\n**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\nacervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\ntraz o custo direto conhecido (só o que tem preço), os itens precificados e os pendentes; preço ausente vira pendência\n`preco_pendente`, nunca zero. Com `custo_pela: \"insumos\"` o custo é a soma dos insumos. Com `custo_pela: \"composicao\"`\n(composição `fechado` no topo) o custo é a quantidade × o preço da própria composição (`preco_composicao`): os insumos\nvêm só para conferência (`entra_no_custo: false`) e não devem ser somados.\n\n**Permissões.** Sem `insumo:ver` o cálculo segue: cada serviço traz a pendência `composicao_sem_permissao`, sem insumos.\nSem `orcamento:criar` as linhas vêm `sem_permissao`, com a pendência `preco_sem_permissao`. Sem `preco:ver` preço, custo\ne custo direto vêm `null`, com fonte, vigência e motivo.",
         "operationId": "calcular_servicos_planejamento_servicos_calcular_post",
         "parameters": [
           {
@@ -20551,6 +20748,423 @@
           "Exportação"
         ],
         "x-permissao": "orcamento:exportar"
+      }
+    },
+    "/obras/importacoes/envio": {
+      "post": {
+        "description": "Exige projeto:importar e obra:gerenciar. Devolve URL assinada e os cabeçalhos do PUT, ou URL nula se o arquivo já foi enviado.",
+        "operationId": "preparar_envio_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArquivoObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "URL assinada e cabeçalhos de envio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "upload_url",
+                    "headers"
+                  ],
+                  "properties": {
+                    "upload_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "headers": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preparar upload privado de planilha de obra",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/obras/importacoes/previa": {
+      "post": {
+        "description": "Exige projeto:importar e obra:gerenciar. Lê o arquivo privado e valida a aba, o mapeamento e as linhas antes de gravar a obra.",
+        "operationId": "prever_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeituraObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Amostra, mapeamento sugerido ou validado, contagens e problemas por linha"
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Conferir mapeamento e linhas de planilha de obra",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/obras/importacoes/confirmacao": {
+      "post": {
+        "description": "Exige projeto:importar, obra:gerenciar e insumo:gerenciar. O mesmo conjunto de arquivos por empresa devolve a obra já importada.",
+        "operationId": "confirmar_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoImportacaoObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Obra privada e documentos importados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "obra_id",
+                    "reaproveitada",
+                    "arquivos"
+                  ],
+                  "properties": {
+                    "obra_id": {
+                      "type": "integer"
+                    },
+                    "reaproveitada": {
+                      "type": "boolean"
+                    },
+                    "arquivos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "documento_id",
+                          "aba",
+                          "aprovadas",
+                          "pendentes"
+                        ],
+                        "properties": {
+                          "documento_id": {
+                            "type": "integer"
+                          },
+                          "aba": {
+                            "type": "string"
+                          },
+                          "aprovadas": {
+                            "type": "integer"
+                          },
+                          "pendentes": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Aprovar e importar obra privada",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/planejamento/pedido/{registro_id}": {
+      "get": {
+        "operationId": "obter_pedido_planejamento_pedido__registro_id__get",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoRevisavel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter revisão do pedido",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/pedido/{registro_id}/geracoes/{geracao_id}": {
+      "get": {
+        "operationId": "obter_geracao_planejamento_pedido__registro_id__geracoes__geracao_id__get",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "geracao_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoDeServicos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter geração de serviços",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
       }
     }
   },
