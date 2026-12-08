@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from "react";
 import { botao, campo, card, NaoIdentificado } from "@/components/ui";
 import { TabelaRolavel } from "@/components/TabelaRolavel";
 import type { EdicaoDoItem, FichaDoOrcamento, ItemManualDoOrcamento } from "@/lib/acervo";
+import type { TextoDaCobertura } from "@/lib/cobertura";
 import { NOME_ESTATISTICA } from "@/lib/estatistica";
 import { rotas } from "@/lib/rotas";
 import { casasDaUnidade, formatarMoeda, formatarNumero, lerNumero } from "@/lib/formato";
@@ -46,7 +47,7 @@ type Edicao = { id: string; custo: boolean };
 export function TabelaItens({
   itens,
   precos,
-  total,
+  cobertura,
   idTitulo,
   selecionado,
   aoSelecionar,
@@ -55,7 +56,7 @@ export function TabelaItens({
 }: {
   itens: Item[];
   precos: boolean;
-  total: string | null;
+  cobertura: TextoDaCobertura;
   idTitulo: string;
   selecionado: string | null;
   aoSelecionar: (id: string) => void;
@@ -70,10 +71,7 @@ export function TabelaItens({
     if (pedirEdicao) setEditando({ id: pedirEdicao.id, custo: true });
   }
   const colunas = precos ? 7 : 5;
-  const semCusto = itens.filter((item) => item.custo_unitario === null).length;
-  const avisoSemCusto = semCusto
-    ? `${semCusto} ${semCusto === 1 ? "item sem custo, fora do total" : "itens sem custo, fora do total"}`
-    : null;
+  const tomCobertura = cobertura.estado === "completo" ? "text-muted" : "text-warning";
 
   return (
     <div className="flex flex-col gap-3">
@@ -111,13 +109,13 @@ export function TabelaItens({
         {precos ? (
           <li className={`${card} flex flex-col gap-1 bg-surface-muted/60 p-3`}>
             <p className="flex items-baseline justify-between gap-3">
-              <span className="font-semibold">Custo total</span>
+              <span className="font-semibold">{cobertura.titulo}</span>
               <span className="text-base font-semibold whitespace-nowrap tabular-nums">
-                {total === null ? <NaoIdentificado /> : formatarMoeda(Number(total))}
+                {cobertura.valor ?? <NaoIdentificado />}
               </span>
             </p>
             <p className="text-xs text-muted">Soma dos itens com custo informado</p>
-            {avisoSemCusto ? <p className="text-xs text-warning">{avisoSemCusto}</p> : null}
+            <p className={`text-xs ${tomCobertura}`}>{cobertura.detalhe}</p>
           </li>
         ) : null}
       </ul>
@@ -195,12 +193,12 @@ export function TabelaItens({
             <tfoot className="border-t-2 border-primary/50 bg-primary-soft">
               <tr>
                 <th scope="row" colSpan={5} className="px-3 py-3 text-right font-semibold">
-                  <span className="text-base">Custo total</span>
+                  <span className="text-base">{cobertura.titulo}</span>
                   <span className="mt-0.5 block text-xs font-normal text-muted">Soma dos itens com custo informado</span>
-                  {avisoSemCusto ? <span className="mt-0.5 block text-xs font-normal text-warning">{avisoSemCusto}</span> : null}
+                  <span className={`mt-0.5 block text-xs font-normal ${tomCobertura}`}>{cobertura.detalhe}</span>
                 </th>
                 <td className="px-3 py-3 text-right font-titulo text-xl font-bold whitespace-nowrap tabular-nums [font-stretch:112%]">
-                  {total === null ? <NaoIdentificado /> : formatarMoeda(Number(total))}
+                  {cobertura.valor ?? <NaoIdentificado />}
                 </td>
                 <td className="hidden print:table-cell" />
                 <td className="no-print" />

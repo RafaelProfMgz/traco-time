@@ -6,7 +6,8 @@ import { BYTES_POR_BLOCO, TranscribeStreaming, type ClienteTranscribe } from "./
 
 const CONFIG = { region: "us-east-1", timeoutMs: 5000, ritmo: Infinity };
 
-type Resultados = Array<{ IsPartial?: boolean; Alternatives?: Array<{ Transcript?: string }> }>;
+type Item = { Content?: string; StartTime?: number; EndTime?: number; Confidence?: number; Type?: string };
+type Resultados = Array<{ IsPartial?: boolean; Alternatives?: Array<{ Transcript?: string; Items?: Item[] }> }>;
 
 function cliente(eventos: Resultados[] | Error) {
   const enviados: Array<{ comando: StartStreamTranscriptionCommand; sinal: AbortSignal; blocos: Uint8Array[] }> = [];
@@ -37,9 +38,9 @@ test("envia PCM pt-BR de 16 kHz em blocos de 100 ms e junta só os resultados fi
     [{ IsPartial: false, Alternatives: [{ Transcript: "de 700 metros." }] }, { IsPartial: false, Alternatives: [{ Transcript: "" }] }],
   ]);
   const pcm = Buffer.alloc(BYTES_POR_BLOCO * 2 + 10, 7);
-  const texto = await new TranscribeStreaming(CONFIG, falso).transcrever(pcm);
+  const resposta = await new TranscribeStreaming(CONFIG, falso).transcrever(pcm);
 
-  assert.equal(texto, "Silo metálico de 700 metros.");
+  assert.deepEqual(resposta, { texto: "Silo metálico de 700 metros.", trechos_incertos: [] });
   const [{ comando, sinal, blocos }] = enviados;
   assert.deepEqual(
     [comando.input.LanguageCode, comando.input.MediaEncoding, comando.input.MediaSampleRateHertz],
@@ -53,7 +54,34 @@ test("envia PCM pt-BR de 16 kHz em blocos de 100 ms e junta só os resultados fi
 
 test("sem resultados finais devolve texto vazio para a regra de domínio decidir", async () => {
   const { falso } = cliente([[{ IsPartial: true, Alternatives: [{ Transcript: "a" }] }], []]);
-  assert.equal(await new TranscribeStreaming(CONFIG, falso).transcrever(Buffer.alloc(100)), "");
+  assert.deepEqual(await new TranscribeStreaming(CONFIG, falso).transcrever(Buffer.alloc(100)), { texto: "", trechos_incertos: [] });
+});
+
+test("palavras finais com tempo viram trechos incertos; parciais e pontuação ficam de fora", async () => {
+  const { falso } = cliente([
+    [{ IsPartial: true, Alternatives: [{ Transcript: "laje de quinze", Items: [{ Content: "quinze", StartTime: 0.6, EndTime: 1, Type: "pronunciation" }] }] }],
+    [{
+      IsPartial: false,
+      Alternatives: [{
+        Transcript: "Laje de cinquenta centímetros.",
+        Items: [
+          { Content: "Laje", StartTime: 0, EndTime: 0.4, Confidence: 0.99, Type: "pronunciation" },
+          { Content: "de", StartTime: 0.4, EndTime: 0.5, Confidence: 0.98, Type: "pronunciation" },
+          { Content: "cinquenta", StartTime: 0.5, EndTime: 1.1, Confidence: 0.91, Type: "pronunciation" },
+          { Content: "centímetros", StartTime: 1.1, EndTime: 1.8, Confidence: 0.42, Type: "pronunciation" },
+          { Content: ".", Confidence: 0, Type: "punctuation" },
+        ],
+      }],
+    }],
+  ]);
+  const resposta = await new TranscribeStreaming(CONFIG, falso).transcrever(Buffer.alloc(100));
+  assert.deepEqual(resposta, {
+    texto: "Laje de cinquenta centímetros.",
+    trechos_incertos: [
+      { texto: "cinquenta", inicio_s: 0.5, fim_s: 1.1, motivo: "numero_ambiguo" },
+      { texto: "centímetros", inicio_s: 1.1, fim_s: 1.8, motivo: "baixa_confianca" },
+    ],
+  });
 });
 
 test("falha do SDK vira TranscricaoIndisponivel sem expor a causa", async () => {

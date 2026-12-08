@@ -3,7 +3,8 @@
 import { Fragment, useState } from "react";
 import { AvisoHistorico, card, Fonte, NaoIdentificado, Valor } from "@/components/ui";
 import { casasDaTaxa, casasDaUnidade, formatarMoeda } from "@/lib/formato";
-import type { Material, ResumoEstatistico } from "@/lib/tipos";
+import { indicadorDaObra } from "@/lib/materiais";
+import type { IndicadoresDoQuadro, Material, ResumoEstatistico } from "@/lib/tipos";
 import { TabelaRolavel } from "@/components/TabelaRolavel";
 
 function Moeda({ valor }: { valor: number | null | undefined }) {
@@ -16,8 +17,47 @@ function Moda({ r, unidade, casas }: { r: ResumoEstatistico; unidade?: string; c
   return <Valor valor={r.moda} unidade={unidade} casas={casas} />;
 }
 
+function Motivo({ texto }: { texto: string }) {
+  return <span className="text-xs text-muted">{texto}</span>;
+}
+
+/** Indicador histórico do material, lido da API: só existe com denominador pertinente ao serviço. */
+function Indicador({ m, indicadores }: { m: Material; indicadores: IndicadoresDoQuadro }) {
+  if (indicadores.estado === "carregando") return <Motivo texto="calculando…" />;
+  if (indicadores.estado === "indisponivel") return <Motivo texto="indicador indisponível" />;
+  const i = indicadores.porChave.get(m.chave);
+  if (!i) return <NaoIdentificado />;
+  if (i.indicador === null || !i.unidade_indicador) return <Motivo texto={i.motivo ?? "sem indicador"} />;
+  return (
+    <span className="inline-flex flex-col items-end">
+      <Valor valor={Number(i.indicador)} unidade={i.unidade_indicador} casas={casasDaTaxa(m.unidade)} />
+      <span className="text-xs text-muted">
+        n = {i.amostra}
+        {i.dispersao ? ` · ${Number(i.dispersao.minimo).toLocaleString("pt-BR")} a ${Number(i.dispersao.maximo).toLocaleString("pt-BR")}` : ""}
+      </span>
+    </span>
+  );
+}
+
+function IndicadorDaObra({ m, obraId, indicadores }: { m: Material; obraId: string; indicadores: IndicadoresDoQuadro }) {
+  if (indicadores.estado !== "pronto") return null;
+  const i = indicadores.porChave.get(m.chave);
+  const daObra = i ? indicadorDaObra(i, obraId) : null;
+  if (!i || !daObra) return <span className="text-xs text-muted">—</span>;
+  if (daObra.valor === null) return <Motivo texto={daObra.motivo} />;
+  return <Valor valor={daObra.valor} unidade={i.unidade_indicador ?? undefined} casas={casasDaTaxa(m.unidade)} />;
+}
+
 /** Histórico de materiais dos semelhantes (M11) com estatísticas (M12). */
-export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Material[]; comAviso?: boolean }) {
+export function QuadroMateriais({
+  materiais,
+  indicadores,
+  comAviso = true,
+}: {
+  materiais: Material[];
+  indicadores: IndicadoresDoQuadro;
+  comAviso?: boolean;
+}) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [todosNoCelular, setTodosNoCelular] = useState(false);
   const [estatisticas, setEstatisticas] = useState(false);
@@ -80,9 +120,9 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
               <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-sm">
                 <dt className="text-muted">Quantidade típica</dt>
                 <dd className="text-right"><Valor valor={m.quantidade.mediana} unidade={m.unidade} casas={casas} /></dd>
-                <dt className="text-muted">Quantidade por m² construído</dt>
+                <dt className="text-muted">Indicador histórico</dt>
                 <dd className="text-right">
-                  {m.taxaM2 ? <Valor valor={m.taxaM2.mediana} unidade={`${m.unidade}/m²`} casas={casasDaTaxa(m.unidade)} /> : <NaoIdentificado />}
+                  <Indicador m={m} indicadores={indicadores} />
                 </dd>
                 <dt className="text-muted">Custo típico</dt>
                 <dd className="text-right">{m.custo ? <Moeda valor={m.custo.mediana} /> : <NaoIdentificado />}</dd>
@@ -115,7 +155,7 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
                       </p>
                       <p className="flex flex-wrap justify-between gap-x-3">
                         <Valor valor={u.quantidade} unidade={m.unidade} casas={casas} />
-                        <Valor valor={u.taxaM2} unidade={`${m.unidade}/m²`} casas={casasDaTaxa(m.unidade)} />
+                        <IndicadorDaObra m={m} obraId={u.obraId} indicadores={indicadores} />
                         <span>
                           <Moeda valor={u.custoUnitario} />
                           {u.custoUnitario !== null && u.ano !== null ? <span className="text-xs text-muted"> ({u.ano})</span> : null}
@@ -148,7 +188,7 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
               <th className="h-10 px-3 font-medium">Material</th>
               <th className="h-10 px-3 text-right font-medium">Obras</th>
               <th className="h-10 px-3 text-right font-medium">Quantidade típica</th>
-              <th className="h-10 px-3 text-right font-medium">Quantidade por m² construído</th>
+              <th className="h-10 px-3 text-right font-medium">Indicador histórico</th>
               <th className="h-10 px-3 text-right font-medium">Custo típico</th>
               <th className="h-10 px-3 text-right font-medium">Faixa de custo</th>
               {estatisticas ? (
@@ -189,11 +229,7 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
                       <Valor valor={m.quantidade.mediana} unidade={m.unidade} casas={casas} />
                     </td>
                     <td className="h-10 px-3 text-right">
-                      {m.taxaM2 ? (
-                        <Valor valor={m.taxaM2.mediana} unidade={`${m.unidade}/m²`} casas={casasDaTaxa(m.unidade)} />
-                      ) : (
-                        <NaoIdentificado />
-                      )}
+                      <Indicador m={m} indicadores={indicadores} />
                     </td>
                     <td className="h-10 px-3 text-right">{m.custo ? <Moeda valor={m.custo.mediana} /> : <NaoIdentificado />}</td>
                     <td className="h-10 px-3 text-right whitespace-nowrap">
@@ -233,7 +269,7 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
                               <th className="px-2 py-1 font-medium">Obra</th>
                               <th className="px-2 py-1 font-medium">Como está na planilha</th>
                               <th className="px-2 py-1 text-right font-medium">Quantidade</th>
-                              <th className="px-2 py-1 text-right font-medium">Quantidade por m² construído</th>
+                              <th className="px-2 py-1 text-right font-medium">Indicador da obra</th>
                               <th className="px-2 py-1 text-right font-medium">Custo unit.</th>
                               <th className="px-2 py-1 font-medium">Origem</th>
                             </tr>
@@ -253,7 +289,7 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
                                   <Valor valor={u.quantidade} unidade={m.unidade} casas={casas} />
                                 </td>
                                 <td className="px-2 py-1.5 text-right">
-                                  <Valor valor={u.taxaM2} unidade={`${m.unidade}/m²`} casas={casasDaTaxa(m.unidade)} />
+                                  <IndicadorDaObra m={m} obraId={u.obraId} indicadores={indicadores} />
                                 </td>
                                 <td className="px-2 py-1.5 text-right">
                                   <Moeda valor={u.custoUnitario} />
@@ -279,7 +315,8 @@ export function QuadroMateriais({ materiais, comAviso = true }: { materiais: Mat
       </TabelaRolavel>
       <p className="text-xs text-muted">
         Custos sem correção monetária: o ano de cada custo aparece no detalhe do material. A moda compara
-        quantidades com 2 casas e custos ao centavo.
+        quantidades com 2 casas e custos ao centavo. O indicador histórico só existe com um denominador pertinente
+        ao serviço (área de piso, volume de concreto ou número de peças); custo fixo de mobilização não é extrapolado.
       </p>
     </div>
   );

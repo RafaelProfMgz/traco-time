@@ -1,7 +1,7 @@
 import {
-  ReferenciaSinapiAusente, validarBusca, validarComposicao,
-  type ComposicaoAberta, type ParametrosBusca, type ParametrosComposicao, type Referencia, type ReferenciaValida,
-  type ResultadoBusca,
+  ReferenciaSinapiAusente, validarBusca, validarCodigos, validarComposicao,
+  type ComposicaoAberta, type ParametrosBusca, type ParametrosCodigos, type ParametrosComposicao, type Referencia,
+  type ReferenciaValida, type ResultadoBusca,
 } from "../domain/sinapi";
 import type { ChaveReferencia, SinapiDados } from "./portas";
 
@@ -12,6 +12,15 @@ export class SinapiService {
     const busca = validarBusca(parametros);
     const referencia = await this.resolver(busca.referencia);
     const itens = await this.dados.buscar(chave(referencia), busca.tipo, busca.criterio, busca.limite);
+    return { referencia, itens };
+  }
+
+  /** Itens com esses códigos na referência mais recente até `ate`. Sem nenhuma até lá lança `ReferenciaSinapiAusente`. */
+  async consultarCodigos(parametros: ParametrosCodigos): Promise<ResultadoBusca> {
+    const { uf, regime, ate, codigos } = validarCodigos(parametros);
+    const referencia = await this.dados.referenciaAte(uf, regime, ate);
+    if (!referencia) throw new ReferenciaSinapiAusente(uf, regime, ate);
+    const itens = codigos.length ? await this.dados.porCodigos(chave(referencia), codigos) : [];
     return { referencia, itens };
   }
 

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { montarWav } from "./wav.dobles";
-import { DURACAO_MAXIMA_S, extrairPcm, MENSAGEM_AUDIO_LONGO, MENSAGEM_SEM_AUDIO, MENSAGEM_WAV_INVALIDO } from "./audio";
+import {
+  DURACAO_MAXIMA_S, extrairPcm, formatoDoAudio, MENSAGEM_AUDIO_LONGO, MENSAGEM_FORMATO_AUDIO, MENSAGEM_SEM_AUDIO, MENSAGEM_WAV_INVALIDO,
+  validarPcm,
+} from "./audio";
 import { ArquivoInvalido } from "./pedido";
 
 const recusa = (mensagem: string) => (erro: unknown) => erro instanceof ArquivoInvalido && erro.message === mensagem;
@@ -49,4 +52,24 @@ test("5 minutos exatos passam e 1 amostra a mais é recusada", () => {
   const limite = DURACAO_MAXIMA_S * 16_000 * 2;
   assert.equal(extrairPcm(montarWav(limite)).length, limite);
   assert.throws(() => extrairPcm(montarWav(limite + 2)), recusa(MENSAGEM_AUDIO_LONGO));
+});
+
+test("o formato do áudio sai do conteúdo, não do nome", () => {
+  assert.equal(formatoDoAudio(montarWav(4)), ".wav");
+  assert.equal(formatoDoAudio(montarWav(4, { canais: 2 })), ".wav");
+  assert.equal(formatoDoAudio(Buffer.from("ID3\x04\x00\x00", "latin1")), ".mp3");
+  assert.equal(formatoDoAudio(Buffer.from([0xff, 0xf3, 0x40, 0xc4])), ".mp3");
+  assert.equal(formatoDoAudio(Buffer.from("\x00\x00\x00\x1cftypM4A ", "latin1")), ".m4a");
+  assert.equal(formatoDoAudio(Buffer.from("OggS\x00\x02", "latin1")), ".ogg");
+  for (const outro of [Buffer.alloc(0), Buffer.from([0xff]), Buffer.from("\x1aE\xdf\xa3 webm", "latin1"), Buffer.from("%PDF-1.7")]) {
+    assert.throws(() => formatoDoAudio(outro), recusa(MENSAGEM_FORMATO_AUDIO));
+  }
+});
+
+test("PCM do conversor: amostra incompleta sai, vazio e acima de 5 minutos são recusados", () => {
+  assert.deepEqual(validarPcm(Buffer.from([1, 0, 2])), Buffer.from([1, 0]));
+  assert.throws(() => validarPcm(Buffer.from([1])), recusa(MENSAGEM_SEM_AUDIO));
+  const limite = DURACAO_MAXIMA_S * 16_000 * 2;
+  assert.equal(validarPcm(Buffer.alloc(limite)).length, limite);
+  assert.throws(() => validarPcm(Buffer.alloc(limite + 2)), recusa(MENSAGEM_AUDIO_LONGO));
 });

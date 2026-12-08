@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiErro, chamarApi, consultarAcervo } from "@/lib/api";
+import type { PoliticaDePreco } from "@/lib/politica-preco";
 
 export type ObraDoAcervo = {
   id: number;
@@ -59,6 +60,10 @@ type ObraDeReferencia = { obra_id: number; obra_nome: string };
 export type FichaDoOrcamento = OrcamentoDoAcervo & {
   pedido_texto: string | null;
   observacao: string | null;
+  /** Hex de 64 caracteres; vai em `rascunho_versao` ao emitir a revisão. */
+  rascunho_versao?: string;
+  /** Política de preço atual da empresa, aplicada aos cálculos novos. */
+  politica_preco?: PoliticaDePreco;
   referencias: (ObraDeReferencia & { similaridade: string | null })[];
   itens: {
     id: string;

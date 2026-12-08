@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from processamento import leitura, main
+from processamento import leitura, main, ocr
 from tests.conftest import pdf, xlsx
 
 
@@ -16,17 +16,29 @@ def test_health(client):
 
 
 def test_texto_de_txt_csv_xlsx_e_pdf(client):
+    sem_paginas = {"paginas": None, "avisos": []}
     assert enviar_arquivo(client, "p.txt", "Silo de 700 m²".encode()).json() == {
-        "texto": "Silo de 700 m²"
+        "texto": "Silo de 700 m²",
+        **sem_paginas,
     }
-    assert enviar_arquivo(client, "i.csv", b"a;b\n1;2\n").json() == {"texto": "a | b\n1 | 2"}
+    assert enviar_arquivo(client, "i.csv", b"a;b\n1;2\n").json() == {
+        "texto": "a | b\n1 | 2",
+        **sem_paginas,
+    }
     planilha = xlsx({"Pedido": [["Área", 4800], ["Capacidade", "60 mil t"]]})
     assert enviar_arquivo(client, "p.xlsx", planilha).json() == {
-        "texto": "## Aba Pedido\nÁrea | 4800\nCapacidade | 60 mil t"
+        "texto": "## Aba Pedido\nÁrea | 4800\nCapacidade | 60 mil t",
+        **sem_paginas,
     }
     resposta = enviar_arquivo(client, "p.pdf", pdf([["Armazém graneleiro"]]))
     assert resposta.status_code == 200
-    assert resposta.json() == {"texto": "Armazém graneleiro"}
+    assert resposta.json() == {
+        "texto": "Armazém graneleiro",
+        "paginas": [
+            {"numero": 1, "texto": "Armazém graneleiro", "fonte": "nativo", "confianca": None}
+        ],
+        "avisos": [],
+    }
 
 
 @pytest.mark.parametrize(
@@ -69,8 +81,13 @@ def test_corpo_acima_do_limite_devolve_413(client, monkeypatch):
 def test_servico_nao_tem_acesso_a_banco_firebase_ou_s3():
     projeto = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
     dependencias = " ".join(projeto["project"]["dependencies"]).lower()
-    for proibido in ("boto", "psycopg", "sqlalchemy", "asyncpg", "firebase", "google-cloud"):
+    for proibido in ("psycopg", "sqlalchemy", "asyncpg", "firebase", "google-cloud"):
         assert proibido not in dependencias
     codigo = Path(main.__file__).read_text() + Path(leitura.__file__).read_text()
     for proibido in ("boto3", "psycopg", "sqlalchemy", "firebase_admin"):
         assert proibido not in codigo
+    # O boto3 só existe para o Textract (OCR opcional), num único ponto.
+    codigo_ocr = Path(ocr.__file__).read_text()
+    assert codigo_ocr.count("boto3.client(") == 1
+    assert 'boto3.client(\n        "textract",' in codigo_ocr
+    assert "s3" not in codigo_ocr.lower().replace("boto3", "")

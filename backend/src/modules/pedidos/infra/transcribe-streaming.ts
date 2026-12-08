@@ -1,7 +1,8 @@
 import { StartStreamTranscriptionCommand, TranscribeStreamingClient } from "@aws-sdk/client-transcribe-streaming";
 import { logger } from "../../../infra/logging/log";
-import type { Transcritor } from "../application/portas";
+import type { Transcricao, Transcritor } from "../application/portas";
 import { TAXA_AMOSTRAGEM } from "../domain/audio";
+import { trechosIncertos, type PalavraReconhecida } from "../domain/incertezas";
 import { TranscricaoIndisponivel } from "../domain/pedido";
 
 /** 100 ms de PCM 16 kHz, 16 bits: a AWS recomenda blocos de 50 a 200 ms. */
@@ -18,9 +19,17 @@ interface EventoDeAudio {
   AudioEvent: { AudioChunk: Uint8Array };
 }
 
+interface ItemDaTranscricao {
+  Content?: string;
+  StartTime?: number;
+  EndTime?: number;
+  Confidence?: number;
+  Type?: string;
+}
+
 interface ResultadoDaTranscricao {
   IsPartial?: boolean;
-  Alternatives?: Array<{ Transcript?: string }>;
+  Alternatives?: Array<{ Transcript?: string; Items?: ItemDaTranscricao[] }>;
 }
 
 /** Parte do cliente do SDK que o adaptador usa; os testes entregam um cliente falso. */
@@ -68,7 +77,7 @@ export class TranscribeStreaming implements Transcritor {
     this.cliente = cliente;
   }
 
-  async transcrever(pcm: Buffer): Promise<string> {
+  async transcrever(pcm: Buffer): Promise<Transcricao> {
     const inicio = performance.now();
     const controle = new AbortController();
     const prazo = setTimeout(() => controle.abort(new DOMException("Prazo esgotado", "TimeoutError")), this.config.timeoutMs);
@@ -81,13 +90,20 @@ export class TranscribeStreaming implements Transcritor {
       });
       const resposta = await this.obterCliente().send(comando, { abortSignal: controle.signal });
       const trechos: string[] = [];
+      const palavras: PalavraReconhecida[] = [];
       for await (const evento of resposta.TranscriptResultStream ?? []) {
         for (const resultado of evento.TranscriptEvent?.Transcript?.Results ?? []) {
-          const texto = resultado.IsPartial ? undefined : resultado.Alternatives?.[0]?.Transcript?.trim();
+          if (resultado.IsPartial) continue;
+          const alternativa = resultado.Alternatives?.[0];
+          const texto = alternativa?.Transcript?.trim();
           if (texto) trechos.push(texto);
+          for (const item of alternativa?.Items ?? []) {
+            if (item.Type === "punctuation" || !item.Content) continue;
+            palavras.push({ texto: item.Content, inicio_s: item.StartTime, fim_s: item.EndTime, confianca: item.Confidence });
+          }
         }
       }
-      return trechos.join(" ");
+      return { texto: trechos.join(" "), trechos_incertos: trechosIncertos(palavras) };
     } catch (erro) {
       controle.abort();
       logger.warn({

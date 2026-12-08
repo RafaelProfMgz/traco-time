@@ -16,10 +16,12 @@ export function lerRascunhoBruto(): string | null {
   }
 }
 
-export function resumirRascunho(bruto: string | null): ResumoDoRascunho | null {
-  if (!bruto) return null;
+/** Resumo do rascunho da empresa ativa; rascunho de outra empresa não aparece. */
+export function resumirRascunho(bruto: string | null, empresa: string | undefined): ResumoDoRascunho | null {
+  if (!bruto || !empresa) return null;
   try {
-    const dados = JSON.parse(bruto) as { turnos?: { pedido?: string; tipo?: string }[]; texto?: string };
+    const dados = JSON.parse(bruto) as { empresa?: string; turnos?: { pedido?: string; tipo?: string }[]; texto?: string };
+    if (dados.empresa !== empresa) return null;
     const turnos = dados.turnos ?? [];
     const pedido = (dados.texto?.trim() || [...turnos].reverse().find((t) => t.pedido)?.pedido || "").trim();
     if (!turnos.length && !pedido) return null;

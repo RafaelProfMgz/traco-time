@@ -12,6 +12,8 @@ import {
   DialogTrigger,
 } from "@/components/shadcn/dialog";
 import { Alerta, botao, campo, card, NaoIdentificado } from "@/components/ui";
+import { linhasDoCalculo, type CalculoDeServicos } from "@/lib/calculo";
+import { coberturaDasLinhas, decimalDoMontador, textoDaCobertura } from "@/lib/cobertura";
 import { NOME_ESTATISTICA, valorDaEstatistica } from "@/lib/estatistica";
 import { casasDaUnidade, formatarMoeda, formatarNumero, lerNumero } from "@/lib/formato";
 import type { Estatistica, ItemOrcamento, Material } from "@/lib/tipos";
@@ -25,7 +27,8 @@ type Ajuste = {
   custoTexto?: string;
 };
 
-export type RascunhoOrcamento = { nome: string; ajustes: Record<string, Ajuste> };
+/** `servicos`: cálculo de serviços levado ao rascunho (E3), um por `geracao_id`. */
+export type RascunhoOrcamento = { nome: string; ajustes: Record<string, Ajuste>; servicos?: CalculoDeServicos | null };
 
 const PADRAO: Ajuste = { incluir: true, estQtd: "mediana", estCusto: "mediana" };
 const ESTATISTICAS: Estatistica[] = ["mediana", "media", "moda"];
@@ -121,8 +124,16 @@ export function MontadorOrcamento({
   const incluidas = linhas.filter((l) => l.aj.incluir);
   const qtdInvalidas = incluidas.filter((l) => l.qtd === null);
   const custoInvalidos = incluidas.filter((l) => custoDigitadoInvalido(l.aj.custoTexto));
-  const total = incluidas.reduce((s, l) => s + (l.qtd ?? 0) * (l.custo ?? 0), 0);
-  const semCusto = incluidas.filter((l) => l.custo === null).length;
+  const calculadas = rascunho.servicos ? linhasDoCalculo(rascunho.servicos) : [];
+  const calculadasValidas = calculadas.filter((linha) => linha.quantidade !== null && linha.unidade);
+  const temLinhas = materiais.length > 0 || calculadas.length > 0;
+  const cobertura = textoDaCobertura(
+    coberturaDasLinhas([
+      ...incluidas.map((l) => ({ quantidade: decimalDoMontador(l.qtd), custoUnitario: decimalDoMontador(l.custo) })),
+      ...calculadas,
+    ]),
+  );
+  const tomPendencia = cobertura.estado === "completo" ? "text-muted" : "text-warning";
 
   function validarSalvamento(e: MouseEvent<HTMLButtonElement>) {
     if (!nome.trim()) {
@@ -131,7 +142,7 @@ export function MontadorOrcamento({
       focarCampo(campoNome.current);
       return;
     }
-    if (incluidas.length === 0) {
+    if (incluidas.length === 0 && calculadasValidas.length === 0) {
       e.preventDefault();
       setErro("Inclua pelo menos um item.");
       return;
@@ -181,20 +192,21 @@ export function MontadorOrcamento({
         className="@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6"
       >
         {children}
+        {temLinhas ? (
+          <div className="flex w-full max-w-md flex-col gap-1">
+            <label htmlFor="nome-orcamento" className="font-medium">Nome do orçamento</label>
+            <input
+              id="nome-orcamento"
+              ref={campoNome}
+              value={nome}
+              onChange={(e) => aoMudarRascunho({ ...rascunho, nome: e.target.value })}
+              aria-invalid={!nome.trim() && Boolean(erro)}
+              aria-describedby={!nome.trim() && erro ? "erro-orcamento" : undefined}
+              className={`${campo} h-11`}
+            />
+          </div>
+        ) : null}
         {materiais.length > 0 ? (
-          <>
-            <div className="flex w-full max-w-md flex-col gap-1">
-              <label htmlFor="nome-orcamento" className="font-medium">Nome do orçamento</label>
-              <input
-                id="nome-orcamento"
-                ref={campoNome}
-                value={nome}
-                onChange={(e) => aoMudarRascunho({ ...rascunho, nome: e.target.value })}
-                aria-invalid={!nome.trim() && Boolean(erro)}
-                aria-describedby={!nome.trim() && erro ? "erro-orcamento" : undefined}
-                className={`${campo} h-11`}
-              />
-            </div>
             <div className={`${card} overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-surface-muted px-3 py-2">
                 <div className="flex items-center gap-2">
@@ -399,7 +411,6 @@ export function MontadorOrcamento({
                 })}
               </ul>
             </div>
-          </>
         ) : null}
       </div>
 
@@ -410,20 +421,18 @@ export function MontadorOrcamento({
           ) : null}
           {erro ? <p id="erro-orcamento" role="alert" className="mb-2 text-sm text-danger">{erro}</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            {materiais.length > 0 ? (
+            {temLinhas ? (
               <div>
-                <p className="text-xs text-muted">
-                  Total estimado · {incluidas.length} {incluidas.length === 1 ? "item" : "itens"}
-                </p>
-                <p className="text-xl font-semibold tabular-nums sm:text-2xl">{formatarMoeda(total)}</p>
-                {semCusto ? <p className="text-xs text-warning">{semCusto} sem custo identificado, fora do total</p> : null}
+                <p className="text-xs text-muted">{cobertura.titulo}</p>
+                {cobertura.valor ? <p className="text-xl font-semibold tabular-nums sm:text-2xl">{cobertura.valor}</p> : null}
+                <p className={`text-xs ${tomPendencia}`}>{cobertura.detalhe}</p>
               </div>
             ) : null}
             <DialogTrigger asChild>
               <button
                 type="button"
                 onClick={validarSalvamento}
-                disabled={salvando || materiais.length === 0}
+                disabled={salvando || (materiais.length === 0 && calculadasValidas.length === 0)}
                 className={`${botao.primario} ml-auto h-11`}
               >
                 {salvando ? "Salvando…" : "Salvar orçamento"}
@@ -448,12 +457,18 @@ export function MontadorOrcamento({
               Salvar o orçamento <strong>{nome.trim()}</strong>?
             </DialogDescription>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-              <dt className="text-muted">Total estimado</dt>
-              <dd className="text-right font-semibold tabular-nums">{formatarMoeda(total)}</dd>
+              <dt className="text-muted">{cobertura.titulo}</dt>
+              <dd className="text-right font-semibold tabular-nums">{cobertura.valor ?? <NaoIdentificado />}</dd>
               <dt className="text-muted">Itens</dt>
-              <dd className="text-right tabular-nums">{incluidas.length}</dd>
-              <dt className="text-muted">Itens sem custo</dt>
-              <dd className={`text-right tabular-nums ${semCusto ? "text-warning" : ""}`}>{semCusto}</dd>
+              <dd className="text-right tabular-nums">{incluidas.length + calculadasValidas.length}</dd>
+              {rascunho.servicos ? (
+                <>
+                  <dt className="text-muted">Serviços calculados</dt>
+                  <dd className="text-right tabular-nums">{rascunho.servicos.servicos.length}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted">Cobertura de preço</dt>
+              <dd className={`text-right tabular-nums ${tomPendencia}`}>{cobertura.detalhe}</dd>
             </dl>
           </DialogHeader>
           <DialogFooter>

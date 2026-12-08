@@ -27,14 +27,17 @@ import {
   type SituacaoDoOrcamento,
 } from "@/lib/acervo";
 import { consultarAcervo } from "@/lib/api";
+import { coberturaDasLinhas, textoDaCobertura } from "@/lib/cobertura";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
-import { formatarData, formatarMoeda } from "@/lib/formato";
+import { formatarData } from "@/lib/formato";
+import { resumoDaPolitica } from "@/lib/politica-preco";
 import { rotas } from "@/lib/rotas";
 import { Logo } from "@/components/Logo";
 import { FraseGuia } from "@/components/guia/FraseGuia";
 import { LinhaDeCota } from "@/components/guia/LinhaDeCota";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { OrigemDoPreco } from "./OrigemDoPreco";
+import { RevisoesDoOrcamento } from "./RevisoesDoOrcamento";
 import { TabelaItens, type Item } from "./TabelaItens";
 import "./impressao.css";
 
@@ -74,6 +77,12 @@ function fraseGuia(orcamento: FichaDoOrcamento, semCusto: number, primeiro: Item
     recusado: "O cliente recusou a proposta.",
   };
   return { titulo: titulos[orcamento.status] ?? "Orçamento aberto.", texto: quem };
+}
+
+/** Cobertura das linhas salvas; o total gravado prevalece, inclusive em orçamentos legados. */
+function coberturaDoOrcamento(orcamento: FichaDoOrcamento) {
+  const linhas = orcamento.itens.map((item) => ({ quantidade: item.quantidade, custoUnitario: item.custo_unitario }));
+  return textoDaCobertura(coberturaDasLinhas(linhas, orcamento.total));
 }
 
 function mensagemDeErro(causa: unknown) {
@@ -124,6 +133,7 @@ export function FichaOrcamento({
   const semCusto = orcamento.itens.filter((item) => item.custo_unitario === null).length;
   const primeiroSemCusto = precos ? orcamento.itens.find((item) => item.custo_unitario === null) : undefined;
   const selecionado = orcamento.itens.find((item) => item.id === selecionadoId) ?? null;
+  const cobertura = coberturaDoOrcamento(orcamento);
   const empresaId = empresa.id;
 
   /** Executa uma alteração, atualiza a ficha e anuncia o resultado. Devolve se deu certo. */
@@ -196,13 +206,11 @@ export function FichaOrcamento({
         <h2 id="titulo-resumo" className="sr-only">Resumo</h2>
         <dl className={`${card} grid grid-cols-2 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1 sm:grid-cols-3 ${precos ? "lg:grid-cols-[auto_repeat(4,minmax(0,1fr))] print:grid-cols-4" : "lg:grid-cols-4 print:grid-cols-3"}`}>
           {precos ? (
-            <Dado rotulo="Custo total" destaque>
-              {orcamento.total === null ? <NaoIdentificado /> : formatarMoeda(Number(orcamento.total))}
-              {orcamento.total === null || semCusto ? (
-                <span className="mt-0.5 block text-xs font-normal text-muted">
-                  {semCusto} {semCusto === 1 ? "item sem custo, fora do total" : "itens sem custo, fora do total"}
-                </span>
-              ) : null}
+            <Dado rotulo={cobertura.titulo} destaque>
+              {cobertura.valor ?? <NaoIdentificado />}
+              <span className={`mt-0.5 block text-xs font-normal ${cobertura.estado === "completo" ? "text-muted" : "text-warning"}`}>
+                {cobertura.detalhe}
+              </span>
             </Dado>
           ) : null}
           <Dado rotulo="Cliente"><Texto valor={orcamento.cliente} /></Dado>
@@ -214,21 +222,27 @@ export function FichaOrcamento({
             <span className={`tabular-nums ${semCusto ? "text-warning" : ""}`}>{semCusto}</span>
           </Dado>
         </dl>
+        {orcamento.politica_preco ? (
+          <p className="mt-2 text-xs text-muted">Ordem das fontes de preço: {resumoDaPolitica(orcamento.politica_preco)}.</p>
+        ) : null}
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 2xl:grid-cols-[minmax(0,1fr)_clamp(300px,22vw,400px)] 2xl:items-start print:order-2 print:block">
         <section aria-labelledby="titulo-itens" className="secao-itens flex flex-col gap-3">
           <h2 id="titulo-itens" className="flex flex-wrap items-baseline gap-x-3 text-xl font-bold">
             Itens <span className="text-sm font-normal text-muted">{orcamento.itens.length}</span>
-            {precos && orcamento.total !== null ? (
-              <span className="ml-auto text-base font-semibold tabular-nums text-foreground">{formatarMoeda(Number(orcamento.total))}</span>
+            {precos && cobertura.valor !== null ? (
+              <span className="ml-auto text-base font-semibold tabular-nums text-foreground">
+                <span className={cobertura.estado === "completo" ? "sr-only" : "text-sm font-normal text-muted"}>{cobertura.titulo} </span>
+                {cobertura.valor}
+              </span>
             ) : null}
           </h2>
           {orcamento.itens.length ? <AvisoHistorico compacto /> : null}
           {precos && semCusto ? (
             <div className="no-print">
             <Alerta tom="warning" titulo={`${semCusto} ${semCusto === 1 ? "item está" : "itens estão"} sem custo unitário`}>
-              <p>O custo total desses itens aparece como não identificado e eles não entram no custo total do orçamento.</p>
+              <p>O custo total desses itens aparece como não identificado e eles ficam fora do subtotal conhecido.</p>
             </Alerta>
             </div>
           ) : null}
@@ -236,7 +250,7 @@ export function FichaOrcamento({
             idTitulo="titulo-itens"
             itens={orcamento.itens}
             precos={precos}
-            total={orcamento.total}
+            cobertura={cobertura}
             ocupado={ocupado}
             aoEditar={(itemId, dados) =>
               salvar(() => editarItemDoOrcamento(empresaId, orcamento.id, itemId, dados), "Item atualizado.")
@@ -251,8 +265,10 @@ export function FichaOrcamento({
           />
         </section>
 
-        <OrigemDoPreco item={selecionado} precos={precos} total={orcamento.total} />
+        <OrigemDoPreco item={selecionado} precos={precos} cobertura={cobertura} />
       </div>
+
+      <RevisoesDoOrcamento orcamento={orcamento} empresa={empresa} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:order-1">
         <Pedido orcamento={orcamento} ocupado={ocupado} aoAlterar={alterar} />
@@ -413,7 +429,7 @@ function resumoTexto(orcamento: FichaDoOrcamento) {
   if (orcamento.cliente) linhas.push(`Cliente: ${orcamento.cliente}`);
   linhas.push(`Itens: ${orcamento.itens.length}`);
   if (orcamento.pode_ver_precos) {
-    linhas.push(`Custo total: ${orcamento.total === null ? "não identificado" : formatarMoeda(Number(orcamento.total))}`);
+    linhas.push(coberturaDoOrcamento(orcamento).completo.replace(/\u00a0/g, " "));
   }
   linhas.push(`Situação: ${rotuloStatus(orcamento.status)}`);
   linhas.push(window.location.href);

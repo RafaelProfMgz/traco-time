@@ -2,9 +2,10 @@ import {
   erro, faltando, lerBooleano, lerDecimal, lerInteiro, lerLista, lerLiteral, lerTexto,
   type Falha, type Loc, type RegrasDecimal, type RegrasTexto, type Resultado,
 } from "../../../../infra/http/pydantic";
+import { UUID, VERSAO_DO_RASCUNHO } from "./revisoes.schema";
 import {
   aparaPydantic, ESTATISTICAS, STATUS_ORCAMENTO, type ItemEdicao, type ItemManual, type ItemNovo,
-  type OrcamentoEdicao, type OrcamentoNovo, type ReferenciaNova,
+  type OrcamentoEdicao, type OrcamentoNovo, type ReferenciaComumNova, type ReferenciaNova,
 } from "../../domain/orcamento";
 
 export type Leitura<T> = { ok: true; valor: T } | { ok: false; detail: object[] };
@@ -121,6 +122,15 @@ function lerReferencia(input: unknown, loc: Loc, falhas: object[]): ReferenciaNo
   return valores && falhas.length === antes ? valores as unknown as ReferenciaNova : undefined;
 }
 
+function lerReferenciaComum(input: unknown, loc: Loc, falhas: object[]): ReferenciaComumNova | undefined {
+  const antes = falhas.length;
+  const valores = lerModelo(input, loc, [
+    { nome: "modelo_versao_id", ler: inteiro({ gt: 0, le: Number.MAX_SAFE_INTEGER }), obrigatorio: true },
+    { nome: "similaridade", ler: decimal({ ge: 0, le: 100 }), obrigatorio: true },
+  ], falhas);
+  return valores && falhas.length === antes ? valores as unknown as ReferenciaComumNova : undefined;
+}
+
 export function lerOrcamentoNovo(input: unknown): Leitura<OrcamentoNovo> {
   return corpo(input, (entrada, falhas) => {
     const loc: Loc = ["body"];
@@ -128,6 +138,12 @@ export function lerOrcamentoNovo(input: unknown): Leitura<OrcamentoNovo> {
       { nome: "titulo", ler: texto(TEXTO_OBRIGATORIO(200)), obrigatorio: true },
       { nome: "pedido_texto", ler: texto({ maxLength: 20_000 }), obrigatorio: true },
       { nome: "pedido_md", ler: texto({ maxLength: 20_000 }), anulavel: true, padrao: () => null },
+      { nome: "pedido_registro_id", ler: texto({ pattern: VERSAO_DO_RASCUNHO }) },
+      { nome: "geracao_id", ler: texto({ pattern: VERSAO_DO_RASCUNHO }) },
+      { nome: "chave_idempotencia", ler: (valor) => {
+        const lido = lerTexto(valor, { pattern: UUID });
+        return lido.ok ? { ok: true, value: lido.value.toLowerCase() } : lido;
+      } },
     ], falhas);
     if (!valores) return undefined;
     const bruto = entrada as Record<string, unknown>;
@@ -135,10 +151,16 @@ export function lerOrcamentoNovo(input: unknown): Leitura<OrcamentoNovo> {
       ? lerItens(bruto.referencias, [...loc, "referencias"], { maxLength: 50 }, falhas,
         (item, caminho) => lerReferencia(item, caminho, falhas))
       : [];
+    const comuns = Object.hasOwn(bruto, "referencias_comuns")
+      ? lerItens(bruto.referencias_comuns, [...loc, "referencias_comuns"], { maxLength: 50 }, falhas,
+        (item, caminho) => lerReferenciaComum(item, caminho, falhas))
+      : [];
+    if (valores.geracao_id && !valores.pedido_registro_id) falhas.push(faltando([...loc, "pedido_registro_id"], entrada));
     if (Object.hasOwn(bruto, "itens")) {
-      const itens = lerItens(bruto.itens, [...loc, "itens"], { minLength: 1, maxLength: 5_000 }, falhas,
+      const itens = lerItens(bruto.itens, [...loc, "itens"], { minLength: valores.pedido_registro_id ? 0 : 1, maxLength: 5_000 }, falhas,
         (item, caminho) => lerItemNovo(item, caminho, falhas));
-      return falhas.length || !itens ? undefined : { ...valores, referencias, itens } as unknown as OrcamentoNovo;
+      return falhas.length || !itens ? undefined
+        : { ...valores, referencias, referencias_comuns: comuns, itens } as unknown as OrcamentoNovo;
     }
     falhas.push(faltando([...loc, "itens"], entrada));
     return undefined;

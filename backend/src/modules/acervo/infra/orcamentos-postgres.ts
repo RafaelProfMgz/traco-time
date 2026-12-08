@@ -1,6 +1,11 @@
 import type { PoolClient } from "pg";
+import { mascararPrecosDeServico } from "../domain/mascara-de-precos";
+import type { CalculoVinculavel } from "../domain/revisao";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import { anoCivil, dataCivil } from "./datas.sql";
+import { inteiroJson } from "./inteiro-json";
+import { politicaParaLeitor } from "../domain/politica-preco";
+import { politicaDaEmpresa } from "./politica-preco-postgres";
 import { documentosRevisados, itensRevisados } from "./itens-revisados.sql";
 
 const autor = "(SELECT coalesce(u.nome, u.email) FROM usuario u WHERE u.id = o.criado_por)";
@@ -11,12 +16,41 @@ const campos = `o.id, o.codigo, o.titulo, o.status,
   END || 'Z' AS criado_em,
   CASE WHEN $2 THEN o.total END AS total, ${autor} AS autor`;
 
+const microssegundos = (coluna: string) => `((extract(epoch FROM ${coluna}) * 1000000)::bigint)::text`;
+
+/**
+ * Versão do rascunho: SHA-256 do instante da última alteração do orçamento e de cada item (id e instante). Muda ao
+ * editar, incluir ou remover um item, sem expor preço. `null` quando o orçamento não existe nesta empresa.
+ */
+export async function versaoDoRascunho(client: PoolClient, empresa: string, orcamentoId: string) {
+  const { rows: [linha] } = await client.query<{ versao: string }>(`
+    SELECT encode(sha256(convert_to(${microssegundos("o.atualizado_em")} || ':' || coalesce((
+      SELECT string_agg(i.id::text || '@' || ${microssegundos("i.atualizado_em")}, ',' ORDER BY i.id)
+      FROM orcamento_item i WHERE i.empresa_id = o.empresa_id AND i.orcamento_id = o.id), ''), 'UTF8')), 'hex') AS versao
+    FROM orcamento o WHERE o.empresa_id = $1 AND o.id = $2
+  `, [empresa, orcamentoId]);
+  return linha?.versao ?? null;
+}
+
+export async function planejamentoDoOrcamento(client: PoolClient, empresa: string, id: string) {
+  const { rows: [planejamento] } = await client.query<{
+    pedido_registro_id: string; geracao_id: string | null; calculo: CalculoVinculavel | null;
+  }>(`
+    SELECT p.pedido_registro_id, p.geracao_id, g.dados AS calculo
+    FROM orcamento_planejamento p
+    LEFT JOIN planejamento_geracao g USING (empresa_id, pedido_registro_id, geracao_id)
+    WHERE p.empresa_id = $1 AND p.orcamento_id = $2
+  `, [empresa, id]);
+  return planejamento;
+}
+
 export class OrcamentosPostgres {
   constructor(
     private readonly client: PoolClient,
     private readonly empresa: string,
     private readonly projetos: boolean,
     private readonly precos: boolean,
+    private readonly fornecedores: boolean,
   ) {}
 
   async listar(limite: number) {
@@ -44,9 +78,16 @@ export class OrcamentosPostgres {
       FROM orcamento_referencia r JOIN obra o ON o.id = r.obra_id AND o.empresa_id = r.empresa_id
       WHERE r.empresa_id = $1 AND r.orcamento_id = $2 ORDER BY r.similaridade DESC NULLS LAST, o.id
     `, [this.empresa, id])).rows;
+    const referenciasComuns = (await this.client.query<{ modelo_versao_id: string }>(`
+      SELECT v.id::text AS modelo_versao_id, v.codigo, v.versao, v.titulo, v.estado, r.similaridade
+      FROM orcamento_referencia r JOIN modelo_obra_versao v ON v.id = r.modelo_versao_id
+      WHERE r.empresa_id = $1 AND r.orcamento_id = $2 AND r.origem = 'comum'
+      ORDER BY r.similaridade DESC NULLS LAST, v.id
+    `, [this.empresa, id])).rows.map((r) => ({ ...r, modelo_versao_id: inteiroJson(r.modelo_versao_id) }));
     const itens = (await this.client.query<{ id: string }>(`
       SELECT id, descricao, unidade, quantidade, CASE WHEN $3 THEN custo_unitario END AS custo_unitario,
-             estatistica, estatistica_custo, ajustado, n_obras
+             estatistica, estatistica_custo, ajustado, n_obras, planejamento IS NOT NULL AS servico_calculado,
+             CASE WHEN $3 THEN planejamento->>'custo' END AS custo_calculado
       FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2 ORDER BY ordem, id
     `, [this.empresa, id, this.precos])).rows;
     const origens = this.projetos && itens.length ? (await this.client.query<{ orcamento_item_id: string }>(`
@@ -64,11 +105,17 @@ export class OrcamentosPostgres {
       grupo.push(origem);
       porItem.set(orcamento_item_id, grupo);
     }
+    const planejamento = await planejamentoDoOrcamento(this.client, this.empresa, id);
+    const calculo = planejamento?.calculo && { ...planejamento.calculo, pode_ver_precos: this.precos };
     const { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, pedido_texto, observacao } = orcamento;
     return { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, n_itens: 0, itens_sem_custo: 0, cliente: null,
-      pedido_texto, observacao, referencias,
+      pedido_texto, observacao, referencias, referencias_comuns: referenciasComuns,
+      planejamento: planejamento ? {
+        ...planejamento, calculo: calculo && (this.precos ? calculo : mascararPrecosDeServico(calculo)),
+      } : null,
       itens: itens.map((item) => ({ ...item, origens: porItem.get(item.id) ?? [] })),
-      pode_ver_precos: this.precos };
+      pode_ver_precos: this.precos, rascunho_versao: await versaoDoRascunho(this.client, this.empresa, orcamentoId),
+      politica_preco: politicaParaLeitor(await politicaDaEmpresa(this.client, this.empresa), this.fornecedores) };
   }
 
   async propostas() {

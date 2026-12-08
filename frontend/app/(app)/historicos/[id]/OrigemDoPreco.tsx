@@ -1,16 +1,16 @@
 import { NaoIdentificado } from "@/components/ui";
-import { formatarMoeda } from "@/lib/formato";
+import type { TextoDaCobertura } from "@/lib/cobertura";
 import { Calculo, LinhaOrigem, type Item } from "./TabelaItens";
 
 /** Coluna lateral: de qual obra e de qual linha da planilha veio o valor do item escolhido. */
 export function OrigemDoPreco({
   item,
   precos,
-  total,
+  cobertura,
 }: {
   item: Item | null;
   precos: boolean;
-  total: string | null;
+  cobertura: TextoDaCobertura;
 }) {
   return (
     <aside
@@ -50,7 +50,13 @@ export function OrigemDoPreco({
         )}
         {precos ? (
           <p className="text-xs">
-            Custo total: <strong className="text-foreground">{total === null ? "não identificado" : formatarMoeda(Number(total))}</strong>
+            {cobertura.valor === null ? (
+              cobertura.completo
+            ) : (
+              <>
+                {cobertura.titulo}: <strong className="text-foreground">{cobertura.valor}</strong> · {cobertura.detalhe}
+              </>
+            )}
           </p>
         ) : null}
       </div>

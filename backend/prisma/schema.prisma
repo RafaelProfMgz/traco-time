@@ -342,10 +342,13 @@ model custo_insumo_referencia {
   revisado_por                                                         String?          @db.Uuid
   indexado_em                                                          DateTime?        @db.Timestamptz(6)
   importacao_lote_id                                                   String?          @db.Uuid
+  vigente_desde                                                        DateTime?        @db.Date
+  insumo_id                                                            String?          @db.Uuid
   documento_custo_insumo_referencia_documento_idTodocumento            documento?       @relation("custo_insumo_referencia_documento_idTodocumento", fields: [documento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_custo_insumo_referencia_documento_id_documento")
   documento_custo_insumo_referencia_empresa_id_documento_idTodocumento documento?       @relation("custo_insumo_referencia_empresa_id_documento_idTodocumento", fields: [empresa_id, documento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_documento_id_mesma_empresa")
   empresa                                                              empresa          @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_custo_insumo_referencia_empresa_id_empresa")
   importacao_lote                                                      importacao_lote? @relation(fields: [empresa_id, importacao_lote_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_importacao_lote")
+  insumo                                                               insumo?          @relation(fields: [empresa_id, insumo_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_custo_insumo_referencia_insumo_mesma_empresa")
   usuario                                                              usuario?         @relation(fields: [revisado_por], references: [id], onUpdate: NoAction, map: "fk_custo_insumo_referencia_revisado_por_usuario")
 
   @@unique([documento_id, aba, linha], map: "uq_custo_insumo_referencia_origem")
@@ -354,6 +357,7 @@ model custo_insumo_referencia {
   @@index([empresa_id, centro_custo_codigo], map: "ix_custo_insumo_referencia_empresa_cc")
   @@index([empresa_id, descricao_normalizada], map: "ix_custo_insumo_referencia_empresa_desc")
   @@index([empresa_id, status], map: "ix_custo_insumo_referencia_empresa_status")
+  @@index([empresa_id, insumo_id], map: "ix_custo_insumo_referencia_empresa_insumo", where: raw("(insumo_id IS NOT NULL)"))
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
@@ -529,6 +533,7 @@ model empresa {
   centro_custo            centro_custo[]
   centro_custo_descricao  centro_custo_descricao[]
   cliente                 cliente[]
+  composicao_empresa_versao composicao_empresa_versao[]
   controle_proposta       controle_proposta[]
   custo_centro_obra       custo_centro_obra[]
   custo_insumo_referencia custo_insumo_referencia[]
@@ -559,6 +564,9 @@ model empresa {
   planilha_linha          planilha_linha[]
   proposta_obra           proposta_obra[]
   quantitativo_servico    quantitativo_servico[]
+  revisao_orcamento       revisao_orcamento[]
+  planejamento_pedido     planejamento_pedido[]
+  politica_preco          politica_preco?
 
   @@index([plano_id], map: "ix_empresa_plano_id")
 }
@@ -638,6 +646,7 @@ model fornecedor {
   empresa                                                                  empresa             @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_fornecedor_empresa_id_empresa")
   insumo_fornecedor_insumo_fornecedor_fornecedor_idTofornecedor            insumo_fornecedor[] @relation("insumo_fornecedor_fornecedor_idTofornecedor")
   insumo_fornecedor_insumo_fornecedor_empresa_id_fornecedor_idTofornecedor insumo_fornecedor[] @relation("insumo_fornecedor_empresa_id_fornecedor_idTofornecedor")
+  politica_preco                                                           politica_preco[]
 
   @@unique([empresa_id, cnpj], map: "uq_fornecedor_empresa_cnpj", where: raw("(cnpj IS NOT NULL)"))
   @@unique([empresa_id, id], map: "uq_fornecedor_empresa_id_id")
@@ -714,6 +723,7 @@ model insumo {
   id                                                               String              @id(map: "pk_insumo") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   criado_em                                                        DateTime            @default(now()) @db.Timestamptz(6)
   atualizado_em                                                    DateTime            @default(now()) @db.Timestamptz(6)
+  custo_insumo_referencia                                          custo_insumo_referencia[]
   estoque_movimento_estoque_movimento_insumo_idToinsumo            estoque_movimento[] @relation("estoque_movimento_insumo_idToinsumo")
   estoque_movimento_estoque_movimento_empresa_id_insumo_idToinsumo estoque_movimento[] @relation("estoque_movimento_empresa_id_insumo_idToinsumo")
   estoque_saldo_estoque_saldo_insumo_idToinsumo                    estoque_saldo[]     @relation("estoque_saldo_insumo_idToinsumo")
@@ -876,6 +886,7 @@ model obra {
   inicio                                                                   DateTime?                 @db.Date
   fim                                                                      DateTime?                 @db.Date
   codigo                                                                   String?                   @db.VarChar(30)
+  importacao_chave                                                         String?                   @db.VarChar(64)
   indexado_em                                                              DateTime?                 @db.Timestamptz(6)
   armazem_graneleiro_armazem_graneleiro_empresa_id_obra_idToobra           armazem_graneleiro[]      @relation("armazem_graneleiro_empresa_id_obra_idToobra")
   armazem_graneleiro_armazem_graneleiro_obra_idToobra                      armazem_graneleiro[]      @relation("armazem_graneleiro_obra_idToobra")
@@ -918,6 +929,7 @@ model obra {
   quantitativo_servico_quantitativo_servico_obra_idToobra                  quantitativo_servico[]    @relation("quantitativo_servico_obra_idToobra")
 
   @@unique([empresa_id, id], map: "uq_obra_empresa_id_id")
+  @@unique([empresa_id, importacao_chave], map: "uq_obra_importacao_chave")
   @@index([cliente_id], map: "ix_obra_cliente_id")
   @@index([empresa_id, tipologia], map: "ix_obra_empresa_id_tipologia")
   @@index([tipologia], map: "ix_obra_tipologia")
@@ -1005,6 +1017,7 @@ model orcamento {
   criado_em                                                                    DateTime               @default(now()) @db.Timestamptz(6)
   atualizado_em                                                                DateTime               @default(now()) @db.Timestamptz(6)
   indexado_em                                                                  DateTime?              @db.Timestamptz(6)
+  chave_criacao                                                                String?                @db.Uuid
   documento_vinculo_documento_vinculo_empresa_id_orcamento_idToorcamento       documento_vinculo[]    @relation("documento_vinculo_empresa_id_orcamento_idToorcamento")
   documento_vinculo_documento_vinculo_orcamento_idToorcamento                  documento_vinculo[]    @relation("documento_vinculo_orcamento_idToorcamento")
   cliente_orcamento_cliente_idTocliente                                        cliente?               @relation("orcamento_cliente_idTocliente", fields: [cliente_id], references: [id], onUpdate: NoAction, map: "fk_orcamento_cliente_id_cliente")
@@ -1018,8 +1031,11 @@ model orcamento {
   orcamento_item_orcamento_item_orcamento_idToorcamento                        orcamento_item[]       @relation("orcamento_item_orcamento_idToorcamento")
   orcamento_referencia_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento_referencia[] @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento")
   orcamento_referencia_orcamento_referencia_orcamento_idToorcamento            orcamento_referencia[] @relation("orcamento_referencia_orcamento_idToorcamento")
+  revisao_orcamento                                                            revisao_orcamento[]
+  orcamento_planejamento                                                       orcamento_planejamento?
 
   @@unique([empresa_id, codigo], map: "uq_orcamento_empresa_codigo")
+  @@unique([empresa_id, criado_por, chave_criacao], map: "uq_orcamento_chave_criacao", where: raw("(chave_criacao IS NOT NULL)"))
   @@unique([empresa_id, id], map: "uq_orcamento_empresa_id_id")
   @@index([cliente_id], map: "ix_orcamento_cliente_id")
   @@index([empresa_id, criado_em], map: "ix_orcamento_empresa_criado_em")
@@ -1037,8 +1053,8 @@ model orcamento_item {
   cargo_id                                                                                 String?                 @db.Uuid
   descricao                                                                                String                  @db.VarChar(255)
   unidade                                                                                  String                  @db.VarChar(20)
-  quantidade                                                                               Decimal                 @db.Decimal(16, 4)
-  custo_unitario                                                                           Decimal?                @db.Decimal(16, 4)
+  quantidade                                                                               Decimal                 @db.Decimal
+  custo_unitario                                                                           Decimal?                @db.Decimal
   estatistica                                                                              String                  @default("mediana") @db.VarChar(10)
   n_obras                                                                                  Int?
   justificativa_ajuste                                                                     String?
@@ -1047,6 +1063,7 @@ model orcamento_item {
   atualizado_em                                                                            DateTime                @default(now()) @db.Timestamptz(6)
   estatistica_custo                                                                        String?                 @db.VarChar(10)
   ajustado                                                                                 Boolean                 @default(false)
+  planejamento                                                                             Json?
   cargo_orcamento_item_cargo_idTocargo                                                     cargo?                  @relation("orcamento_item_cargo_idTocargo", fields: [cargo_id], references: [id], onUpdate: NoAction, map: "fk_orcamento_item_cargo_id_cargo")
   cargo_orcamento_item_empresa_id_cargo_idTocargo                                          cargo?                  @relation("orcamento_item_empresa_id_cargo_idTocargo", fields: [empresa_id, cargo_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_item_cargo_id_mesma_empresa")
   empresa                                                                                  empresa                 @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_item_empresa_id_empresa")
@@ -1136,17 +1153,22 @@ model orcamento_planilha_item {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model orcamento_referencia {
-  orcamento_id                                                      String    @db.Uuid
-  obra_id                                                           Int
-  empresa_id                                                        String    @db.Uuid
-  similaridade                                                      Decimal?  @db.Decimal(5, 4)
-  empresa                                                           empresa   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_empresa_id_empresa")
-  obra_orcamento_referencia_empresa_id_obra_idToobra                obra      @relation("orcamento_referencia_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_mesma_empresa")
-  obra_orcamento_referencia_obra_idToobra                           obra      @relation("orcamento_referencia_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_obra")
-  orcamento_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento", fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_mesma_empresa")
-  orcamento_orcamento_referencia_orcamento_idToorcamento            orcamento @relation("orcamento_referencia_orcamento_idToorcamento", fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_orcamento")
+  orcamento_id                                                      String              @db.Uuid
+  obra_id                                                           Int?
+  empresa_id                                                        String              @db.Uuid
+  similaridade                                                      Decimal?            @db.Decimal(5, 4)
+  id                                                                BigInt              @id(map: "pk_orcamento_referencia") @default(autoincrement())
+  origem                                                            String?             @db.VarChar(10)
+  modelo_versao_id                                                  BigInt?
+  empresa                                                           empresa             @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_empresa_id_empresa")
+  modelo_obra_versao                                                modelo_obra_versao? @relation(fields: [modelo_versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_modelo_versao")
+  obra_orcamento_referencia_empresa_id_obra_idToobra                obra?               @relation("orcamento_referencia_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_mesma_empresa")
+  obra_orcamento_referencia_obra_idToobra                           obra?               @relation("orcamento_referencia_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_obra_id_obra")
+  orcamento_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento           @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento", fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_mesma_empresa")
+  orcamento_orcamento_referencia_orcamento_idToorcamento            orcamento           @relation("orcamento_referencia_orcamento_idToorcamento", fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_referencia_orcamento_id_orcamento")
 
-  @@id([orcamento_id, obra_id], map: "pk_orcamento_referencia")
+  @@unique([orcamento_id, modelo_versao_id], map: "uq_orcamento_referencia_modelo_versao", where: raw("(modelo_versao_id IS NOT NULL)"))
+  @@unique([orcamento_id, obra_id], map: "uq_orcamento_referencia_obra", where: raw("(obra_id IS NOT NULL)"))
   @@index([empresa_id], map: "ix_orcamento_referencia_empresa_id")
   @@index([obra_id], map: "ix_orcamento_referencia_obra_id")
 }
@@ -1283,6 +1305,7 @@ model usuario {
   campo_extraido                                          campo_extraido[]
   centro_custo                                            centro_custo[]
   centro_custo_descricao                                  centro_custo_descricao[]
+  composicao_empresa_versao                               composicao_empresa_versao[]
   controle_proposta                                       controle_proposta[]
   custo_centro_obra                                       custo_centro_obra[]
   custo_insumo_referencia                                 custo_insumo_referencia[]
@@ -1300,6 +1323,8 @@ model usuario {
   orcamento_planilha_item                                 orcamento_planilha_item[]
   proposta_obra                                           proposta_obra[]
   quantitativo_servico                                    quantitativo_servico[]
+  planejamento_pedido                                     planejamento_pedido[]
+  politica_preco                                          politica_preco[]
 
   @@index([email], map: "ix_usuario_email")
 }
@@ -1443,4 +1468,267 @@ enum status_documento {
   concluido
   erro
   superado
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_versao {
+  id                       BigInt                     @id(map: "pk_modelo_obra_versao") @default(autoincrement())
+  codigo                   String                     @db.VarChar(60)
+  versao                   Int
+  titulo                   String                     @db.VarChar(200)
+  tipologia                String                     @db.VarChar(80)
+  uf                       String                     @db.Char(2)
+  porte_min_m2             Decimal                    @db.Decimal(18, 4)
+  porte_max_m2             Decimal?                   @db.Decimal(18, 4)
+  area_m2                  Decimal?                   @db.Decimal(18, 4)
+  data_base                DateTime                   @db.Date
+  origem                   String
+  autorizacao_uso          String
+  conteudo_sha256          String                     @db.VarChar(64)
+  estado                   String                     @default("publicada") @db.VarChar(10)
+  publicada_em             DateTime                   @default(now()) @db.Timestamptz(6)
+  retirada_em              DateTime?                  @db.Timestamptz(6)
+  motivo_retirada          String?
+  modelo_obra_fator        modelo_obra_fator[]
+  modelo_obra_quantitativo modelo_obra_quantitativo[]
+  orcamento_referencia     orcamento_referencia[]
+
+  @@unique([codigo, conteudo_sha256], map: "uq_modelo_obra_versao_codigo_conteudo")
+  @@unique([codigo, versao], map: "uq_modelo_obra_versao_codigo_versao")
+  @@index([uf, tipologia], map: "ix_modelo_obra_versao_publicada", where: raw("((estado)::text = 'publicada'::text)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_quantitativo {
+  versao_id          BigInt
+  ordem              Int
+  item               String             @db.VarChar(255)
+  unidade            String             @db.VarChar(20)
+  quantidade         Decimal            @db.Decimal(18, 4)
+  modelo_obra_versao modelo_obra_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_modelo_obra_quantitativo_versao")
+
+  @@id([versao_id, ordem], map: "pk_modelo_obra_quantitativo")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model modelo_obra_fator {
+  versao_id          BigInt
+  ordem              Int
+  servico            String?            @db.VarChar(255)
+  insumo             String             @db.VarChar(255)
+  unidade            String             @db.VarChar(20)
+  por_unidade        String             @db.VarChar(20)
+  fator              Decimal            @db.Decimal(20, 10)
+  modelo_obra_versao modelo_obra_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_modelo_obra_fator_versao")
+
+  @@id([versao_id, ordem], map: "pk_modelo_obra_fator")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model composicao_comum_versao {
+  id                    String                  @id(map: "pk_composicao_comum_versao") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigo                String                  @db.VarChar(60)
+  versao                Int
+  descricao             String                  @db.VarChar(255)
+  unidade               String                  @db.VarChar(20)
+  vigente_desde         DateTime                @db.Date
+  usa_custo             String                  @db.VarChar(7)
+  fonte                 String
+  conteudo_sha256       String                  @db.VarChar(64)
+  publicada_em          DateTime                @default(now()) @db.Timestamptz(6)
+  composicao_comum_item composicao_comum_item[]
+
+  @@unique([codigo, conteudo_sha256], map: "uq_composicao_comum_versao_codigo_conteudo")
+  @@unique([codigo, versao], map: "uq_composicao_comum_versao_codigo_versao")
+  @@index([codigo, vigente_desde(sort: Desc), versao(sort: Desc)], map: "ix_composicao_comum_versao_vigencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model composicao_comum_item {
+  versao_id                    String                  @db.Uuid
+  ordem                        Int
+  tipo                         String                  @db.VarChar(12)
+  codigo                       String                  @db.VarChar(60)
+  descricao                    String                  @db.VarChar(255)
+  unidade                      String                  @db.VarChar(20)
+  coeficiente                  Decimal                 @db.Decimal(20, 10)
+  especialidade                String?                 @db.VarChar(80)
+  perda_pct                    Decimal?                @db.Decimal(7, 4)
+  perda_inclusa_no_coeficiente Boolean                 @default(false)
+  composicao_filha_codigo      String?                 @db.VarChar(60)
+  composicao_comum_versao      composicao_comum_versao @relation(fields: [versao_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_composicao_comum_item_versao")
+
+  @@id([versao_id, ordem], map: "pk_composicao_comum_item")
+  @@index([composicao_filha_codigo], map: "ix_composicao_comum_item_filha", where: raw("(composicao_filha_codigo IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model composicao_empresa_versao {
+  id                      String                    @id(map: "pk_composicao_empresa_versao") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresa_id              String                    @db.Uuid
+  codigo                  String                    @db.VarChar(60)
+  versao                  Int
+  descricao               String                    @db.VarChar(255)
+  unidade                 String                    @db.VarChar(20)
+  vigente_desde           DateTime                  @db.Date
+  usa_custo               String                    @db.VarChar(7)
+  criada_por              String?                   @db.Uuid
+  criada_em               DateTime                  @default(now()) @db.Timestamptz(6)
+  composicao_empresa_item composicao_empresa_item[]
+  usuario                 usuario?                  @relation(fields: [criada_por], references: [id], onUpdate: NoAction, map: "fk_composicao_empresa_versao_criada_por_usuario")
+  empresa                 empresa                   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_composicao_empresa_versao_empresa_id_empresa")
+
+  @@unique([empresa_id, codigo, versao], map: "uq_composicao_empresa_versao_codigo_versao")
+  @@unique([empresa_id, id], map: "uq_composicao_empresa_versao_empresa_id_id")
+  @@index([empresa_id, codigo, vigente_desde(sort: Desc), versao(sort: Desc)], map: "ix_composicao_empresa_versao_vigencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model composicao_empresa_item {
+  empresa_id                   String                    @db.Uuid
+  versao_id                    String                    @db.Uuid
+  ordem                        Int
+  tipo                         String                    @db.VarChar(12)
+  codigo                       String                    @db.VarChar(60)
+  descricao                    String                    @db.VarChar(255)
+  unidade                      String                    @db.VarChar(20)
+  coeficiente                  Decimal                   @db.Decimal(20, 10)
+  especialidade                String?                   @db.VarChar(80)
+  perda_pct                    Decimal?                  @db.Decimal(7, 4)
+  perda_inclusa_no_coeficiente Boolean                   @default(false)
+  composicao_filha_codigo      String?                   @db.VarChar(60)
+  composicao_empresa_versao    composicao_empresa_versao @relation(fields: [empresa_id, versao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_composicao_empresa_item_versao_mesma_empresa")
+
+  @@id([versao_id, ordem], map: "pk_composicao_empresa_item")
+  @@index([empresa_id], map: "ix_composicao_empresa_item_empresa_id")
+  @@index([empresa_id, composicao_filha_codigo], map: "ix_composicao_empresa_item_filha", where: raw("(composicao_filha_codigo IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento {
+  id                        String                      @id(map: "pk_revisao_orcamento") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  empresa_id                String                      @db.Uuid
+  orcamento_id              String                      @db.Uuid
+  numero                    Int
+  chave_idempotencia        String                      @db.Uuid
+  estado                    String                      @db.VarChar(10)
+  orcamento_codigo          String                      @db.VarChar(30)
+  titulo                    String                      @db.VarChar(200)
+  responsavel_id            String                      @db.Uuid
+  responsavel_nome          String?
+  data_base                 DateTime?                   @db.Date
+  escopo                    String?
+  exclusoes                 String?
+  premissas                 String?
+  rascunho_versao           String                      @db.VarChar(64)
+  cobertura                 String                      @db.VarChar(9)
+  itens_precificados        Int
+  itens_pendentes           Int
+  custo_direto              Decimal?                    @db.Decimal(16, 2)
+  custo_direto_conhecido    Decimal?                    @db.Decimal(16, 2)
+  bdi_pct                   Decimal?                    @db.Decimal(6, 2)
+  preco_final               Decimal?                    @db.Decimal(16, 2)
+  pendencias                Json                        @default("[]")
+  criada_em                 DateTime                    @default(now()) @db.Timestamptz(6)
+  empresa                   empresa                     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_empresa_id_empresa")
+  orcamento                 orcamento                   @relation(fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_revisao_orcamento_orcamento_mesma_empresa")
+  revisao_orcamento_linha   revisao_orcamento_linha[]
+  revisao_orcamento_servico revisao_orcamento_servico[]
+
+  @@unique([empresa_id, id], map: "uq_revisao_orcamento_empresa_id_id")
+  @@unique([orcamento_id, numero], map: "uq_revisao_orcamento_numero")
+  @@unique([empresa_id, orcamento_id, chave_idempotencia], map: "uq_revisao_orcamento_chave_idempotencia")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento_linha {
+  empresa_id        String            @db.Uuid
+  revisao_id        String            @db.Uuid
+  ordem             Int
+  descricao         String            @db.VarChar(255)
+  unidade           String            @db.VarChar(20)
+  quantidade        Decimal           @db.Decimal
+  preco_unitario    Decimal?          @db.Decimal
+  custo             Decimal?          @db.Decimal(16, 2)
+  fonte             String?           @db.VarChar(16)
+  vigencia          DateTime?         @db.Date
+  origem            Json
+  revisao_orcamento revisao_orcamento @relation(fields: [empresa_id, revisao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_linha_revisao_mesma_empresa")
+
+  @@id([revisao_id, ordem], map: "pk_revisao_orcamento_linha")
+  @@index([empresa_id], map: "ix_revisao_orcamento_linha_empresa_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model revisao_orcamento_servico {
+  empresa_id        String            @db.Uuid
+  revisao_id        String            @db.Uuid
+  ordem             Int
+  codigo            String            @db.VarChar(60)
+  dados             Json
+  revisao_orcamento revisao_orcamento @relation(fields: [empresa_id, revisao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_servico_revisao_mesma_empresa")
+
+  @@id([revisao_id, ordem], map: "pk_revisao_orcamento_servico")
+  @@index([empresa_id], map: "ix_revisao_orcamento_servico_empresa_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model planejamento_pedido {
+  empresa_id             String                   @db.Uuid
+  registro_id            String                   @db.Char(64)
+  usuario_id             String                   @db.Uuid
+  dados                  Json
+  criado_em              DateTime                 @default(now()) @db.Timestamptz(6)
+  orcamento_planejamento orcamento_planejamento[]
+  planejamento_geracao   planejamento_geracao[]
+  empresa                empresa                  @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usuario                usuario                  @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([empresa_id, registro_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model planejamento_geracao {
+  empresa_id             String                   @db.Uuid
+  pedido_registro_id     String                   @db.Char(64)
+  geracao_id             String                   @db.Char(64)
+  dados                  Json
+  criado_em              DateTime                 @default(now()) @db.Timestamptz(6)
+  orcamento_planejamento orcamento_planejamento[]
+  planejamento_pedido    planejamento_pedido      @relation(fields: [empresa_id, pedido_registro_id], references: [empresa_id, registro_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([empresa_id, pedido_registro_id, geracao_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model orcamento_planejamento {
+  empresa_id           String                @db.Uuid
+  orcamento_id         String                @db.Uuid
+  pedido_registro_id   String                @db.Char(64)
+  geracao_id           String?               @db.Char(64)
+  orcamento            orcamento             @relation(fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction)
+  planejamento_pedido  planejamento_pedido   @relation(fields: [empresa_id, pedido_registro_id], references: [empresa_id, registro_id], onDelete: NoAction, onUpdate: NoAction)
+  planejamento_geracao planejamento_geracao? @relation(fields: [empresa_id, pedido_registro_id, geracao_id], references: [empresa_id, pedido_registro_id, geracao_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([empresa_id, orcamento_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model politica_preco {
+  empresa_id              String      @id @db.Uuid
+  fontes                  String[]    @db.VarChar(20)
+  fornecedor_preferido_id String?     @db.Uuid
+  atualizada_por          String      @db.Uuid
+  atualizada_em           DateTime    @default(now()) @db.Timestamptz(6)
+  usuario                 usuario     @relation(fields: [atualizada_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  empresa                 empresa     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  fornecedor              fornecedor? @relation(fields: [empresa_id, fornecedor_preferido_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction)
 }

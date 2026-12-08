@@ -40,6 +40,13 @@ export const MONTAR_BUSCA: Ferramenta = {
         altura: { type: "number", description: "Em metros" },
         fundacao: { type: "string", description: "Tipo de fundação" },
         uf: { type: "string", description: "Sigla da UF, 2 letras maiúsculas" },
+        cidade: { type: "string", description: "Cidade da obra" },
+        espessura: { type: "number", description: "Espessura do piso ou da laje, em metros" },
+        especificacoes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Especificações técnicas do pedido (material, resistência, acabamento), copiadas do texto, uma por item",
+        },
       },
       required: ["entendimento", "tipologia"],
     },
@@ -182,10 +189,11 @@ const CAMPOS_RESUMO = ["nome", "tipologia", "cidade", "uf", "ano", "area_m2", "c
 export function resumoDasObras(resultado: ObrasSemelhantes, tecnico: Map<number, ContextoTecnico>, comId = false): Json[] {
   return resultado.semelhantes.map((s) => {
     const resumo: Record<string, Json> = comId ? { id: s.obra.id } : {};
+    if (s.origem === "comum") Object.assign(resumo, { origem: "base comum", modelo_versao_id: s.modelo_versao_id });
     for (const campo of CAMPOS_RESUMO) resumo[campo] = s.obra[campo];
     resumo.similaridade_pct = s.similaridade;
     resumo.campos_sem_dado = [...s.ausentes];
-    const historico = tecnico.get(s.obra.id);
+    const historico = s.origem === "privada" ? tecnico.get(s.obra.id) : undefined;
     if (historico) resumo.historico_tecnico = historico as unknown as Json;
     return resumo;
   });

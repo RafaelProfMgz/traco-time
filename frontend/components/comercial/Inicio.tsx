@@ -122,7 +122,7 @@ function InicioInterno() {
   const [abaUrl, definirAba] = useParametroUrl("aba");
   const aba: Aba = ABAS.includes(abaUrl as Aba) ? (abaUrl as Aba) : "comercial";
   const bruto = useSyncExternalStore(assinarRascunho, lerRascunhoBruto, () => null);
-  const rascunho = resumirRascunho(bruto);
+  const rascunho = resumirRascunho(bruto, empresa?.id);
   const recentes = useConsultaAcervo<OrcamentosRecentes>(empresa?.id, "/orcamentos?limite=10");
   const painel = useConsultaAcervo<Painel>(empresa?.id, "/painel");
   const propostas = useConsultaAcervo<PropostaDaApi[]>(empresa?.id, "/propostas");

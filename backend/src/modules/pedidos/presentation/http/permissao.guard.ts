@@ -21,7 +21,7 @@ function empresaDoCabecalho(requisicao: Request) {
 
 /**
  * Exige `orcamento:criar` na empresa ativa antes de o multipart ser recebido: quem não tem a
- * permissão não faz o servidor ler até 25 MB. Roda depois do `FirebaseGuard`.
+ * permissão não faz o servidor ler até 10 MB. Roda depois do `FirebaseGuard`.
  */
 @Injectable()
 export class PodeCriarOrcamento implements CanActivate {

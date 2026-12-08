@@ -149,7 +149,7 @@ Feita. O áudio gravado é transcrito pelo Amazon Transcribe Streaming, chamado 
 
 1. **Decisões fixas.** Idioma `pt-BR`. Região de `TRANSCRIBE_REGION`, que cai em `AWS_REGION`, depois em `BEDROCK_REGION` e por fim em `us-east-1`. O envio segue o tempo real, como na documentação da AWS (ela pede o fluxo o mais próximo possível do tempo real e o exemplo oficial de arquivo gravado também espera): um áudio de 5 minutos leva 5 minutos. Prazo da chamada em `TRANSCRIBE_TIMEOUT_MS` (330 s por padrão, no máximo 345 s), abaixo do `idle_timeout` de 360 s do ALB. Credenciais só pela função IAM da tarefa da API.
 2. **Formato.** O Transcribe Streaming aceita `pcm`, `flac` e `ogg-opus`, não o `webm` do `MediaRecorder`. O frontend grava PCM de 16 kHz, 16 bits e mono pela Web Audio e envia WAV. O backend valida o cabeçalho (PCM, 16 kHz, mono, 16 bits), recusa o resto com 422 e envia só as amostras ao Transcribe, em blocos de 100 ms. Sem ffmpeg.
-3. **Limites.** Até 5 minutos e 25 MB, validados no backend. Áudio vazio, fora do formato ou longo demais: 422 com mensagem clara. Sem fala reconhecida: 422, nunca texto vazio.
+3. **Limites.** Até 5 minutos e 10 MB, validados no backend. Áudio vazio, fora do formato ou longo demais: 422 com mensagem clara. Sem fala reconhecida: 422, nunca texto vazio.
 4. **Falhas.** Transcribe indisponível, sem credencial (ambiente local) ou fora do prazo: 503 com `{"detail": ...}`. Não há troca silenciosa de provedor. Nem o áudio nem a transcrição vão para o log.
 5. **IAM.** A task role da API ganha `transcribe:StartStreamTranscription`, que não aceita restrição por recurso. A saída HTTPS (443) da API já cobre o endpoint do Transcribe.
 6. **Custo.** Cerca de US$ 0,024 por minuto de áudio transcrito.

@@ -97,14 +97,18 @@ export function Alerta({
   titulo,
   children,
 }: {
-  tom: "warning" | "danger";
+  tom: "warning" | "danger" | "success";
   titulo: string;
   children?: ReactNode;
 }) {
   const cores =
-    tom === "warning" ? "border-warning bg-warning-bg text-warning" : "border-danger bg-surface text-danger";
+    tom === "warning"
+      ? "border-warning bg-warning-bg text-warning"
+      : tom === "success"
+        ? "border-success bg-surface text-success"
+        : "border-danger bg-surface text-danger";
   return (
-    <div role="alert" className={`rounded-lg border-l-4 px-4 py-3 ${cores}`}>
+    <div role={tom === "success" ? "status" : "alert"} className={`rounded-lg border-l-4 px-4 py-3 ${cores}`}>
       <p className="font-semibold">{titulo}</p>
       {children ? <div className="mt-1 text-foreground">{children}</div> : null}
     </div>

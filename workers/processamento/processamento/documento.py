@@ -23,6 +23,7 @@ from processamento.leitura import (
     _linha,
     validar_arquivo,
 )
+from processamento.ocr import Aviso, Pagina, completar_paginas, limitar_paginas
 
 LIMITE_PAGINAS_PDF = 500  # o `/v1/texto` segue em 50 (`leitura.LIMITE_PAGINAS_PDF`)
 LIMITE_CARACTERES = 2_000_000  # `TEXTO_MAX` do legado; o `/v1/texto` segue em 20.000
@@ -64,6 +65,10 @@ class Documento(BaseModel):
     partes: list[Parte]
     tabelas: list[Tabela]
     truncado: bool
+    # `paginas` já é o total de páginas (o importador de obras lê esse inteiro); a lista de
+    # páginas com fonte e confiança do contrato de E6 vai aqui.
+    paginas_lidas: list[Pagina] | None = None
+    avisos: list[Aviso] = []
 
 
 def _limpar(texto: str) -> str:
@@ -136,7 +141,7 @@ def _tabelas_do_pdf(conteudo: bytes, paginas_com_itens: list[int]) -> list[Tabel
 def _ler_pdf(conteudo: bytes) -> Documento:
     import pypdfium2 as pdfium
 
-    textos: list[tuple[int, str]] = []
+    nativos: list[str] = []
     try:
         pdf = pdfium.PdfDocument(conteudo)
     except Exception as exc:  # pypdfium2 levanta PdfiumError e ValueError conforme o defeito
@@ -155,14 +160,18 @@ def _ler_pdf(conteudo: bytes) -> Documento:
                     pagina_texto.close()
             finally:
                 pagina.close()
-            if texto:
-                textos.append((indice + 1, texto))
+            nativos.append(texto)
     except Exception as exc:
         raise _erro_pdf() from exc
     finally:
         pdf.close()
 
-    com_itens = [n for n, texto in textos if _CABECALHO_ITENS.search(texto)]
+    lidas, avisos = completar_paginas(conteudo, nativos)
+    lidas = [p.model_copy(update={"texto": _limpar(p.texto)}) for p in lidas]
+    textos = [(p.numero, p.texto) for p in lidas if p.texto]
+    com_itens = [
+        p.numero for p in lidas if p.fonte == "nativo" and _CABECALHO_ITENS.search(p.texto)
+    ]
     tabelas = (
         _tabelas_do_pdf(conteudo, com_itens) if com_itens and total <= PAGINAS_TABELAS_MAX else []
     )
@@ -177,6 +186,8 @@ def _ler_pdf(conteudo: bytes) -> Documento:
         partes=partes,
         tabelas=tabelas,
         truncado=cortado or total > LIMITE_PAGINAS_PDF,
+        paginas_lidas=limitar_paginas(lidas, LIMITE_CARACTERES),
+        avisos=avisos,
     )
 
 

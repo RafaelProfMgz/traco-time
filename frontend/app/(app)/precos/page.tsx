@@ -11,6 +11,7 @@ import { FraseGuia } from "@/components/guia/FraseGuia";
 import { DialogoImportar } from "@/components/historico/DialogoImportar";
 import { ImportarPrecos } from "@/components/historico/ImportarPrecos";
 import { PainelPreco } from "@/components/historico/PainelPreco";
+import { PoliticaDePreco } from "@/components/historico/PoliticaDePreco";
 import { Alerta, botao, campo, card, Texto } from "@/components/ui";
 import { consultarAcervo } from "@/lib/api";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
@@ -107,6 +108,8 @@ function TabelaDePrecos() {
         texto="Preços unitários usados em orçamentos (com a planilha de origem) e preços cadastrados por fornecedor. Referência histórica: confira a data antes de usar."
         acoes={empresa ? <ImportarTabela primario={!dados || dados.total === 0} /> : null}
       />
+
+      {empresa ? <PoliticaDePreco key={empresa.id} empresa={empresa.id} /> : null}
 
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <form

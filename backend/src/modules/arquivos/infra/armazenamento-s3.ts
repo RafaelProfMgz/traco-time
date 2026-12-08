@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import type { OnApplicationShutdown } from "@nestjs/common";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -33,6 +34,43 @@ export class ArmazenamentoS3 implements Armazenamento, OnApplicationShutdown {
     return getSignedUrl(this.publico, new PutObjectCommand({
       Bucket: this.aws.bucket, Key: chave, ...(contentType && { ContentType: contentType }),
     }), { expiresIn: EXPIRA_ENVIO_SEGUNDOS, ...(contentType && { signableHeaders: new Set(["content-type"]) }) });
+  }
+
+  urlParaObjetoVerificado(chave: string, tamanho: number, checksum: string) {
+    return getSignedUrl(this.publico, new PutObjectCommand({
+      Bucket: this.aws.bucket, Key: chave, ContentLength: tamanho, ContentType: "application/octet-stream",
+      ChecksumSHA256: checksum, IfNoneMatch: "*",
+    }), {
+      expiresIn: EXPIRA_ENVIO_SEGUNDOS,
+      signableHeaders: new Set(["content-length", "content-type", "if-none-match"]),
+      unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
+    });
+  }
+
+  async lerObjetoLimitado(chave: string, limite: number) {
+    try {
+      const { Body, ContentLength } = await this.s3.send(new GetObjectCommand({ Bucket: this.aws.bucket, Key: chave }), {
+        abortSignal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!(Body instanceof Readable)) throw new Error("O S3 não retornou um stream de leitura");
+      try {
+        if (ContentLength === undefined || ContentLength > limite) return null;
+        const partes: Buffer[] = [];
+        let total = 0;
+        for await (const parte of Body) {
+          const bytes = Buffer.from(parte as Uint8Array);
+          total += bytes.length;
+          if (total > limite) return null;
+          partes.push(bytes);
+        }
+        return Buffer.concat(partes, total);
+      } finally {
+        Body.destroy();
+      }
+    } catch (erro) {
+      if (naoExiste(erro)) return null;
+      throw erro;
+    }
   }
 
   urlDeLeitura(chave: string, expiraEmSegundos: number) {

@@ -5,6 +5,7 @@ import { AcessoPostgres } from "../../empresa/infra/acesso-postgres";
 import type {
   ItemParaGravar, OrcamentosRepositorio, OrcamentosTransacao,
 } from "../application/orcamentos.service";
+import type { CalculoVinculavel } from "../domain/revisao";
 import type { SessaoEmpresa } from "../application/precos.service";
 import type { ItemAtual, MudancasItem, MudancasOrcamento, OrcamentoAtual } from "../domain/orcamento";
 import { OrcamentosPostgres } from "./orcamentos-postgres";
@@ -19,7 +20,8 @@ export class OrcamentosEscritaPostgres implements OrcamentosRepositorio {
     executar: (tx: OrcamentosTransacao, sessao: SessaoEmpresa) => Promise<T>) {
     return naEmpresa(this.acesso, this.empresas, ator, empresa, permissao, (client, vinculo) =>
       executar(
-        new OrcamentosEscritaTx(client, vinculo.id, vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver")),
+        new OrcamentosEscritaTx(client, vinculo.id, vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver"),
+          vinculo.permissoes.includes("fornecedor:ver")),
         { usuarioId: ator.usuario.id, permissoes: vinculo.permissoes }));
   }
 }
@@ -49,7 +51,31 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
     private readonly empresa: string,
     private readonly projetos: boolean,
     private readonly precos: boolean,
+    private readonly fornecedores: boolean,
   ) {}
+
+  async criacaoPelaChave(usuario: string, chave: string) {
+    await this.client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`orcamento-criar:${this.empresa}:${usuario}:${chave}`]);
+    const { rows: [orcamento] } = await this.client.query<{ id: string; codigo: string }>(`
+      SELECT id, codigo FROM orcamento WHERE empresa_id = $1 AND criado_por = $2 AND chave_criacao = $3
+    `, [this.empresa, usuario, chave]);
+    return orcamento;
+  }
+
+  async planejamento(registro: string, geracao?: string) {
+    const { rows: [linha] } = await this.client.query<{ calculo: CalculoVinculavel | null }>(`
+      SELECT g.dados AS calculo FROM planejamento_pedido p
+      LEFT JOIN planejamento_geracao g ON g.empresa_id = p.empresa_id AND g.pedido_registro_id = p.registro_id AND g.geracao_id = $3
+      WHERE p.empresa_id = $1 AND p.registro_id = $2 AND ($3::char(64) IS NULL OR g.geracao_id IS NOT NULL)
+    `, [this.empresa, registro, geracao ?? null]);
+    return linha;
+  }
+
+  async vincularPlanejamento(orcamentoId: string, registro: string, geracao?: string) {
+    await this.client.query(`
+      INSERT INTO orcamento_planejamento (empresa_id, orcamento_id, pedido_registro_id, geracao_id) VALUES ($1, $2, $3, $4)
+    `, [this.empresa, orcamentoId, registro, geracao ?? null]);
+  }
 
   async proximoCodigo(prefixo: string) {
     await this.client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`orcamento-codigo:${this.empresa}`]);
@@ -76,25 +102,25 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
 
   async inserirOrcamento(dados: Parameters<OrcamentosTransacao["inserirOrcamento"]>[0]) {
     const { rows: [{ id }] } = await this.client.query<{ id: string }>(`
-      INSERT INTO orcamento (empresa_id, codigo, titulo, pedido_texto, pedido_md, total, criado_por)
-      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
-    `, [this.empresa, dados.codigo, dados.titulo, dados.pedido_texto, dados.pedido_md, dados.total, dados.usuarioId]);
+      INSERT INTO orcamento (empresa_id, codigo, titulo, pedido_texto, pedido_md, total, criado_por, chave_criacao)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id
+    `, [this.empresa, dados.codigo, dados.titulo, dados.pedido_texto, dados.pedido_md, dados.total, dados.usuarioId, dados.chave ?? null]);
     return id;
   }
 
   async inserirItens(orcamentoId: string, itens: ItemParaGravar[]) {
     await this.client.query(`
       INSERT INTO orcamento_item (id, empresa_id, orcamento_id, ordem, descricao, unidade, quantidade, custo_unitario,
-                                  estatistica, estatistica_custo, ajustado, n_obras)
+                                  estatistica, estatistica_custo, ajustado, n_obras, planejamento)
       SELECT t.id, $1, $2, t.ordem, t.descricao, t.unidade, t.quantidade, t.custo_unitario,
-             t.estatistica, t.estatistica_custo, t.ajustado, t.n_obras
+             t.estatistica, t.estatistica_custo, t.ajustado, t.n_obras, t.planejamento::jsonb
       FROM unnest($3::uuid[], $4::integer[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::text[], $10::text[],
-                  $11::boolean[], $12::integer[])
-        AS t(id, ordem, descricao, unidade, quantidade, custo_unitario, estatistica, estatistica_custo, ajustado, n_obras)
+                  $11::boolean[], $12::integer[], $13::text[])
+        AS t(id, ordem, descricao, unidade, quantidade, custo_unitario, estatistica, estatistica_custo, ajustado, n_obras, planejamento)
     `, [this.empresa, orcamentoId, itens.map((i) => i.id), itens.map((i) => i.ordem), itens.map((i) => i.descricao),
       itens.map((i) => i.unidade), itens.map((i) => i.quantidade), itens.map((i) => i.custo_unitario),
       itens.map((i) => i.estatistica), itens.map((i) => i.estatistica_custo), itens.map((i) => i.ajustado),
-      itens.map((i) => i.n_obras)]);
+      itens.map((i) => i.n_obras), itens.map((i) => i.planejamento ? JSON.stringify(i.planejamento) : null)]);
   }
 
   async inserirOrigens(origens: { item: string; origem: number }[]) {
@@ -113,6 +139,29 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
     `, [this.empresa, orcamentoId, referencias.map((r) => r.obra_id), referencias.map((r) => r.similaridade)]);
   }
 
+  /**
+   * A trava compartilhada (até o fim da transação) faz `retirar` da curadoria esperar este orçamento, e a checagem roda
+   * depois dela, já vendo uma retirada que tenha terminado antes. `FOR SHARE` exigiria UPDATE para o traco_app.
+   */
+  async modelosPublicados(ids: number[]) {
+    await this.client.query(`
+      SELECT pg_advisory_xact_lock_shared(hashtextextended('modelo-obra-versao:' || t.id, 0))
+      FROM (SELECT DISTINCT unnest($1::bigint[]) AS id ORDER BY 1) t
+    `, [ids.map(String)]);
+    const { rows } = await this.client.query<{ id: string }>(`
+      SELECT id::text AS id FROM modelo_obra_versao WHERE id = ANY($1::bigint[]) AND estado = 'publicada'
+    `, [ids.map(String)]);
+    return rows.map(({ id }) => Number(id));
+  }
+
+  async inserirReferenciasComuns(orcamentoId: string, referencias: { modelo_versao_id: number; similaridade: string }[]) {
+    if (!referencias.length) return;
+    await this.client.query(`
+      INSERT INTO orcamento_referencia (empresa_id, orcamento_id, origem, modelo_versao_id, similaridade)
+      SELECT $1, $2, 'comum', t.modelo_versao_id, t.similaridade FROM unnest($3::bigint[], $4::numeric[]) AS t(modelo_versao_id, similaridade)
+    `, [this.empresa, orcamentoId, referencias.map((r) => String(r.modelo_versao_id)), referencias.map((r) => r.similaridade)]);
+  }
+
   async bloquearOrcamento(id: string) {
     const { rows: [orcamento] } = await this.client.query<OrcamentoAtual>(`
       SELECT titulo, pedido_texto, observacao, status, validado_por FROM orcamento
@@ -129,7 +178,7 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
   async item(orcamentoId: string, itemId: string) {
     const { rows: [item] } = await this.client.query<ItemAtual>(`
       SELECT descricao, unidade, quantidade::text AS quantidade, custo_unitario::text AS custo_unitario,
-             estatistica_custo, ajustado, justificativa_ajuste
+             estatistica_custo, ajustado, justificativa_ajuste, planejamento IS NOT NULL AS servico_calculado
       FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2 AND id = $3
     `, [this.empresa, orcamentoId, itemId]);
     return item;
@@ -153,7 +202,8 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
 
   async somaDosItens(orcamentoId: string) {
     const { rows: [soma] } = await this.client.query<{ soma: string | null; com_custo: number }>(`
-      SELECT sum(quantidade * custo_unitario)::text AS soma, count(custo_unitario)::int AS com_custo
+      SELECT sum(CASE WHEN planejamento IS NULL THEN quantidade * custo_unitario ELSE (planejamento->>'custo')::numeric END)::text AS soma,
+             count(custo_unitario)::int AS com_custo
       FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2
     `, [this.empresa, orcamentoId]);
     return { soma: soma.soma, comCusto: soma.com_custo };
@@ -175,6 +225,6 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
   }
 
   ficha(id: string) {
-    return new OrcamentosPostgres(this.client, this.empresa, this.projetos, this.precos).detalhar(id);
+    return new OrcamentosPostgres(this.client, this.empresa, this.projetos, this.precos, this.fornecedores).detalhar(id);
   }
 }

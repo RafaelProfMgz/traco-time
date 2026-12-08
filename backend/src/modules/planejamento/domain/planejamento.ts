@@ -8,6 +8,7 @@ export type CampoChave = (typeof CAMPOS_CHAVES)[number];
 export const DETALHE_BUSCA_INDISPONIVEL = "Busca temporariamente indisponível";
 export const DETALHE_RANKING_INDISPONIVEL = "Ranking de semelhança temporariamente indisponível";
 export const DETALHE_ASSISTENTE_INDISPONIVEL = "Assistente temporariamente indisponível";
+export const DETALHE_LEITURA_INDISPONIVEL = "Leitura de anexos temporariamente indisponível";
 export const MENSAGEM_NAO_FINITO = "Value error, as medidas informadas não produzem uma comparação numérica válida";
 
 /**
@@ -39,17 +40,68 @@ export interface CampoComparado {
   diferenca_pct: number;
 }
 
-export interface ObraSemelhante {
-  obra: ObraReferencia;
+/** Onde buscar: as obras da empresa (padrão), o catálogo comum de obras-modelo ou as duas. */
+export const BASES = ["minhas", "comum", "ambas"] as const;
+export type Base = (typeof BASES)[number];
+export const BASE_PADRAO: Base = "minhas";
+
+export type OrigemReferencia = "privada" | "comum";
+
+/**
+ * Na base `ambas`, as privadas compatíveis vêm primeiro e o catálogo completa até este total. Igual ao mínimo de
+ * candidatas do pré-filtro da busca, para que a complementação só entre quando a empresa tem poucas obras parecidas.
+ */
+export const MINIMO_REFERENCIAS = 5;
+/** Quantas versões do catálogo entram no ranking da base `comum`. */
+export const LIMITE_MODELOS = 20;
+
+export const MENSAGEM_FONTE: Record<OrigemReferencia, string> = {
+  privada: "Busca nas obras da empresa temporariamente indisponível",
+  comum: "Base comum temporariamente indisponível",
+};
+
+export interface FonteIndisponivel {
+  fonte: OrigemReferencia;
+  mensagem: string;
+}
+
+/** Versão publicada do catálogo comum vista pelo Planejar: o rótulo e os campos comparáveis. */
+export interface ModeloComum {
+  modelo_versao_id: number;
+  titulo: string;
+  tipologia: string;
+  uf: string;
+  area_m2: string | null;
+  estado: string;
+}
+
+/** Obra-modelo no lugar da obra: sem id de obra, com o título do modelo como nome e sem campo que o catálogo não tem. */
+export type ObraDoModelo = Omit<ObraReferencia, "id"> & { id: null };
+
+export type ObraSemelhante = {
   similaridade: number;
   comparados: CampoComparado[];
   ausentes: string[];
-}
+} & (
+  | { obra: ObraReferencia; origem: "privada"; modelo_versao_id: null }
+  | { obra: ObraDoModelo; origem: "comum"; modelo_versao_id: number }
+);
 
 export interface ObrasSemelhantes {
   semelhantes: ObraSemelhante[];
   fator_faixa: number | null;
+  base: Base;
+  /** Fonte consultada que falhou; a lista mostra só o que as outras devolveram. Vazia quando todas responderam. */
+  fontes_indisponiveis: FonteIndisponivel[];
+  /** Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável. */
+  lacunas: CampoChave[];
 }
+
+/** Ids das obras privadas da lista, na ordem. */
+export const idsPrivados = (semelhantes: ObraSemelhante[]) =>
+  semelhantes.flatMap((s) => (s.origem === "privada" ? [s.obra.id] : []));
+
+export const lacunasDasChaves = (chaves: Chaves): CampoChave[] => CAMPOS_CHAVES.filter((campo) => chaves[campo] === null);
 
 /** Atributos comparáveis enviados ao serviço de similaridade. Ausência é `null`. */
 export type AtributosRanking = { tipologia: string; fundacao: string | null; uf: string | null } & Record<CampoNumerico, number | null>;
@@ -68,6 +120,18 @@ export class BuscaIndisponivel extends Error {
   }
 }
 
+export const MENSAGEM_COMUM_SEM_PERMISSAO = "Sem permissão para consultar a base comum";
+
+/**
+ * A fonte comum recusou o ator (403). Em `ambas` vira fonte indisponível com esta mensagem; em `comum`, a única fonte,
+ * o 403 original (`causa`) volta ao cliente.
+ */
+export class ComumSemPermissao extends BuscaIndisponivel {
+  constructor(readonly causa: Error) {
+    super(MENSAGEM_COMUM_SEM_PERMISSAO);
+  }
+}
+
 /** Serviço de similaridade fora do ar, lento, recusando a chamada ou com resposta inválida. Nunca vira lista vazia. */
 export class RankingIndisponivel extends Error {
   constructor(motivo: string) {
@@ -81,6 +145,16 @@ export class RankingNaoFinito extends Error {
     super(MENSAGEM_NAO_FINITO);
   }
 }
+
+/** Pedido só com anexos e nenhum deles lido porque o leitor está fora do ar. Nunca vira resultado vazio. */
+export class LeituraIndisponivel extends Error {
+  constructor() {
+    super(DETALHE_LEITURA_INDISPONIVEL);
+  }
+}
+
+/** Pedido só com anexos e nenhum deles com texto legível: não há de onde tirar as chaves (422 com `detail` em texto). */
+export class LeituraPendente extends Error {}
 
 /** Assistente desligado, Bedrock fora do ar ou chamada recusada. */
 export class IaErro extends Error {
@@ -139,6 +213,30 @@ export function atributosDaObra(obra: ObraReferencia): CandidatoRanking {
   };
 }
 
+const CHAVE_MODELO = "comum:";
+
+/** O catálogo só tem tipologia, UF e área: as outras medidas vão nulas e entram em `ausentes`, nunca estimadas. */
+export function atributosDoModelo(modelo: ModeloComum): CandidatoRanking {
+  return {
+    id: `${CHAVE_MODELO}${modelo.modelo_versao_id}`,
+    tipologia: modelo.tipologia,
+    area: modelo.area_m2 === null ? null : Number(modelo.area_m2),
+    capacidade: null,
+    comprimento: null,
+    largura: null,
+    altura: null,
+    fundacao: null,
+    uf: modelo.uf,
+  };
+}
+
+export function obraDoModelo(modelo: ModeloComum): ObraDoModelo {
+  return {
+    id: null, nome: modelo.titulo, tipologia: modelo.tipologia, cidade: null, uf: modelo.uf, ano: null, area_m2: modelo.area_m2,
+    status: modelo.estado, comprimento: null, largura: null, altura: null, capacidade: null, fundacao: null, arquivo: null,
+  };
+}
+
 /** Medidas do pré-filtro: só as informadas e diferentes de zero, como o `if getattr(chaves, campo)` do legado. */
 export function medidasDoPedido(chaves: Chaves): Partial<Record<CampoNumerico, number>> {
   const medidas: Partial<Record<CampoNumerico, number>> = {};
@@ -167,16 +265,33 @@ export function chavesJson(chaves: Chaves): Chaves {
 /** Reordena e recompõe o resultado do serviço com as obras autorizadas. Id desconhecido ou repetido é resposta inválida. */
 export function recompor(resultados: ResultadoRanking[], obras: ObraReferencia[]): ObraSemelhante[] {
   const porId = new Map(obras.map((obra) => [String(obra.id), obra]));
+  return recomporCom(resultados, porId, (obra) => ({ obra, origem: "privada", modelo_versao_id: null }));
+}
+
+/** O mesmo para as versões do catálogo, ranqueadas com o id de `atributosDoModelo`. */
+export function recomporModelos(resultados: ResultadoRanking[], modelos: ModeloComum[]): ObraSemelhante[] {
+  const porId = new Map(modelos.map((modelo) => [`${CHAVE_MODELO}${modelo.modelo_versao_id}`, modelo]));
+  return recomporCom(resultados, porId, (modelo) => ({
+    obra: obraDoModelo(modelo), origem: "comum", modelo_versao_id: modelo.modelo_versao_id,
+  }));
+}
+
+function recomporCom<T>(
+  resultados: ResultadoRanking[], porId: Map<string, T>, referencia: (item: T) => Pick<ObraSemelhante, "obra" | "origem" | "modelo_versao_id">,
+): ObraSemelhante[] {
   const vistos = new Set<string>();
   return resultados.map(({ id, similaridade, comparados, ausentes }) => {
-    const obra = porId.get(id);
-    if (!obra || vistos.has(id)) throw new RankingIndisponivel("resposta do ranking com candidato desconhecido ou repetido");
+    const item = porId.get(id);
+    if (item === undefined || vistos.has(id)) throw new RankingIndisponivel("resposta do ranking com candidato desconhecido ou repetido");
     vistos.add(id);
+    const { obra, origem, modelo_versao_id } = referencia(item);
     return {
       obra,
       similaridade,
       comparados: comparados.map(({ campo, diferenca_pct }) => ({ campo, diferenca_pct })),
       ausentes: [...ausentes],
-    };
+      origem,
+      modelo_versao_id,
+    } as ObraSemelhante;
   });
 }

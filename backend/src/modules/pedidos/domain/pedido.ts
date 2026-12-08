@@ -1,6 +1,6 @@
 export const FORMATOS_ACEITOS = [".pdf", ".xlsx", ".xls", ".xlsb", ".csv", ".txt", ".md"] as const;
 export const TAMANHO_MAXIMO = 10 * 1024 * 1024;
-export const TAMANHO_MAXIMO_AUDIO = 25 * 1024 * 1024;
+export const TAMANHO_MAXIMO_AUDIO = 10 * 1024 * 1024;
 
 export const DETALHE_INDISPONIVEL = "Serviço temporariamente indisponível";
 
@@ -32,7 +32,7 @@ export function validarFormato(nome: string): string {
 }
 
 export const MENSAGEM_ARQUIVO_GRANDE = "Arquivo maior que 10 MB. Envie um arquivo menor ou cole o texto.";
-export const MENSAGEM_AUDIO_GRANDE = "Áudio maior que 25 MB. Grave um trecho menor.";
+export const MENSAGEM_AUDIO_GRANDE = "Áudio maior que 10 MB. Grave um trecho menor.";
 
 export function validarArquivo(nome: string, bytes: number): string {
   const sufixo = validarFormato(nome);

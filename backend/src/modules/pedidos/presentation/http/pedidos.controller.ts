@@ -12,6 +12,7 @@ import {
 } from "../../domain/pedido";
 import { PodeCriarOrcamento } from "./permissao.guard";
 import { ApiPedido } from "./pedidos.openapi";
+import { TranscricaoDoPedido } from "./pedidos.response";
 import { arquivoDoCampo, receberArquivo, type ArquivoEnviado } from "./upload";
 
 @Catch(ArquivoInvalido, ProcessamentoIndisponivel)
@@ -44,9 +45,10 @@ export class PedidosController {
     descricaoCampo: "PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB",
     detalhe: "Extrai o texto do arquivo do pedido. O arquivo não é guardado.",
   })
-  lerArquivo(@UploadedFiles() arquivos: ArquivoEnviado[] | undefined) {
+  async lerArquivo(@UploadedFiles() arquivos: ArquivoEnviado[] | undefined) {
     const arquivo = arquivoDoCampo(arquivos, "arquivo");
-    return this.pedidos.lerArquivo(arquivo.originalname, arquivo.buffer);
+    const { texto } = await this.pedidos.lerArquivo(arquivo.originalname, arquivo.buffer);
+    return { texto };
   }
 
   @Post("transcricao")
@@ -54,8 +56,11 @@ export class PedidosController {
   @UseInterceptors(receberAudio)
   @ApiPedido({
     operationId: "transcrever_pedidos_transcricao_post", summary: "Transcrever", campo: "audio",
-    descricaoCampo: "WAV PCM de 16 kHz, 16 bits e mono, até 5 minutos e 25 MB",
-    detalhe: "Transcreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. O áudio não é guardado.",
+    descricaoCampo: "WAV PCM de 16 kHz, 16 bits e mono (ditado), MP3, M4A ou OGG/Opus, até 5 minutos e 10 MB",
+    detalhe: "Transcreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. MP3, M4A e OGG/Opus são convertidos "
+      + "antes pelo serviço de processamento. Números falados que se confundem (\"quinze\" e \"cinquenta\") e palavras de baixa "
+      + "confiança voltam em `trechos_incertos` para o usuário conferir. O áudio não é guardado.",
+    resposta: TranscricaoDoPedido,
   })
   transcrever(@UploadedFiles() arquivos: ArquivoEnviado[] | undefined) {
     return this.pedidos.transcrever(arquivoDoCampo(arquivos, "audio").buffer);

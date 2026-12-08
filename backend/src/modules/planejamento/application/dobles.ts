@@ -3,15 +3,23 @@ import { ErroAcesso } from "../../empresa/domain/acesso";
 import type { ContextoTecnico, Ferramenta, Mensagem, ValidarChaves } from "../domain/assistente";
 import {
   BuscaIndisponivel, IaErro, RankingIndisponivel, RankingNaoFinito, type AtributosRanking, type CandidatoRanking,
-  type CampoNumerico, type Chaves, type ObraReferencia, type ResultadoRanking,
+  type CampoNumerico, type Chaves, type ModeloComum, type ObraReferencia, type ResultadoRanking,
 } from "../domain/planejamento";
 import { ErroFerramenta, type FiltroPreco, type ObraDoAcervo, type PrecoDeReferencia } from "../domain/ferramentas";
+import {
+  PrecosIndisponiveis, PrecosSemPermissao, type PrecoResolvido, type PrecosResolvidos,
+} from "../domain/custos";
+import { ComposicoesIndisponiveis, ComposicoesSemPermissao, FONTES_PADRAO_DE_PRECO, type Composicao } from "../domain/servicos";
 import type {
-  Acervo, Acesso, Candidatos, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem, ParametrosItens, PlanejamentoDados, Ranking,
+  Acervo, Acesso, AvisoDoAnexo, Candidatos, Catalogo, ComposicoesPort, FiltroDeComposicoes, LeitorDeAnexo, ConversaOpcoes, ItensOrcados, ModeloLinguagem,
+  ParametrosItens, PedidoDePrecosDoCalculo, PlanejamentoDados, PrecosPort, Ranking, ReferenciasDoIndicador,
 } from "./portas";
+import type { ObraParaIndicador } from "../domain/indicador-historico";
 
 export const EMPRESA_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const EMPRESA_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+/** Chave de HMAC só dos testes de unidade. */
+export const SEGREDO = "segredo-dos-testes-de-unidade-da-revisao";
 export const ATOR: Ator = { uid: "uid-teste", usuario: { id: "11111111-1111-4111-8111-111111111111", email: "a@example.test", nome: null }, origem: {} };
 
 /** Postgres em memória: cada obra pertence a uma empresa e só volta para ela, como sob o RLS. */
@@ -64,6 +72,21 @@ export class CandidatosFalsos implements Candidatos {
   }
 }
 
+/** Catálogo comum falso: as mesmas versões para qualquer empresa, filtradas pela tipologia. */
+export class CatalogoFalso implements Catalogo {
+  indisponivel = false;
+  falha?: Error;
+  readonly chamadas: { empresa: string; tipologia: string; limite: number }[] = [];
+  constructor(readonly modelosDoCatalogo: ModeloComum[] = []) {}
+
+  async modelos(_: Ator, acesso: Acesso, tipologia: string, limite: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipologia, limite });
+    if (this.indisponivel) throw new BuscaIndisponivel("catálogo fora do ar");
+    if (this.falha) throw this.falha;
+    return this.modelosDoCatalogo.filter((m) => m.tipologia.toLowerCase() === tipologia.toLowerCase()).slice(0, limite);
+  }
+}
+
 /** Serviço de ranking falso: devolve a resposta programada ou falha como o serviço real. */
 export class RankingFalso implements Ranking {
   falha?: "indisponivel" | "nao-finito";
@@ -79,15 +102,18 @@ export class RankingFalso implements Ranking {
 }
 
 export type Resposta = { mensagem: Mensagem; parada: string | undefined } | Error;
+/** Resposta calculada a partir do que o modelo recebeu, para simular a leitura do pedido. */
+export type RespostaCalculada = (mensagens: Mensagem[]) => Resposta;
 
 /** Bedrock falso: responde em ordem, e lança `IaErro` quando a fila acaba ou o item é um erro. */
 export class ModeloFalso implements ModeloLinguagem {
   readonly chamadas: { sistema: string; mensagens: Mensagem[]; ferramentas?: Ferramenta[]; opcoes: ConversaOpcoes }[] = [];
-  constructor(readonly respostas: Resposta[] = []) {}
+  constructor(readonly respostas: (Resposta | RespostaCalculada)[] = []) {}
 
   async conversar(sistema: string, mensagens: Mensagem[], ferramentas: Ferramenta[] | undefined, opcoes: ConversaOpcoes) {
     this.chamadas.push({ sistema, mensagens: structuredClone(mensagens), ferramentas, opcoes });
-    const proxima = this.respostas.shift();
+    const item = this.respostas.shift();
+    const proxima = typeof item === "function" ? item(structuredClone(mensagens)) : item;
     if (!proxima) throw new IaErro("Bedrock indisponível");
     if (proxima instanceof Error) throw proxima;
     return proxima;
@@ -178,12 +204,77 @@ export class AcervoFalso implements Acervo {
 export class LeitorFalso implements LeitorDeAnexo {
   readonly lidos: string[] = [];
   readonly falhas = new Map<string, Error>();
+  readonly avisos = new Map<string, AvisoDoAnexo[]>();
   constructor(readonly textos: Record<string, string> = {}) {}
 
   async ler(nome: string) {
     this.lidos.push(nome);
     const falha = this.falhas.get(nome);
     if (falha) throw falha;
-    return this.textos[nome] ?? "";
+    return { texto: this.textos[nome] ?? "", avisos: this.avisos.get(nome) ?? [] };
+  }
+}
+
+/** Composições falsas por empresa (e `comum` para todas): devolve só os códigos pedidos, como o acervo. */
+export class ComposicoesFalsas implements ComposicoesPort {
+  indisponivel = false;
+  readonly chamadas: { empresa: string; filtro: FiltroDeComposicoes }[] = [];
+  constructor(readonly porEmpresa: Record<string, Composicao[]> = {}) {}
+
+  async obterComposicoes(_: Ator, { empresa, permissoes }: Acesso, filtro: FiltroDeComposicoes) {
+    this.chamadas.push({ empresa, filtro: structuredClone(filtro) });
+    if (this.indisponivel) throw new ComposicoesIndisponiveis();
+    if (!permissoes.includes("insumo:ver")) throw new ComposicoesSemPermissao();
+    const visiveis = [...(this.porEmpresa.comum ?? []), ...(this.porEmpresa[empresa] ?? [])];
+    return new Map(visiveis.filter(({ codigo }) => filtro.codigos.includes(codigo)).map((c) => [c.codigo, structuredClone(c)]));
+  }
+}
+
+/** Preço falso por código: o mesmo para qualquer unidade, da tabela própria. Sem `preco:ver` os valores voltam nulos, como no acervo. */
+export class PrecosFalsos implements PrecosPort {
+  indisponivel = false;
+  readonly chamadas: { empresa: string; pedido: PedidoDePrecosDoCalculo }[] = [];
+  constructor(readonly porCodigo: Record<string, string> = {}) {}
+
+  async resolver(_: Ator, { empresa, permissoes }: Acesso, pedido: PedidoDePrecosDoCalculo): Promise<PrecosResolvidos> {
+    this.chamadas.push({ empresa, pedido: structuredClone(pedido) });
+    if (this.indisponivel) throw new PrecosIndisponiveis();
+    if (!permissoes.includes("orcamento:criar")) throw new PrecosSemPermissao();
+    const podeVer = permissoes.includes("preco:ver");
+    return {
+      fontes: [...(pedido.fontes ?? FONTES_PADRAO_DE_PRECO)],
+      pode_ver_precos: podeVer,
+      linhas: pedido.linhas.map(({ codigo }): PrecoResolvido => (codigo in this.porCodigo
+        ? {
+          situacao: "precificado", motivo: "codigo_unidade", detalhe: "tabela própria: vigência de 2026-01-01.",
+          preco_unitario: podeVer ? this.porCodigo[codigo] : null, fonte: "tabela_propria", vigente_desde: "2026-01-01",
+        }
+        : { situacao: "pendente", motivo: "sem_preco", detalhe: "tabela própria: nenhum preço para o item.", preco_unitario: null, fonte: null, vigente_desde: null })),
+    };
+  }
+}
+
+/** Acervo em memória para o indicador: obra de outra empresa ou inexistente é 404, como na interface pública do acervo. */
+export class ReferenciasFalsas implements ReferenciasDoIndicador {
+  readonly chamadas: { empresa: string; tipo: "obra" | "modelo"; id: number }[] = [];
+  constructor(
+    readonly obras: (ObraParaIndicador & { empresa: string })[] = [],
+    readonly modelos: { obra: ObraParaIndicador; estado: string }[] = [],
+  ) {}
+
+  async obra(_: Ator, acesso: Acesso, obraId: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipo: "obra", id: obraId });
+    const achada = this.obras.find((o) => o.empresa === acesso.empresa && o.obra_id === obraId);
+    if (!achada) throw new ErroAcesso(404, "Obra não encontrada");
+    const obra: Partial<typeof achada> = { ...achada };
+    delete obra.empresa;
+    return obra as ObraParaIndicador;
+  }
+
+  async modelo(_: Ator, acesso: Acesso, modeloVersaoId: number) {
+    this.chamadas.push({ empresa: acesso.empresa, tipo: "modelo", id: modeloVersaoId });
+    const achado = this.modelos.find((m) => m.obra.modelo_versao_id === modeloVersaoId);
+    if (!achado) throw new ErroAcesso(404, "Versão do catálogo não encontrada");
+    return achado;
   }
 }

@@ -4,11 +4,12 @@ from typing import Annotated, Any
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from processamento import documento, leitura
+from processamento import audio, documento, leitura
 from processamento.config import configuracao
+from processamento.ocr import Aviso, Pagina
 
 Receive = Callable[[], Awaitable[dict[str, Any]]]
 Send = Callable[[dict[str, Any]], Awaitable[None]]
@@ -16,6 +17,8 @@ Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 class TextoDoPedido(BaseModel):
     texto: str
+    paginas: list[Pagina] | None
+    avisos: list[Aviso]
 
 
 class RespostaSaude(BaseModel):
@@ -85,6 +88,11 @@ async def arquivo_invalido(_: Request, erro: leitura.ArquivoInvalido) -> JSONRes
     return JSONResponse({"detail": erro.mensagem}, status_code=erro.status_code)
 
 
+@app.exception_handler(audio.ConversorIndisponivel)
+async def conversor_indisponivel(_: Request, erro: audio.ConversorIndisponivel) -> JSONResponse:
+    return JSONResponse({"detail": f"Conversor de áudio indisponível: {erro}."}, status_code=503)
+
+
 @app.exception_handler(RequestValidationError)
 async def entrada_invalida(_: Request, erro: RequestValidationError) -> JSONResponse:
     detalhe = [
@@ -102,10 +110,21 @@ def health() -> RespostaSaude:
 @app.post("/v1/texto", response_model=TextoDoPedido)
 def texto(arquivo: Annotated[UploadFile, File()]) -> TextoDoPedido:
     conteudo = arquivo.file.read(leitura.TAMANHO_MAXIMO + 1)
-    return TextoDoPedido(texto=leitura.ler_arquivo(arquivo.filename or "", conteudo))
+    texto_lido, paginas, avisos = leitura.ler_pedido(arquivo.filename or "", conteudo)
+    return TextoDoPedido(texto=texto_lido, paginas=paginas, avisos=avisos)
 
 
 @app.post("/v1/documento", response_model=documento.Documento)
 def documento_com_origem(arquivo: Annotated[UploadFile, File()]) -> documento.Documento:
     conteudo = arquivo.file.read(leitura.TAMANHO_MAXIMO + 1)
     return documento.ler_documento(arquivo.filename or "", conteudo)
+
+
+@app.post("/v1/audio/pcm", response_class=Response)
+def audio_pcm(arquivo: Annotated[UploadFile, File()]) -> Response:
+    pcm, segundos = audio.converter(arquivo.file.read(leitura.TAMANHO_MAXIMO + 1))
+    return Response(
+        content=pcm,
+        media_type="application/octet-stream",
+        headers={"X-Duracao-Segundos": str(segundos)},
+    )

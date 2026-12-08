@@ -7,8 +7,10 @@ import { TranscribeStreaming } from "./infra/transcribe-streaming";
 import { TAMANHO_MAXIMO, validarFormato } from "./domain/pedido";
 import { PedidosController } from "./presentation/http/pedidos.controller";
 import { PodeCriarOrcamento } from "./presentation/http/permissao.guard";
+import type { LeituraDoArquivo } from "./application/portas";
 
 export { ArquivoInvalido, MENSAGEM_ARQUIVO_GRANDE, ProcessamentoIndisponivel } from "./domain/pedido";
+export type { AvisoDeLeitura, LeituraDoArquivo, PaginaLida } from "./application/portas";
 
 /** Maior arquivo de pedido aceito, em bytes (o mesmo de `POST /pedidos/arquivo`). */
 export const TAMANHO_MAXIMO_ARQUIVO = TAMANHO_MAXIMO;
@@ -21,8 +23,11 @@ export abstract class PedidosPublico {
   /** Recusa o nome com formato fora de PDF, XLSX, XLS, XLSB, CSV, TXT e MD. Lança `ArquivoInvalido`. */
   abstract validarNome(nome: string): void;
 
-  /** Texto do arquivo, pelo mesmo caminho de `POST /pedidos/arquivo`. Lança `ArquivoInvalido` ou `ProcessamentoIndisponivel`. */
-  abstract lerArquivo(nome: string, conteudo: Buffer): Promise<string>;
+  /**
+   * Texto do arquivo, pelo mesmo caminho de `POST /pedidos/arquivo`, com as páginas e os avisos quando o serviço informa.
+   * Lança `ArquivoInvalido` ou `ProcessamentoIndisponivel`.
+   */
+  abstract lerArquivo(nome: string, conteudo: Buffer): Promise<LeituraDoArquivo>;
 }
 
 class PedidosPublicoImpl extends PedidosPublico {
@@ -34,8 +39,8 @@ class PedidosPublicoImpl extends PedidosPublico {
     validarFormato(nome);
   }
 
-  async lerArquivo(nome: string, conteudo: Buffer) {
-    return (await this.pedidos.lerArquivo(nome, conteudo)).texto;
+  lerArquivo(nome: string, conteudo: Buffer) {
+    return this.pedidos.lerArquivo(nome, conteudo);
   }
 }
 

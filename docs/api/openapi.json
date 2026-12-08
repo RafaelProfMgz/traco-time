@@ -1,6 +1,297 @@
 {
   "components": {
     "schemas": {
+      "PedidoDeIndicadores": {
+        "type": "object",
+        "properties": {
+          "obras": {
+            "nullable": true,
+            "maxItems": 30,
+            "description": "Ids das obras da empresa",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1
+            }
+          },
+          "modelos": {
+            "nullable": true,
+            "maxItems": 30,
+            "description": "Ids das versões do catálogo comum (`modelo_versao_id`)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1
+            }
+          }
+        },
+        "description": "Obras da empresa e versões do catálogo comum escolhidas como referência."
+      },
+      "IndicadoresHistoricos": {
+        "type": "object",
+        "properties": {
+          "indicadores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndicadorHistorico"
+            }
+          },
+          "obras_fora": {
+            "description": "Referências pedidas que não entram (versão retirada)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaForaDoIndicador"
+            }
+          }
+        },
+        "required": [
+          "indicadores",
+          "obras_fora"
+        ]
+      },
+      "IndicadorHistorico": {
+        "type": "object",
+        "properties": {
+          "chave": {
+            "type": "string",
+            "description": "`<serviço>|<unidade>`, a mesma chave do quadro de materiais"
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "calculado",
+              "custo_fixo",
+              "sem_denominador",
+              "amostra_vazia"
+            ],
+            "description": "`calculado`; `custo_fixo` (mobilização, canteiro, verba: não se extrapola pela área); `sem_denominador`; `amostra_vazia` (nenhuma obra tem o denominador)"
+          },
+          "denominador": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_piso",
+              "volume_concreto",
+              "pecas"
+            ],
+            "description": "`area_piso` (m² da obra), `volume_concreto` (m³ de concreto estrutural nos itens) ou `pecas` (un do mesmo serviço)"
+          },
+          "unidade_indicador": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ex.: `kg/m³`"
+          },
+          "amostra": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Obras usadas no indicador"
+          },
+          "indicador": {
+            "type": "string",
+            "nullable": true,
+            "description": "Mediana dos indicadores das obras usadas"
+          },
+          "media": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispersao": {
+            "nullable": true,
+            "description": "Nula com menos de duas obras",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DispersaoDoIndicador"
+              }
+            ]
+          },
+          "obras_usadas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsoNoIndicador"
+            }
+          },
+          "obras_sem_denominador": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaSemDenominador"
+            }
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "Quantidade do serviço por unidade de um denominador pertinente a ele, nas obras de referência. Sem denominador pertinente, custo fixo ou nenhuma obra com o denominador, `indicador` é nulo e `motivo` diz por quê: nunca zero nem valor presumido.",
+        "required": [
+          "chave",
+          "descricao",
+          "unidade",
+          "situacao",
+          "denominador",
+          "unidade_indicador",
+          "amostra",
+          "indicador",
+          "media",
+          "dispersao",
+          "obras_usadas",
+          "obras_sem_denominador",
+          "motivo"
+        ]
+      },
+      "DispersaoDoIndicador": {
+        "type": "object",
+        "properties": {
+          "minimo": {
+            "type": "string",
+            "nullable": false
+          },
+          "maximo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "minimo",
+          "maximo"
+        ]
+      },
+      "UsoNoIndicador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Soma das linhas do serviço na obra, na unidade do indicador"
+          },
+          "denominador": {
+            "type": "string",
+            "description": "Valor do denominador na obra"
+          },
+          "indicador": {
+            "type": "string",
+            "description": "quantidade ÷ denominador, até 6 casas"
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "quantidade",
+          "denominador",
+          "indicador"
+        ]
+      },
+      "ReferenciaSemDenominador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "quantidade",
+          "motivo"
+        ]
+      },
+      "ReferenciaForaDoIndicador": {
+        "type": "object",
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "privada",
+              "comum"
+            ]
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id da obra da empresa; nulo na obra-modelo"
+          },
+          "modelo_versao_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Versão do catálogo comum; nulo na obra da empresa"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "required": [
+          "origem",
+          "obra_id",
+          "modelo_versao_id",
+          "nome",
+          "motivo"
+        ]
+      },
       "AcessoAFonte": {
         "properties": {
           "com_fonte": {
@@ -624,7 +915,7 @@
       "Body_perguntar_ao_assistente_planejamento_assistente_post": {
         "properties": {
           "anexos": {
-            "description": "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O assistente lê o texto sob demanda e não guarda o arquivo.",
+            "description": "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O texto é lido antes da busca e o arquivo não é guardado.",
             "items": {
               "contentMediaType": "application/octet-stream",
               "type": "string"
@@ -639,6 +930,17 @@
             "minLength": 3,
             "title": "Pergunta",
             "type": "string"
+          },
+          "base": {
+            "title": "Base",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "type": "string",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "default": "minhas"
           }
         },
         "required": [
@@ -651,7 +953,7 @@
         "properties": {
           "audio": {
             "contentMediaType": "application/octet-stream",
-            "description": "WAV PCM de 16 kHz, 16 bits e mono, até 5 minutos e 25 MB",
+            "description": "WAV PCM de 16 kHz, 16 bits e mono (ditado), MP3, M4A ou OGG/Opus, até 5 minutos e 10 MB",
             "title": "Audio",
             "type": "string"
           }
@@ -877,6 +1179,19 @@
             "description": "Em metros",
             "title": "Largura"
           },
+          "revisao_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Revisão do pedido que originou estas chaves. Só volta na resposta, para rastreio; não muda a busca.",
+            "title": "Revisao Id"
+          },
           "tipologia": {
             "maxLength": 80,
             "minLength": 1,
@@ -894,6 +1209,24 @@
               }
             ],
             "title": "Uf"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minhas",
+                  "comum",
+                  "ambas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "minhas",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "title": "Base"
           }
         },
         "required": [
@@ -4457,20 +4790,43 @@
             "type": "array"
           },
           "obra": {
-            "$ref": "#/components/schemas/ObraReferencia"
+            "$ref": "#/components/schemas/ObraOuModelo"
           },
           "similaridade": {
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Similaridade",
             "type": "integer"
+          },
+          "origem": {
+            "description": "`privada`: obra da empresa. `comum`: obra-modelo do catálogo comum.",
+            "enum": [
+              "privada",
+              "comum"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "modelo_versao_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versão da obra-modelo citada. Nulo na obra privada.",
+            "title": "Modelo Versao Id"
           }
         },
         "required": [
           "obra",
           "similaridade",
           "comparados",
-          "ausentes"
+          "ausentes",
+          "origem",
+          "modelo_versao_id"
         ],
         "title": "ObraSemelhante",
         "type": "object"
@@ -4489,16 +4845,70 @@
             "description": "Faixa usada no pré-filtro: medidas entre valor ÷ fator e valor × fator. Nulo = sem filtro de medida (toda a tipologia foi ranqueada).",
             "title": "Fator Faixa"
           },
+          "revisao_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "O `revisao_id` enviado no pedido, devolvido para rastreio. Nulo quando não foi enviado.",
+            "title": "Revisao Id"
+          },
           "semelhantes": {
             "items": {
               "$ref": "#/components/schemas/ObraSemelhante"
             },
             "title": "Semelhantes",
+            "type": "array",
+            "description": "Em `ambas`, as obras da empresa vêm primeiro e as obras-modelo completam a lista."
+          },
+          "base": {
+            "description": "A base usada na busca",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "title": "Base",
+            "type": "string"
+          },
+          "fontes_indisponiveis": {
+            "description": "Fontes que falharam. Vazia quando todas responderam.",
+            "items": {
+              "$ref": "#/components/schemas/FonteIndisponivel"
+            },
+            "title": "Fontes Indisponiveis",
+            "type": "array"
+          },
+          "lacunas": {
+            "description": "Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável.",
+            "items": {
+              "enum": [
+                "tipologia",
+                "area",
+                "capacidade",
+                "comprimento",
+                "largura",
+                "altura",
+                "fundacao",
+                "uf"
+              ],
+              "type": "string"
+            },
+            "title": "Lacunas",
             "type": "array"
           }
         },
         "required": [
-          "semelhantes"
+          "semelhantes",
+          "revisao_id",
+          "base",
+          "fontes_indisponiveis",
+          "lacunas"
         ],
         "title": "ObrasSemelhantes",
         "type": "object"
@@ -4628,6 +5038,25 @@
               }
             ],
             "title": "Total"
+          },
+          "referencias_comuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaComumDoOrcamento"
+            }
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Versão do rascunho lido. Envie em `rascunho_versao` ao emitir a revisão: se o rascunho mudou, a emissão dá 409."
+          },
+          "politica_preco": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoliticaPreco"
+              }
+            ],
+            "description": "Política de preço atual da empresa, a que o resolvedor aplica a cálculos novos deste orçamento"
           }
         },
         "required": [
@@ -4639,8 +5068,11 @@
           "total",
           "pedido_texto",
           "referencias",
+          "referencias_comuns",
           "itens",
-          "pode_ver_precos"
+          "pode_ver_precos",
+          "rascunho_versao",
+          "politica_preco"
         ],
         "title": "OrcamentoDetalhe",
         "type": "object"
@@ -4748,6 +5180,13 @@
             "minLength": 1,
             "title": "Titulo",
             "type": "string"
+          },
+          "referencias_comuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaComumNova"
+            },
+            "maxItems": 50
           }
         },
         "required": [
@@ -5165,6 +5604,24 @@
             "minLength": 3,
             "title": "Pergunta",
             "type": "string"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minhas",
+                  "comum",
+                  "ambas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "minhas",
+            "description": "Onde buscar as referências: `minhas` (obras da empresa, padrão), `comum` (catálogo de obras-modelo) ou `ambas` (as obras da empresa compatíveis primeiro, completadas pelo catálogo).",
+            "title": "Base"
           }
         },
         "required": [
@@ -6462,8 +6919,500 @@
         "title": "RegistroHistorico",
         "type": "object"
       },
+      "EvidenciaDoCampo": {
+        "type": "object",
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "enum": [
+              "pedido",
+              "anexo",
+              "usuario"
+            ]
+          },
+          "anexo": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "nome": {
+            "type": "string"
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "aba": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Linha no texto lido do anexo"
+          },
+          "trecho": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Linha da fonte onde o valor aparece"
+          }
+        },
+        "description": "De onde veio o valor: `pedido` (texto digitado), `anexo` (número, nome e, quando o leitor permite, página, aba, linha do texto lido e trecho) ou `usuario` (corrigido ou reenviado pelo usuário, sem evidência que o servidor possa reconferir).",
+        "required": [
+          "fonte"
+        ]
+      },
+      "ValorDoPedido": {
+        "type": "object",
+        "properties": {
+          "valor_original": {
+            "type": "string",
+            "description": "Como estava na fonte ou como o usuário digitou (ex.: `1.000`, `0,10`)"
+          },
+          "unidade_original": {
+            "type": "string",
+            "nullable": true
+          },
+          "valor": {
+            "type": "string",
+            "description": "Decimal em texto na unidade normalizada (medidas) ou texto aparado"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "m²",
+              "m",
+              "t"
+            ],
+            "description": "Nulo em campo de texto"
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ],
+            "description": "`declarado`: dito pelo usuário. `extraido`: achado no texto do anexo. `inferido`: o modelo informou, mas o valor não aparece no texto da fonte. `confirmado`: o usuário confirmou ou corrigiu."
+          },
+          "origem": {
+            "$ref": "#/components/schemas/EvidenciaDoCampo"
+          }
+        },
+        "required": [
+          "valor_original",
+          "unidade_original",
+          "valor",
+          "unidade",
+          "natureza",
+          "origem"
+        ]
+      },
+      "CamposDoPedido": {
+        "type": "object",
+        "properties": {
+          "tipologia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "cidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "uf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "area": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "comprimento": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "largura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "altura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "espessura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "capacidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          },
+          "fundacao": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ValorDoPedido"
+              }
+            ]
+          }
+        },
+        "description": "Todos os campos, sempre presentes. Nulo = lacuna ou conflito, nunca estimativa.",
+        "required": [
+          "tipologia",
+          "cidade",
+          "uf",
+          "area",
+          "comprimento",
+          "largura",
+          "altura",
+          "espessura",
+          "capacidade",
+          "fundacao"
+        ]
+      },
+      "EspecificacaoDoPedido": {
+        "type": "object",
+        "properties": {
+          "texto": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ]
+          },
+          "origem": {
+            "$ref": "#/components/schemas/EvidenciaDoCampo"
+          }
+        },
+        "required": [
+          "texto",
+          "natureza",
+          "origem"
+        ]
+      },
+      "ConflitoDoPedido": {
+        "type": "object",
+        "properties": {
+          "campo": {
+            "type": "string",
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "valores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValorDoPedido"
+            }
+          }
+        },
+        "description": "Pergunta ao usuário: as fontes deram valores diferentes. Cada valor vem com a sua origem.",
+        "required": [
+          "campo",
+          "mensagem",
+          "valores"
+        ]
+      },
+      "PedidoRevisavel": {
+        "type": "object",
+        "properties": {
+          "revisao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "revisao_anterior": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "nullable": true
+          },
+          "campos": {
+            "$ref": "#/components/schemas/CamposDoPedido"
+          },
+          "especificacoes": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EspecificacaoDoPedido"
+            }
+          },
+          "conflitos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflitoDoPedido"
+            }
+          },
+          "lacunas": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tipologia",
+                "cidade",
+                "uf",
+                "area",
+                "comprimento",
+                "largura",
+                "altura",
+                "espessura",
+                "capacidade",
+                "fundacao"
+              ]
+            }
+          }
+        },
+        "description": "Pedido identificado por revisão. `revisao_id` é o HMAC-SHA256, com segredo do servidor, do conteúdo normalizado e da empresa: a mesma entrada dá a mesma revisão, e o cliente não consegue fabricar uma. As pendências do pedido são `conflitos` (perguntas) e `lacunas` (campos sem fonte).",
+        "required": [
+          "revisao_id",
+          "revisao_anterior",
+          "campos",
+          "especificacoes",
+          "conflitos",
+          "lacunas"
+        ]
+      },
+      "RevisaoDoPedido": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "$ref": "#/components/schemas/PedidoRevisavel"
+          },
+          "invalidados": {
+            "type": "array",
+            "description": "Resultados que dependiam de um valor que mudou e precisam ser refeitos (ex.: espessura invalida `volume`).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "semelhantes",
+                "volume",
+                "itens_por_m2",
+                "precos"
+              ]
+            }
+          }
+        },
+        "required": [
+          "pedido",
+          "invalidados"
+        ]
+      },
+      "CorrecaoDoCampo": {
+        "type": "object",
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "m, cm, mm, m², ha, t ou kg. Sem unidade vale a do campo."
+          }
+        },
+        "description": "Valor dado pelo usuário. Medida em número ou texto pt-BR (`1.000`, `0,10`), com a unidade junto ou em `unidade`.",
+        "required": [
+          "valor"
+        ]
+      },
+      "CorrecoesDoPedido": {
+        "type": "object",
+        "properties": {
+          "tipologia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "cidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "uf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "area": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "comprimento": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "largura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "altura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "espessura": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "capacidade": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          },
+          "fundacao": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoDoCampo"
+              }
+            ]
+          }
+        },
+        "description": "Só os campos corrigidos ou confirmados. `null` apaga o campo, que volta a ser lacuna."
+      },
+      "RevisarPedido": {
+        "type": "object",
+        "properties": {
+          "revisao": {
+            "description": "A revisão anterior completa, como o servidor a devolveu",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PedidoRevisavel"
+              }
+            ]
+          },
+          "correcoes": {
+            "$ref": "#/components/schemas/CorrecoesDoPedido"
+          },
+          "especificacoes": {
+            "maxItems": 20,
+            "description": "Substitui a lista de especificações, todas como confirmadas. Ausente mantém a lista anterior.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revisao"
+        ]
+      },
       "RespostaDoAssistente": {
         "properties": {
+          "campos": {
+            "$ref": "#/components/schemas/CamposConsolidados",
+            "description": "As mesmas chaves de `chaves`, com unidade e origem de cada valor"
+          },
           "chaves": {
             "$ref": "#/components/schemas/ChavesDoPedido-Output",
             "description": "Chaves que a IA montou para a busca"
@@ -6489,6 +7438,18 @@
             "title": "Modelo",
             "type": "string"
           },
+          "pedido": {
+            "$ref": "#/components/schemas/PedidoRevisavel",
+            "description": "O pedido com cada medida, unidade, origem e natureza, identificado por revisão"
+          },
+          "pendencias": {
+            "description": "Conflitos entre fontes e anexos não lidos ou cortados. Vazia quando não há.",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoPedido"
+            },
+            "title": "Pendencias",
+            "type": "array"
+          },
           "resposta": {
             "anyOf": [
               {
@@ -6507,6 +7468,42 @@
             },
             "title": "Semelhantes",
             "type": "array"
+          },
+          "base": {
+            "description": "A base usada na busca",
+            "enum": [
+              "minhas",
+              "comum",
+              "ambas"
+            ],
+            "title": "Base",
+            "type": "string"
+          },
+          "fontes_indisponiveis": {
+            "description": "Fontes que falharam. Vazia quando todas responderam.",
+            "items": {
+              "$ref": "#/components/schemas/FonteIndisponivel"
+            },
+            "title": "Fontes Indisponiveis",
+            "type": "array"
+          },
+          "lacunas": {
+            "description": "Chaves da busca sem valor: o que falta informar quando nenhuma obra é comparável.",
+            "items": {
+              "enum": [
+                "tipologia",
+                "area",
+                "capacidade",
+                "comprimento",
+                "largura",
+                "altura",
+                "fundacao",
+                "uf"
+              ],
+              "type": "string"
+            },
+            "title": "Lacunas",
+            "type": "array"
           }
         },
         "required": [
@@ -6514,7 +7511,10 @@
           "entendimento",
           "chaves",
           "resposta",
-          "modelo"
+          "modelo",
+          "base",
+          "fontes_indisponiveis",
+          "lacunas"
         ],
         "title": "RespostaDoAssistente",
         "type": "object"
@@ -6857,6 +7857,84 @@
           "texto"
         ],
         "title": "TextoDoPedido",
+        "type": "object"
+      },
+      "TranscricaoDoPedido": {
+        "description": "Texto falado, editável pelo usuário antes de entrar no pedido.",
+        "example": {
+          "duracao_segundos": 12.4,
+          "texto": "Laje de quinze centímetros",
+          "trechos_incertos": [
+            {
+              "fim_s": 1.6,
+              "inicio_s": 1.1,
+              "motivo": "numero_ambiguo",
+              "texto": "quinze"
+            }
+          ]
+        },
+        "properties": {
+          "duracao_segundos": {
+            "description": "Duração do áudio, em segundos",
+            "minimum": 0,
+            "title": "Duracao Segundos",
+            "type": "number"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          },
+          "trechos_incertos": {
+            "items": {
+              "$ref": "#/components/schemas/TrechoIncerto"
+            },
+            "title": "Trechos Incertos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "texto",
+          "duracao_segundos",
+          "trechos_incertos"
+        ],
+        "title": "TranscricaoDoPedido",
+        "type": "object"
+      },
+      "TrechoIncerto": {
+        "description": "Palavra que o usuário deve conferir no áudio. `numero_ambiguo`: número falado que se confunde com outro (\"quinze\" e \"cinquenta\"). `baixa_confianca`: o Amazon Transcribe informou confiança baixa.",
+        "properties": {
+          "fim_s": {
+            "description": "Fim no áudio, em segundos",
+            "minimum": 0,
+            "title": "Fim S",
+            "type": "number"
+          },
+          "inicio_s": {
+            "description": "Início no áudio, em segundos",
+            "minimum": 0,
+            "title": "Inicio S",
+            "type": "number"
+          },
+          "motivo": {
+            "enum": [
+              "numero_ambiguo",
+              "baixa_confianca"
+            ],
+            "title": "Motivo",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto",
+          "inicio_s",
+          "fim_s",
+          "motivo"
+        ],
+        "title": "TrechoIncerto",
         "type": "object"
       },
       "TextoEncontrado": {
@@ -8596,6 +9674,2656 @@
           "motivo",
           "atualizado_em",
           "metricas"
+        ],
+        "type": "object"
+      },
+      "CampoConsolidado": {
+        "properties": {
+          "origens": {
+            "description": "Fontes que informaram o valor. Vazia quando a fonte não foi indicada.",
+            "items": {
+              "$ref": "#/components/schemas/OrigemDoCampo"
+            },
+            "title": "Origens",
+            "type": "array"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "m², t ou m; nulo para campo sem unidade",
+            "title": "Unidade"
+          },
+          "valor": {
+            "description": "O mesmo valor de `chaves`",
+            "title": "Valor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valor",
+          "unidade",
+          "origens"
+        ],
+        "title": "CampoConsolidado",
+        "type": "object"
+      },
+      "CamposConsolidados": {
+        "description": "Chaves da busca com unidade e origem. Campo sem valor ou em conflito fica de fora.",
+        "properties": {
+          "tipologia": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "area": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "capacidade": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "comprimento": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "largura": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "altura": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "fundacao": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          },
+          "uf": {
+            "$ref": "#/components/schemas/CampoConsolidado"
+          }
+        },
+        "title": "CamposConsolidados",
+        "type": "object"
+      },
+      "OrigemDoCampo": {
+        "description": "De onde veio o valor: o texto digitado (`pedido`) ou um anexo, pelo número e nome e, na pendência de leitura, a página.",
+        "properties": {
+          "anexo": {
+            "description": "Número do anexo, na ordem do envio",
+            "maximum": 3,
+            "minimum": 1,
+            "title": "Anexo",
+            "type": "integer"
+          },
+          "fonte": {
+            "enum": [
+              "pedido",
+              "anexo"
+            ],
+            "title": "Fonte",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "pagina": {
+            "description": "Página do anexo a que a pendência de leitura se refere",
+            "minimum": 1,
+            "title": "Pagina",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fonte"
+        ],
+        "title": "OrigemDoCampo",
+        "type": "object"
+      },
+      "PendenciaDoPedido": {
+        "description": "`conflito`: fontes com valores diferentes para `campo` (fora das chaves, salvo a tipologia, que a busca exige). `leitura`: anexo ilegível, leitor fora do ar ou aviso do leitor (página ilegível, OCR desligado ou indisponível, tabela repetida como texto e imagem), com a página em `origem` quando o aviso é de uma página. `leitura_cortada`: só o início do anexo foi lido.",
+        "properties": {
+          "campo": {
+            "enum": [
+              "tipologia",
+              "area",
+              "capacidade",
+              "comprimento",
+              "largura",
+              "altura",
+              "fundacao",
+              "uf"
+            ],
+            "title": "Campo",
+            "type": "string"
+          },
+          "mensagem": {
+            "title": "Mensagem",
+            "type": "string"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDoCampo"
+          },
+          "tipo": {
+            "enum": [
+              "conflito",
+              "leitura",
+              "leitura_cortada"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          },
+          "valores": {
+            "items": {
+              "$ref": "#/components/schemas/ValorDeFonte"
+            },
+            "title": "Valores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tipo",
+          "mensagem"
+        ],
+        "title": "PendenciaDoPedido",
+        "type": "object"
+      },
+      "ValorDeFonte": {
+        "properties": {
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDoCampo"
+          },
+          "unidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade"
+          },
+          "valor": {
+            "title": "Valor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valor",
+          "unidade",
+          "origem"
+        ],
+        "title": "ValorDeFonte",
+        "type": "object"
+      },
+      "ModeloDoCatalogo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id da versão (o que o orçamento cita em referencias_comuns)"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código estável da obra-modelo; cada versão tem o mesmo código"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "tipologia": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "porte_min_m2": {
+            "type": "string",
+            "nullable": false,
+            "description": "Início da faixa de porte, em m² (4 casas)"
+          },
+          "porte_max_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fim da faixa de porte, em m² (4 casas); null = sem limite superior"
+          },
+          "area_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Área da obra-modelo, em m² (4 casas); null = não informada"
+          },
+          "data_base": {
+            "type": "string",
+            "description": "Mês da data-base, AAAA-MM",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "origem": {
+            "type": "string",
+            "description": "De onde vêm os dados"
+          },
+          "autorizacao_uso": {
+            "type": "string",
+            "description": "Autorização de uso registrada pela curadoria"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "publicada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": false
+          },
+          "retirada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "Versão de obra-modelo do catálogo comum (igual para todas as empresas, sem preço).",
+        "required": [
+          "id",
+          "codigo",
+          "versao",
+          "titulo",
+          "tipologia",
+          "uf",
+          "porte_min_m2",
+          "porte_max_m2",
+          "area_m2",
+          "data_base",
+          "origem",
+          "autorizacao_uso",
+          "estado",
+          "publicada_em",
+          "retirada_em"
+        ]
+      },
+      "ModeloDoCatalogoDetalhe": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id da versão (o que o orçamento cita em referencias_comuns)"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código estável da obra-modelo; cada versão tem o mesmo código"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "tipologia": {
+            "type": "string"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "porte_min_m2": {
+            "type": "string",
+            "nullable": false,
+            "description": "Início da faixa de porte, em m² (4 casas)"
+          },
+          "porte_max_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fim da faixa de porte, em m² (4 casas); null = sem limite superior"
+          },
+          "area_m2": {
+            "type": "string",
+            "nullable": true,
+            "description": "Área da obra-modelo, em m² (4 casas); null = não informada"
+          },
+          "data_base": {
+            "type": "string",
+            "description": "Mês da data-base, AAAA-MM",
+            "pattern": "^\\d{4}-\\d{2}$"
+          },
+          "origem": {
+            "type": "string",
+            "description": "De onde vêm os dados"
+          },
+          "autorizacao_uso": {
+            "type": "string",
+            "description": "Autorização de uso registrada pela curadoria"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "publicada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": false
+          },
+          "retirada_em": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "motivo_retirada": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantitativos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuantitativoDoModelo"
+            }
+          },
+          "fatores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FatorDoModelo"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "versao",
+          "titulo",
+          "tipologia",
+          "uf",
+          "porte_min_m2",
+          "porte_max_m2",
+          "area_m2",
+          "data_base",
+          "origem",
+          "autorizacao_uso",
+          "estado",
+          "publicada_em",
+          "retirada_em",
+          "motivo_retirada",
+          "quantitativos",
+          "fatores"
+        ]
+      },
+      "QuantitativoDoModelo": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "string",
+            "nullable": false,
+            "description": "Quantidade (4 casas)"
+          }
+        },
+        "required": [
+          "item",
+          "unidade",
+          "quantidade"
+        ]
+      },
+      "FatorDoModelo": {
+        "type": "object",
+        "properties": {
+          "servico": {
+            "type": "string",
+            "nullable": true
+          },
+          "insumo": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "por_unidade": {
+            "type": "string"
+          },
+          "fator": {
+            "type": "string",
+            "nullable": false,
+            "description": "Fator de consumo (10 casas)"
+          }
+        },
+        "description": "Consumo do insumo (em unidade) por unidade de referência (por_unidade).",
+        "required": [
+          "servico",
+          "insumo",
+          "unidade",
+          "por_unidade",
+          "fator"
+        ]
+      },
+      "ReferenciaComumDoOrcamento": {
+        "type": "object",
+        "properties": {
+          "modelo_versao_id": {
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "versao": {
+            "type": "integer"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "publicada",
+              "retirada"
+            ]
+          },
+          "similaridade": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "Versão do catálogo comum citada; continua aqui depois de retirada.",
+        "required": [
+          "modelo_versao_id",
+          "codigo",
+          "versao",
+          "titulo",
+          "estado",
+          "similaridade"
+        ]
+      },
+      "ReferenciaComumNova": {
+        "type": "object",
+        "properties": {
+          "modelo_versao_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "similaridade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "description": "Versão publicada do catálogo comum (id de GET /catalogo/modelos).",
+        "required": [
+          "modelo_versao_id",
+          "similaridade"
+        ]
+      },
+      "FonteIndisponivel": {
+        "description": "Fonte consultada que falhou: a lista traz só o que as outras devolveram.",
+        "properties": {
+          "fonte": {
+            "enum": [
+              "privada",
+              "comum"
+            ],
+            "title": "Fonte",
+            "type": "string"
+          },
+          "mensagem": {
+            "title": "Mensagem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fonte",
+          "mensagem"
+        ],
+        "title": "FonteIndisponivel",
+        "type": "object"
+      },
+      "ObraOuModelo": {
+        "description": "Obra candidata a referência, com os campos de projeto revisados (nulo = não identificado). Na obra-modelo da base comum, `id` é nulo, `nome` é o título do modelo, `status` o estado da versão e o que o catálogo não tem vem nulo.",
+        "properties": {
+          "altura": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altura"
+          },
+          "ano": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ano"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "arquivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arquivo"
+          },
+          "capacidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade"
+          },
+          "cidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cidade"
+          },
+          "comprimento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comprimento"
+          },
+          "fundacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundacao"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Id da obra da empresa. Nulo na obra-modelo da base comum (veja `modelo_versao_id`).",
+            "title": "Id"
+          },
+          "largura": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Largura"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tipologia": {
+            "title": "Tipologia",
+            "type": "string"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "tipologia",
+          "cidade",
+          "uf",
+          "ano",
+          "area_m2",
+          "status",
+          "comprimento",
+          "largura",
+          "altura",
+          "capacidade",
+          "fundacao",
+          "arquivo"
+        ],
+        "title": "ObraOuModelo",
+        "type": "object"
+      },
+      "AjusteManualDoServico": {
+        "type": "object",
+        "properties": {
+          "quantidade": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$",
+            "description": "Decimal em texto, zero ou mais"
+          },
+          "justificativa": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "description": "Quantidade adotada à mão, na unidade da composição, com o motivo.",
+        "required": [
+          "quantidade",
+          "justificativa"
+        ]
+      },
+      "ParametrosSinapiDoCalculo": {
+        "type": "object",
+        "properties": {
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "regime": {
+            "type": "string",
+            "enum": [
+              "desonerado",
+              "nao_desonerado"
+            ]
+          },
+          "mes": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Competência `AAAA-MM`, até o mês da data-base. Ausente vale o mês da data-base; sem referência importada até ela, a linha fica pendente."
+          }
+        },
+        "description": "Referência SINAPI usada quando `fontes` inclui `sinapi`.",
+        "required": [
+          "uf",
+          "regime"
+        ]
+      },
+      "ServicoACalcular": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+            "description": "Código da composição da empresa ou da base comum (a mesma regra do cadastro de composições)"
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_x_espessura",
+              "verba"
+            ],
+            "description": "`area_x_espessura`: área × espessura do pedido, em m³. `verba`: 1 vb fixo (ex.: mobilização), não escala com a área."
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "chave_medicao_anterior": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "`chave_medicao` do cálculo anterior deste serviço: diz se a medida mudou e se um ajuste manual precisa de conciliação."
+          }
+        },
+        "description": "Serviço pelo código da composição, com a regra de medição, a quantidade adotada à mão ou as duas (a adotada vale e a calculada fica como alternativa).",
+        "required": [
+          "codigo"
+        ]
+      },
+      "CalcularServicos": {
+        "type": "object",
+        "properties": {
+          "revisao": {
+            "description": "A revisão do pedido como o servidor a devolveu",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PedidoRevisavel"
+              }
+            ]
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "description": "Data-base `AAAA-MM-DD`: escolhe a versão vigente de cada composição"
+          },
+          "servicos": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoACalcular"
+            }
+          },
+          "fontes": {
+            "type": "array",
+            "nullable": true,
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Fontes de preço, da preferida à última. Ausente: a política salva da empresa (`GET /politica-preco`) ou, sem ela, tabela própria e depois fornecedor. `cotacao_externa` ainda não tem provedor e cede à seguinte com aviso.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ]
+            }
+          },
+          "sinapi": {
+            "nullable": true,
+            "description": "Obrigatório quando `fontes` inclui `sinapi`.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ParametrosSinapiDoCalculo"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revisao",
+          "data_base",
+          "servicos"
+        ]
+      },
+      "ParametroDaMedicao": {
+        "type": "object",
+        "properties": {
+          "campo": {
+            "type": "string",
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "valor": {
+            "type": "string",
+            "description": "Decimal em texto na unidade normalizada"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "declarado",
+              "extraido",
+              "inferido",
+              "confirmado"
+            ]
+          }
+        },
+        "description": "Medida do pedido usada na conta, com a natureza que ela tinha na revisão.",
+        "required": [
+          "campo",
+          "valor",
+          "unidade",
+          "natureza"
+        ]
+      },
+      "OrigemDoServico": {
+        "type": "object",
+        "properties": {
+          "composicao_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da versão da composição"
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "versao": {
+            "type": "integer"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "empresa",
+              "comum"
+            ]
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ]
+          }
+        },
+        "description": "Composição usada: id, versão vigente na data-base e se é da empresa ou da base comum.",
+        "required": [
+          "composicao_id",
+          "codigo",
+          "descricao",
+          "versao",
+          "origem",
+          "unidade",
+          "vigente_desde",
+          "usa_custo"
+        ]
+      },
+      "ContribuicaoDoInsumo": {
+        "type": "object",
+        "properties": {
+          "composicao": {
+            "type": "string",
+            "description": "Código da composição que traz o item"
+          },
+          "composicao_versao": {
+            "type": "integer"
+          },
+          "coeficiente": {
+            "type": "string",
+            "description": "Por unidade da composição"
+          },
+          "perda_pct": {
+            "type": "string",
+            "nullable": true
+          },
+          "perda_aplicada": {
+            "type": "boolean",
+            "description": "Falso quando a perda já está no coeficiente ou não foi informada"
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          }
+        },
+        "description": "Uma composição e um item que somaram nesta linha.",
+        "required": [
+          "composicao",
+          "composicao_versao",
+          "coeficiente",
+          "perda_pct",
+          "perda_aplicada",
+          "quantidade"
+        ]
+      },
+      "InsumoCalculado": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "descricao": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          },
+          "origens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContribuicaoDoInsumo"
+            }
+          },
+          "situacao_preco": {
+            "type": "string",
+            "enum": [
+              "precificado",
+              "pendente",
+              "revisao",
+              "sem_permissao"
+            ],
+            "description": "`precificado`: a fonte deu um preço (zero confirmado conta). `pendente`: nenhuma fonte deu preço. `revisao`: preços empatados ou código SINAPI ambíguo. `sem_permissao`: o usuário não tem `orcamento:criar`."
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com a escala da fonte. `null` sem preço ou sem `preco:ver`, nunca zero."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Início da vigência do preço escolhido"
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`."
+          },
+          "detalhe_preco": {
+            "type": "string",
+            "description": "Explicação da escolha ou da falta de preço, com as fontes que não deram preço"
+          },
+          "entra_no_custo": {
+            "type": "boolean",
+            "description": "Falso quando o serviço é custeado pela composição fechada (`custo_pela: \"composicao\"`): a linha vem só para conferência e não se soma ao custo."
+          }
+        },
+        "description": "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade, com o preço e o custo da linha. Composição filha `filhos` entra pelos itens dela; `fechado` entra como uma linha de serviço.",
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "origens",
+          "situacao_preco",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "motivo",
+          "detalhe_preco",
+          "entra_no_custo"
+        ]
+      },
+      "PrecoDaComposicao": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "situacao_preco": {
+            "type": "string",
+            "enum": [
+              "precificado",
+              "pendente",
+              "revisao",
+              "sem_permissao"
+            ],
+            "description": "`precificado`: a fonte deu um preço (zero confirmado conta). `pendente`: nenhuma fonte deu preço. `revisao`: preços empatados ou código SINAPI ambíguo. `sem_permissao`: o usuário não tem `orcamento:criar`."
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com a escala da fonte. `null` sem preço ou sem `preco:ver`, nunca zero."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Início da vigência do preço escolhido"
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`."
+          },
+          "detalhe_preco": {
+            "type": "string",
+            "description": "Explicação da escolha ou da falta de preço, com as fontes que não deram preço"
+          }
+        },
+        "description": "Preço da composição fechada que dá o custo do serviço: custo = quantidade adotada × preço unitário.",
+        "required": [
+          "codigo",
+          "unidade",
+          "situacao_preco",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "motivo",
+          "detalhe_preco"
+        ]
+      },
+      "HorasDaEspecialidade": {
+        "type": "object",
+        "properties": {
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nulo quando a composição não informa"
+          },
+          "horas": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          }
+        },
+        "required": [
+          "especialidade",
+          "horas"
+        ]
+      },
+      "PendenciaDoServico": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "medida_ausente",
+              "medida_em_conflito",
+              "medida_inferida",
+              "unidade_incompativel",
+              "composicao_ausente",
+              "coeficiente_ausente",
+              "perda_invalida",
+              "ciclo",
+              "profundidade_excedida",
+              "conflito_ajuste_manual",
+              "composicao_sem_permissao",
+              "preco_pendente",
+              "preco_sem_permissao"
+            ]
+          },
+          "servico": {
+            "type": "string",
+            "nullable": false
+          },
+          "composicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "item": {
+            "type": "string",
+            "nullable": true
+          },
+          "campo": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tipologia",
+              "cidade",
+              "uf",
+              "area",
+              "comprimento",
+              "largura",
+              "altura",
+              "espessura",
+              "capacidade",
+              "fundacao"
+            ]
+          },
+          "mensagem": {
+            "type": "string",
+            "nullable": false
+          }
+        },
+        "description": "O que falta para avançar, localizado no serviço e, quando cabe, na composição, no item ou no campo do pedido.",
+        "required": [
+          "tipo",
+          "servico",
+          "composicao",
+          "item",
+          "campo",
+          "mensagem"
+        ]
+      },
+      "ServicoCalculado": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "area_x_espessura",
+              "verba"
+            ]
+          },
+          "quantidade_calculada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto com 4 casas. Nulo sem regra ou com medida pendente."
+          },
+          "quantidade_adotada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto com 4 casas. A do ajuste manual, se houver; senão a calculada."
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "formula": {
+            "type": "string",
+            "nullable": true
+          },
+          "conta": {
+            "type": "string",
+            "nullable": true,
+            "description": "A conta feita, com os valores"
+          },
+          "parametros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParametroDaMedicao"
+            }
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "origem": {
+            "nullable": true,
+            "description": "Nulo quando a composição não foi encontrada",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDoServico"
+              }
+            ]
+          },
+          "custo_pela": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "composicao",
+              "insumos"
+            ],
+            "description": "`composicao`: o custo é o da composição fechada (`preco_composicao`); os `insumos` vêm só para conferência e não devem ser somados. `insumos`: soma das linhas de `insumos`. Nulo sem composição."
+          },
+          "insumos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsumoCalculado"
+            }
+          },
+          "horas_por_especialidade": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorasDaEspecialidade"
+            }
+          },
+          "chave_medicao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "nullable": true,
+            "description": "Hash da regra e das medidas usadas. Nulo sem regra de medição."
+          },
+          "recalculo": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "inalterado",
+              "medida_alterada"
+            ],
+            "description": "Comparação com `chave_medicao_anterior`. Nulo quando ela não veio."
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoServico"
+            }
+          },
+          "preco_composicao": {
+            "nullable": true,
+            "description": "Só com `custo_pela: \"composicao\"`",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrecoDaComposicao"
+              }
+            ]
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma dos custos conhecidos das linhas que entram no custo, decimal com 2 casas. `null` sem nenhum custo conhecido ou sem `preco:ver`, nunca zero no lugar da ausência."
+          },
+          "itens_precificados": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Linhas que entram no custo e têm preço"
+          },
+          "itens_pendentes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Linhas que entram no custo e ainda não têm preço"
+          }
+        },
+        "required": [
+          "codigo",
+          "medicao",
+          "quantidade_calculada",
+          "quantidade_adotada",
+          "unidade",
+          "formula",
+          "conta",
+          "parametros",
+          "ajuste_manual",
+          "origem",
+          "custo_pela",
+          "insumos",
+          "horas_por_especialidade",
+          "chave_medicao",
+          "recalculo",
+          "pendencias",
+          "preco_composicao",
+          "custo_direto_conhecido",
+          "itens_precificados",
+          "itens_pendentes"
+        ]
+      },
+      "CalculoDeServicos": {
+        "type": "object",
+        "properties": {
+          "geracao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 da entrada normalizada: a mesma solicitação dá o mesmo id"
+          },
+          "revisao_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date"
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoCalculado"
+            }
+          },
+          "afetados": {
+            "description": "Serviços cuja medida mudou desde `chave_medicao_anterior`",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fontes_preco": {
+            "type": "array",
+            "description": "Fontes de preço consultadas, na ordem da política",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ]
+            }
+          },
+          "pode_ver_precos": {
+            "type": "boolean",
+            "description": "Falso sem `preco:ver`: preço, custo e custo direto vêm `null`"
+          }
+        },
+        "required": [
+          "geracao_id",
+          "revisao_id",
+          "data_base",
+          "servicos",
+          "afetados",
+          "fontes_preco",
+          "pode_ver_precos"
+        ]
+      },
+      "Composicao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da versão"
+          },
+          "versao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string",
+            "description": "Unidade do serviço"
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "empresa",
+              "comum"
+            ]
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Vale para data-base a partir deste dia"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ],
+            "description": "fechado: custo da própria composição; filhos: soma dos itens"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemComposicao"
+            }
+          }
+        },
+        "description": "Versão imutável de uma composição da empresa ou comum.",
+        "required": [
+          "id",
+          "versao",
+          "codigo",
+          "descricao",
+          "unidade",
+          "origem",
+          "vigente_desde",
+          "usa_custo",
+          "itens"
+        ]
+      },
+      "ItemComposicao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código do insumo ou serviço"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "coeficiente": {
+            "type": "string",
+            "description": "Consumo por unidade da composição (10 casas)"
+          },
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "Só em mão de obra; null = não declarada"
+          },
+          "perda_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "Perda em % (4 casas); null = sem perda declarada"
+          },
+          "perda_inclusa_no_coeficiente": {
+            "type": "boolean",
+            "description": "O coeficiente já contém a perda (não aplicar de novo)"
+          },
+          "composicao_filha_codigo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Item servico que expande outra composição (da empresa e, se ela não tiver, comum)"
+          }
+        },
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "coeficiente",
+          "especialidade",
+          "perda_pct",
+          "perda_inclusa_no_coeficiente",
+          "composicao_filha_codigo"
+        ]
+      },
+      "NovaComposicao": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+          },
+          "descricao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "unidade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Igual ou posterior à vigência da última versão do código"
+          },
+          "usa_custo": {
+            "type": "string",
+            "enum": [
+              "fechado",
+              "filhos"
+            ]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovoItemComposicao"
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "description": "Versão nova de uma composição da empresa. Campos desconhecidos são recusados.",
+        "required": [
+          "codigo",
+          "descricao",
+          "unidade",
+          "vigente_desde",
+          "usa_custo",
+          "itens"
+        ]
+      },
+      "NovoItemComposicao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "material",
+              "mao_de_obra",
+              "equipamento",
+              "servico"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "descricao": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "unidade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "coeficiente": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Consumo por unidade da composição, >= 0, até 10 casas"
+          },
+          "especialidade": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Só em item mao_de_obra"
+          },
+          "perda_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Perda em %, >= 0, até 4 casas; null ou ausente = sem perda declarada"
+          },
+          "perda_inclusa_no_coeficiente": {
+            "type": "boolean",
+            "default": false
+          },
+          "composicao_filha_codigo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+            "description": "Só em item servico: composição filha, vigente na data da versão (da empresa ou comum)"
+          }
+        },
+        "required": [
+          "tipo",
+          "codigo",
+          "descricao",
+          "unidade",
+          "coeficiente"
+        ]
+      },
+      "ServicoEmitido": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "medicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantidade_calculada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto"
+          },
+          "quantidade_adotada": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal em texto"
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "formula": {
+            "type": "string",
+            "nullable": true
+          },
+          "conta": {
+            "type": "string",
+            "nullable": true
+          },
+          "parametros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParametroDaMedicao"
+            }
+          },
+          "ajuste_manual": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AjusteManualDoServico"
+              }
+            ]
+          },
+          "origem": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemDoServico"
+              }
+            ],
+            "description": "Composição usada e a versão"
+          },
+          "custo_pela": {
+            "type": "string",
+            "nullable": true
+          },
+          "insumos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsumoCalculado"
+            }
+          },
+          "horas_por_especialidade": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorasDaEspecialidade"
+            }
+          },
+          "chave_medicao": {
+            "type": "string",
+            "nullable": true
+          },
+          "recalculo": {
+            "type": "string",
+            "nullable": true
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDoServico"
+            }
+          }
+        },
+        "description": "Serviço calculado em `POST /planejar/servicos` (`ServicoCalculado`), copiado como veio: composição, versão, coeficientes, insumos, horas e pendências ficam gravados na revisão.",
+        "required": [
+          "codigo",
+          "medicao",
+          "quantidade_calculada",
+          "quantidade_adotada",
+          "unidade",
+          "formula",
+          "conta",
+          "parametros",
+          "ajuste_manual",
+          "origem",
+          "custo_pela",
+          "insumos",
+          "horas_por_especialidade",
+          "chave_medicao",
+          "recalculo",
+          "pendencias"
+        ]
+      },
+      "NovaRevisaoOrcamento": {
+        "type": "object",
+        "properties": {
+          "chave_idempotencia": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "description": "A mesma chave devolve a mesma revisão (200)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "escopo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000,
+            "description": "Escopo coberto"
+          },
+          "exclusoes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000
+          },
+          "premissas": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20000
+          },
+          "bdi_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "BDI em %, até duas casas (ex.: `\"10\"`). Ausente: o preço final fica em aberto."
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Data-base dos preços `AAAA-MM-DD`"
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoEmitido"
+            },
+            "maxItems": 50,
+            "nullable": true,
+            "deprecated": true,
+            "description": "Obsoleto e ignorado: os serviços da revisão vêm do cálculo vinculado ao orçamento. Continua aceito para clientes antigos."
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "`rascunho_versao` do orçamento lido. Diferente da atual: 409."
+          }
+        },
+        "description": "Emite a revisão a partir do rascunho atual do orçamento.",
+        "required": [
+          "chave_idempotencia",
+          "estado"
+        ]
+      },
+      "ResponsavelDaRevisao": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ]
+      },
+      "CoberturaDaRevisao": {
+        "type": "object",
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "sem_preco",
+              "parcial",
+              "completo"
+            ]
+          },
+          "itens_precificados": {
+            "type": "integer"
+          },
+          "itens_pendentes": {
+            "type": "integer"
+          }
+        },
+        "description": "Regra do B3: zero confirmado conta como precificado; preço ausente, como pendente.",
+        "required": [
+          "estado",
+          "itens_precificados",
+          "itens_pendentes"
+        ]
+      },
+      "OrigemCalculadaDaLinha": {
+        "type": "object",
+        "properties": {
+          "servico_codigo": {
+            "type": "string",
+            "description": "Código do serviço calculado"
+          },
+          "item_codigo": {
+            "type": "string",
+            "description": "Código do insumo ou da composição fechada"
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "historico",
+              "manual",
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "description": "Serviço e item do cálculo do planejamento que geraram a linha.",
+        "required": [
+          "servico_codigo",
+          "item_codigo",
+          "fonte",
+          "vigencia"
+        ]
+      },
+      "OrigemDaLinhaEmitida": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id do item no rascunho no momento da emissão"
+          },
+          "estatistica": {
+            "type": "string"
+          },
+          "estatistica_custo": {
+            "type": "string",
+            "nullable": true
+          },
+          "n_obras": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ajustado": {
+            "type": "boolean"
+          },
+          "justificativa_ajuste": {
+            "type": "string",
+            "nullable": true
+          },
+          "itens_planilha": {
+            "description": "Itens de planilha de origem. Vazia sem `projeto:ver`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrcamentoOrigem"
+            }
+          },
+          "planejamento": {
+            "description": "Só nas linhas geradas pelo cálculo de serviços",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemCalculadaDaLinha"
+              }
+            ]
+          }
+        },
+        "description": "De onde veio a linha do rascunho e quem a ajustou.",
+        "required": [
+          "item_id",
+          "estatistica",
+          "estatistica_custo",
+          "n_obras",
+          "ajustado",
+          "justificativa_ajuste",
+          "itens_planilha"
+        ]
+      },
+      "LinhaEmitida": {
+        "type": "object",
+        "properties": {
+          "ordem": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "unidade": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "string",
+            "description": "Decimal em texto com 4 casas"
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com 4 casas. Nulo: preço ausente (pendência). Nulo sem `preco:ver`."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "quantidade × preço, 2 casas. Nulo sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "historico",
+              "manual",
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ],
+            "description": "Nulo quando a linha não tem preço ou a fonte não foi registrada"
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Vigência do preço; nula quando o rascunho não a registra"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemDaLinhaEmitida"
+          }
+        },
+        "required": [
+          "ordem",
+          "descricao",
+          "unidade",
+          "quantidade",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "origem"
+        ]
+      },
+      "PendenciaDaRevisao": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`preco_ausente`, `bdi_ausente` ou o tipo da pendência do serviço (E3)"
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "linha": {
+            "type": "integer",
+            "description": "`ordem` da linha"
+          },
+          "servico": {
+            "type": "string",
+            "description": "Código do serviço"
+          }
+        },
+        "required": [
+          "tipo",
+          "mensagem"
+        ]
+      },
+      "RevisaoOrcamentoResumo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responsavel": {
+            "$ref": "#/components/schemas/ResponsavelDaRevisao"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "cobertura": {
+            "$ref": "#/components/schemas/CoberturaDaRevisao"
+          },
+          "custo_direto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas, só com cobertura completa. Nulo sem `preco:ver`."
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas com preço (zero confirmado conta). Nulo sem nenhuma. Nulo sem `preco:ver`."
+          },
+          "bdi_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "BDI em %, 2 casas"
+          },
+          "preco_final": {
+            "type": "string",
+            "nullable": true,
+            "description": "custo_direto × (1 + bdi_pct / 100), uma vez. Nulo com cobertura incompleta ou sem BDI. Nulo sem `preco:ver`."
+          },
+          "n_pendencias": {
+            "type": "integer"
+          },
+          "pode_ver_precos": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "estado",
+          "criada_em",
+          "responsavel",
+          "data_base",
+          "cobertura",
+          "custo_direto",
+          "custo_direto_conhecido",
+          "bdi_pct",
+          "preco_final",
+          "n_pendencias",
+          "pode_ver_precos"
+        ]
+      },
+      "RevisaoOrcamento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "orcamento_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orcamento_codigo": {
+            "type": "string",
+            "description": "Código do orçamento"
+          },
+          "titulo": {
+            "type": "string",
+            "description": "Título do orçamento na emissão"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "preliminar",
+              "aprovada"
+            ]
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responsavel": {
+            "$ref": "#/components/schemas/ResponsavelDaRevisao"
+          },
+          "data_base": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "escopo": {
+            "type": "string",
+            "nullable": true
+          },
+          "exclusoes": {
+            "type": "string",
+            "nullable": true
+          },
+          "premissas": {
+            "type": "string",
+            "nullable": true
+          },
+          "rascunho_versao": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Versão do rascunho usada na emissão"
+          },
+          "linhas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinhaEmitida"
+            }
+          },
+          "servicos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicoEmitido"
+            }
+          },
+          "cobertura": {
+            "$ref": "#/components/schemas/CoberturaDaRevisao"
+          },
+          "custo_direto": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas, só com cobertura completa. Nulo sem `preco:ver`."
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma das linhas com preço (zero confirmado conta). Nulo sem nenhuma. Nulo sem `preco:ver`."
+          },
+          "bdi_pct": {
+            "type": "string",
+            "nullable": true,
+            "description": "BDI em %, 2 casas"
+          },
+          "preco_final": {
+            "type": "string",
+            "nullable": true,
+            "description": "custo_direto × (1 + bdi_pct / 100), uma vez. Nulo com cobertura incompleta ou sem BDI. Nulo sem `preco:ver`."
+          },
+          "pendencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendenciaDaRevisao"
+            }
+          },
+          "pode_ver_precos": {
+            "type": "boolean",
+            "description": "Falso: preços, custos e totais vêm nulos por falta de `preco:ver`, não por ausência"
+          }
+        },
+        "description": "Cópia imutável do rascunho no momento da emissão.",
+        "required": [
+          "id",
+          "numero",
+          "orcamento_id",
+          "orcamento_codigo",
+          "titulo",
+          "estado",
+          "criada_em",
+          "responsavel",
+          "data_base",
+          "escopo",
+          "exclusoes",
+          "premissas",
+          "rascunho_versao",
+          "linhas",
+          "servicos",
+          "cobertura",
+          "custo_direto",
+          "custo_direto_conhecido",
+          "bdi_pct",
+          "preco_final",
+          "pendencias",
+          "pode_ver_precos"
+        ]
+      },
+      "ArquivoObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "LeituraObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "aba": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "linha_cabecalho": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "separador": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";"
+            ]
+          },
+          "mapeamento": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "nullable": true
+            }
+          },
+          "convencao_decimal": {
+            "type": "string",
+            "enum": [
+              "virgula",
+              "ponto"
+            ],
+            "default": "virgula"
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "ArquivoParaObraDto": {
+        "type": "object",
+        "properties": {
+          "nome_arquivo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Nome com extensão .csv, .xlsx ou .xlsm"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "tamanho_bytes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "aba": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "linha_cabecalho": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "separador": {
+            "type": "string",
+            "enum": [
+              ",",
+              ";"
+            ]
+          },
+          "mapeamento": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "nullable": true
+            }
+          },
+          "convencao_decimal": {
+            "type": "string",
+            "enum": [
+              "virgula",
+              "ponto"
+            ],
+            "default": "virgula"
+          },
+          "disciplina": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "revisao": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "ignorar_linhas_com_erro": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "nome_arquivo",
+          "sha256",
+          "tamanho_bytes"
+        ]
+      },
+      "PedidoImportacaoObraDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tipologia": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planejada",
+              "em_andamento",
+              "concluida"
+            ]
+          },
+          "arquivos": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArquivoParaObraDto"
+            }
+          },
+          "incluir_alertas": {
+            "type": "boolean",
+            "default": false
+          },
+          "justificativa": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "nome",
+          "status",
+          "arquivos"
+        ]
+      },
+      "FornecedorPreferido": {
+        "properties": {
+          "ativo": {
+            "description": "Fornecedor inativo não dá preço: a prioridade fica sem efeito até reativá-lo",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "razao_social": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "razao_social",
+          "ativo"
+        ],
+        "type": "object"
+      },
+      "NovaPoliticaPreco": {
+        "properties": {
+          "fontes": {
+            "description": "Fontes habilitadas, da preferida à última. `cotacao_externa` ainda não tem provedor: cede à seguinte com aviso.",
+            "items": {
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "fornecedor_preferido_id": {
+            "description": "Exige a fonte `fornecedor` habilitada",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fontes"
+        ],
+        "type": "object"
+      },
+      "PoliticaPreco": {
+        "description": "Ordem das fontes e fornecedor preferido que o resolvedor aplica quando o pedido não traz `fontes`. Uma fonte indisponível cede à próxima habilitada, com aviso na linha.",
+        "properties": {
+          "atualizada_em": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fontes": {
+            "description": "Fontes habilitadas, da preferida à última. `cotacao_externa` ainda não tem provedor: cede à seguinte com aviso.",
+            "items": {
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "fornecedor_preferido": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FornecedorPreferido"
+              }
+            ],
+            "description": "Vem antes dos demais fornecedores ativos, que seguem com a mesma prioridade",
+            "nullable": true,
+            "type": "object"
+          },
+          "padrao": {
+            "description": "Verdadeiro quando a empresa não salvou política: vale a ordem padrão",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fontes",
+          "fornecedor_preferido",
+          "padrao",
+          "atualizada_em"
         ],
         "type": "object"
       }
@@ -13608,7 +17336,7 @@
     },
     "/pedidos/transcricao": {
       "post": {
-        "description": "**Permissão:** `orcamento:criar`\n\nTranscreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. O áudio não é guardado.",
+        "description": "**Permissão:** `orcamento:criar`\n\nTranscreve o áudio do pedido (pt-BR) com o Amazon Transcribe Streaming. MP3, M4A e OGG/Opus são convertidos antes pelo serviço de processamento. Números falados que se confundem (\"quinze\" e \"cinquenta\") e palavras de baixa confiança voltam em `trechos_incertos` para o usuário conferir. O áudio não é guardado.",
         "operationId": "transcrever_pedidos_transcricao_post",
         "parameters": [
           {
@@ -13646,7 +17374,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TextoDoPedido"
+                  "$ref": "#/components/schemas/TranscricaoDoPedido"
                 }
               }
             },
@@ -13800,11 +17528,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Erro"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Validation Error, ou `{\"detail\": string}` quando um anexo é inválido ou não tem texto legível"
           },
           "503": {
             "content": {
@@ -13814,7 +17549,7 @@
                 }
               }
             },
-            "description": "Autenticação não configurada no servidor"
+            "description": "Autenticação não configurada no servidor, ou leitura de anexos indisponível no momento"
           }
         },
         "security": [
@@ -13823,6 +17558,116 @@
           }
         ],
         "summary": "Perguntar Ao Assistente",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/pedido/revisar": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nCorrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\nRecebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\nconteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\nrevisão com os resultados invalidados. Com `registro_id`, as evidências dos campos preservados vêm do servidor.\nSem registro, pedidos anteriores continuam aceitos e evidência de anexo reenviada tem origem `usuario`.",
+        "operationId": "revisar_pedido_planejamento_pedido_revisar_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisarPedido"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoDoPedido"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revisar Pedido",
         "tags": [
           "Planejamento"
         ],
@@ -13932,6 +17777,236 @@
           }
         ],
         "summary": "Obras Semelhantes",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/servicos/calcular": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` identifica a geração. Com um pedido registrado e permissão de criar orçamento, o servidor guarda o resultado. Repetir o cálculo com os mesmos dados e preços devolve o mesmo id.\n\n**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\nacervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\ntraz o custo direto conhecido (só o que tem preço), os itens precificados e os pendentes; preço ausente vira pendência\n`preco_pendente`, nunca zero. Com `custo_pela: \"insumos\"` o custo é a soma dos insumos. Com `custo_pela: \"composicao\"`\n(composição `fechado` no topo) o custo é a quantidade × o preço da própria composição (`preco_composicao`): os insumos\nvêm só para conferência (`entra_no_custo: false`) e não devem ser somados.\n\n**Permissões.** Sem `insumo:ver` o cálculo segue: cada serviço traz a pendência `composicao_sem_permissao`, sem insumos.\nSem `orcamento:criar` as linhas vêm `sem_permissao`, com a pendência `preco_sem_permissao`. Sem `preco:ver` preço, custo\ne custo direto vêm `null`, com fonte, vigência e motivo.",
+        "operationId": "calcular_servicos_planejamento_servicos_calcular_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalcularServicos"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoDeServicos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor, ou composições indisponíveis (`{\"detail\": \"Composições indisponíveis\"}`), ou preços indisponíveis (`{\"detail\": \"Preços indisponíveis\"}`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Calcular Servicos",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/indicadores": {
+      "post": {
+        "description": "**Permissão:** `obra:ver`\n\nIndicador histórico de cada serviço nas obras da empresa e nas versões do catálogo comum escolhidas.\n\nSó extrapola com um denominador pertinente ao serviço: área de piso da obra (concreto, piso, cobertura), volume de\nconcreto estrutural dos itens (aço, fôrma) ou número de peças do mesmo serviço (estacas). Devolve as obras usadas, o\nindicador (mediana), a média, a amostra e a dispersão disponível. Sem denominador pertinente, custo fixo de mobilização\nou nenhuma obra com o denominador, o indicador é nulo e vem o motivo: nunca zero nem valor presumido.",
+        "operationId": "indicadores_historicos_planejamento_indicadores_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDeIndicadores"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicadoresHistoricos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Obra ou versão do catálogo inexistente ou de outra empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Indicadores Historicos",
         "tags": [
           "Planejamento"
         ],
@@ -16237,6 +20312,1718 @@
         "tags": [
           "Administração"
         ]
+      }
+    },
+    "/catalogo/modelos": {
+      "get": {
+        "description": "**Permissão:** `obra:ver`\n\nVersões publicadas do catálogo comum de obras-modelo, iguais para qualquer empresa (só leitura).\nVersão retirada não aparece aqui, mas continua aberta por id.",
+        "operationId": "listar_modelos_catalogo_modelos_get",
+        "parameters": [
+          {
+            "name": "tipologia",
+            "required": false,
+            "in": "query",
+            "description": "Tipologia, sem diferenciar maiúsculas nem acentos",
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "nullable": true,
+              "description": "Tipologia, sem diferenciar maiúsculas nem acentos"
+            }
+          },
+          {
+            "name": "uf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO"
+              ],
+              "nullable": true
+            }
+          },
+          {
+            "name": "area_m2",
+            "required": false,
+            "in": "query",
+            "description": "Porte: só versões cuja faixa de porte contém esta área (m²)",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Porte: só versões cuja faixa de porte contém esta área (m²)"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModeloDoCatalogo"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Modelos Do Catalogo",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/catalogo/modelos/{modelo_versao_id}": {
+      "get": {
+        "description": "**Permissão:** `obra:ver`\n\nVersão de obra-modelo com quantitativos e fatores de consumo, publicada ou retirada (estado).",
+        "operationId": "detalhar_modelo_catalogo_modelos__modelo_versao_id__get",
+        "parameters": [
+          {
+            "name": "modelo_versao_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloDoCatalogoDetalhe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhar Modelo Do Catalogo",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/composicoes": {
+      "get": {
+        "description": "**Permissão:** `insumo:ver`\n\nVersões das composições da empresa ativa (sem as comuns), por código e da versão mais nova para a mais antiga.",
+        "operationId": "listar_composicoes_composicoes_get",
+        "parameters": [
+          {
+            "name": "codigo",
+            "required": false,
+            "in": "query",
+            "description": "Só as versões deste código",
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+              "nullable": true,
+              "description": "Só as versões deste código"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Composicao"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Composicoes",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "insumo:ver"
+      },
+      "post": {
+        "description": "**Permissão:** `insumo:gerenciar`\n\nGrava a versão seguinte da composição da empresa (a primeira, se o código é novo). Versões não são alteradas.\nA vigência só avança; filha precisa estar vigente na data (da empresa ou comum); ciclo de filhas dá 422.",
+        "operationId": "criar_composicao_composicoes_post",
+        "parameters": [
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaComposicao"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Composicao"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Criar Versao De Composicao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "insumo:gerenciar"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes": {
+      "post": {
+        "description": "**Permissão:** `orcamento:criar`\n\nGrava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços do cálculo vinculado,\ncom cobertura, totais e pendências. 201 na primeira vez; a mesma `chave_idempotencia` devolve a revisão já gravada\ncom 200, sem duplicar. Com `rascunho_versao` diferente da versão atual do rascunho, 409.",
+        "operationId": "emitir_revisao_orcamentos__orcamento_id__revisoes_post",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaRevisaoOrcamento"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revisão já emitida com esta chave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O rascunho mudou desde a última leitura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Emitir Revisao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:criar"
+      },
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nRevisões emitidas, da mais nova para a mais antiga. Orçamento sem revisão devolve lista vazia.",
+        "operationId": "listar_revisoes_orcamentos__orcamento_id__revisoes_get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisaoOrcamentoResumo"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Listar Revisoes",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:ver"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes/{numero}": {
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nA revisão como foi gravada: mudanças posteriores no rascunho, na tabela de preços, no catálogo ou no SINAPI\nnão a alteram. Sem `preco:ver`, preços, custos e totais vêm nulos e as quantidades ficam.",
+        "operationId": "detalhar_revisao_orcamentos__orcamento_id__revisoes__numero__get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "numero",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisaoOrcamento"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado (ou pertence a outra empresa)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Detalhar Revisao",
+        "tags": [
+          "Acervo"
+        ],
+        "x-permissao": "orcamento:ver"
+      }
+    },
+    "/orcamentos/{orcamento_id}/revisoes/{numero}/planilha": {
+      "get": {
+        "description": "**Permissão:** `orcamento:exportar`\n\nPlanilha da revisão gravada: identificação, cobertura, totais (custo direto, conhecido, BDI e preço final), as\nlinhas com quantidade, preço, custo, fonte, vigência, origem e situação, os serviços e as pendências. Os valores\nsão os da revisão, não os da tabela de preços atual. Valor ausente sai em branco com o motivo ao lado, nunca zero;\nsem `preco:ver`, preços, custos e totais saem em branco e as quantidades ficam.\n\n`xlsx` (padrão) traz todas as células como texto. `csv` sai em UTF-8 com BOM, separado por `;`.",
+        "operationId": "planilha_da_revisao_orcamentos__orcamento_id__revisoes__numero__planilha_get",
+        "parameters": [
+          {
+            "name": "orcamento_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "numero",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          },
+          {
+            "name": "formato",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "default": "xlsx"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo gerado",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Orçamento ou revisão não encontrados na empresa ativa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Planilha Da Revisao",
+        "tags": [
+          "Exportação"
+        ],
+        "x-permissao": "orcamento:exportar"
+      }
+    },
+    "/obras/importacoes/envio": {
+      "post": {
+        "description": "Exige projeto:importar e obra:gerenciar. Devolve URL assinada e os cabeçalhos do PUT, ou URL nula se o arquivo já foi enviado.",
+        "operationId": "preparar_envio_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArquivoObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "URL assinada e cabeçalhos de envio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "upload_url",
+                    "headers"
+                  ],
+                  "properties": {
+                    "upload_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "headers": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preparar upload privado de planilha de obra",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/obras/importacoes/previa": {
+      "post": {
+        "description": "Exige projeto:importar e obra:gerenciar. Lê o arquivo privado e valida a aba, o mapeamento e as linhas antes de gravar a obra.",
+        "operationId": "prever_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeituraObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Amostra, mapeamento sugerido ou validado, contagens e problemas por linha"
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Conferir mapeamento e linhas de planilha de obra",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/obras/importacoes/confirmacao": {
+      "post": {
+        "description": "Exige projeto:importar, obra:gerenciar e insumo:gerenciar. O mesmo conjunto de arquivos por empresa devolve a obra já importada.",
+        "operationId": "confirmar_importacao_obra",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoImportacaoObraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Obra privada e documentos importados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "obra_id",
+                    "reaproveitada",
+                    "arquivos"
+                  ],
+                  "properties": {
+                    "obra_id": {
+                      "type": "integer"
+                    },
+                    "reaproveitada": {
+                      "type": "boolean"
+                    },
+                    "arquivos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "documento_id",
+                          "aba",
+                          "aprovadas",
+                          "pendentes"
+                        ],
+                        "properties": {
+                          "documento_id": {
+                            "type": "integer"
+                          },
+                          "aba": {
+                            "type": "string"
+                          },
+                          "aprovadas": {
+                            "type": "integer"
+                          },
+                          "pendentes": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Empresa ou permissões de importação e revisão incompatíveis"
+          },
+          "409": {
+            "description": "Upload incompleto, integridade inválida ou documento já vinculado"
+          },
+          "422": {
+            "description": "Entrada ou planilha inválida"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Aprovar e importar obra privada",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "projeto:importar"
+      }
+    },
+    "/planejamento/pedido/{registro_id}": {
+      "get": {
+        "operationId": "obter_pedido_planejamento_pedido__registro_id__get",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoRevisavel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter revisão do pedido",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/planejamento/pedido/{registro_id}/geracoes/{geracao_id}": {
+      "get": {
+        "operationId": "obter_geracao_planejamento_pedido__registro_id__geracoes__geracao_id__get",
+        "parameters": [
+          {
+            "name": "registro_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "geracao_id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculoDeServicos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter geração de serviços",
+        "tags": [
+          "Planejamento"
+        ],
+        "x-permissao": "obra:ver"
+      }
+    },
+    "/politica-preco": {
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nPolítica de preço da empresa. Sem política salva, `padrao` é verdadeiro e `fontes` é a ordem padrão.",
+        "operationId": "obter_politica_preco_politica_preco_get",
+        "parameters": [
+          {
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "in": "header",
+            "name": "x-empresa-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+              "title": "X-Empresa-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliticaPreco"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Token ausente, inválido, expirado ou revogado"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Autenticação não configurada no servidor"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter Politica De Preco",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "orcamento:ver"
+      },
+      "put": {
+        "description": "**Permissão:** `empresa:editar`\n\nSubstitui a ordem das fontes e o fornecedor preferido. Orçamentos e revisões já gravados mantêm os seus valores.",
+        "operationId": "gravar_politica_preco_politica_preco_put",
+        "parameters": [
+          {
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "in": "header",
+            "name": "x-empresa-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+              "title": "X-Empresa-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaPoliticaPreco"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliticaPreco"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Token ausente, inválido, expirado ou revogado"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Autenticação não configurada no servidor"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Gravar Politica De Preco",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "empresa:editar"
       }
     }
   },

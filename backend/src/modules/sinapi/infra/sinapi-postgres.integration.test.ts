@@ -4,7 +4,7 @@ import { Pool } from "pg";
 import { SinapiService } from "../application/sinapi.service";
 import type { SinapiDados } from "../application/portas";
 import { ReferenciaSinapiAusente } from "../domain/sinapi";
-import { abrirComposicao, buscarItens, lerReferencia } from "./sinapi-postgres";
+import { abrirComposicao, buscarItens, itensPorCodigos, lerReferencia, lerReferenciaAte } from "./sinapi-postgres";
 
 // Integração real, com um PostgreSQL descartável (migrações aplicadas). O dono grava linhas FICTÍCIAS de 1999 na UF TO;
 // a leitura usa o papel de runtime, que só tem SELECT nas tabelas SINAPI.
@@ -50,6 +50,8 @@ async function referencia(mes: string, precoAreia: string | null): Promise<void>
 
 const dados: SinapiDados = {
   referencia: (uf, regime, mes) => lerReferencia(app, uf, regime, mes),
+  referenciaAte: (uf, regime, ate) => lerReferenciaAte(app, uf, regime, ate),
+  porCodigos: (chave, codigos) => itensPorCodigos(app, chave, codigos),
   buscar: (chave, tipo, criterio, limite) => buscarItens(app, chave, tipo, criterio, limite),
   composicao: (chave, codigo) => abrirComposicao(app, chave, codigo),
 };
@@ -97,6 +99,20 @@ test("abre composição com composição filha e o preço de cada item na mesma 
   const mae = await servico.abrirComposicao({ uf: "TO", regime: "desonerado", mes: "1999-01", codigo: "5001" });
   assert.deepEqual(mae?.itens.map((i) => [i.tipo, i.codigo, i.preco_unitario]), [["insumo", "1001", "90.0000"], ["insumo", "1002", null]]);
   assert.equal(await servico.abrirComposicao({ uf: "TO", regime: "desonerado", codigo: "9" }), null);
+});
+
+test("códigos na referência mais recente até o mês pedido, nunca numa posterior", opcoes, async () => {
+  const servico = new SinapiService(dados);
+  const exata = await servico.consultarCodigos({ uf: "TO", regime: "desonerado", ate: "1999-01", codigos: ["01001", "5001", "77"] });
+  assert.equal(exata.referencia.mes, "1999-01");
+  assert.deepEqual(exata.itens.map((i) => [i.tipo, i.codigo, i.tipo === "insumo" ? i.preco : i.custo]),
+    [["insumo", "1001", "90.0000"], ["composicao", "5001", "480.3000"]]);
+  const depois = await servico.consultarCodigos({ uf: "TO", regime: "desonerado", ate: "1999-06", codigos: ["1001"] });
+  assert.equal(depois.referencia.mes, "1999-02");
+  await assert.rejects(servico.consultarCodigos({ uf: "TO", regime: "desonerado", ate: "1998-12", codigos: ["1001"] }),
+    ReferenciaSinapiAusente);
+  await assert.rejects(servico.consultarCodigos({ uf: "TO", regime: "nao_desonerado", ate: "1999-02", codigos: ["1001"] }),
+    ReferenciaSinapiAusente);
 });
 
 test("sem referência na UF ou no regime lança erro; o papel de runtime não grava", opcoes, async () => {

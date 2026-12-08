@@ -10,6 +10,8 @@ import logging
 import zipfile
 from pathlib import PurePath
 
+from processamento.ocr import Aviso, Pagina, completar_paginas, limitar_paginas
+
 logger = logging.getLogger(__name__)
 
 FORMATOS_ACEITOS = (".pdf", ".xlsx", ".xls", ".xlsb", ".csv", ".txt", ".md")
@@ -41,22 +43,35 @@ def _decodificar(conteudo: bytes) -> str:
     raise ArquivoInvalido("Não consegui ler o texto do arquivo. Salve em UTF-8 e envie de novo.")
 
 
-def _ler_pdf(conteudo: bytes) -> str:
+def _ler_pdf(conteudo: bytes) -> tuple[str, list[Pagina], list[Aviso]]:
     import pdfplumber
 
     try:
         with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
-            paginas = [pagina.extract_text() or "" for pagina in pdf.pages[:LIMITE_PAGINAS_PDF]]
+            nativos = [
+                (pagina.extract_text() or "").strip() for pagina in pdf.pages[:LIMITE_PAGINAS_PDF]
+            ]
     except Exception as exc:  # pdfplumber levanta vários tipos para PDF corrompido
         raise ArquivoInvalido(
             "Não consegui abrir o PDF. Confira se o arquivo não está corrompido."
         ) from exc
-    texto = "\n\n".join(p.strip() for p in paginas if p.strip())
+    paginas, avisos = completar_paginas(conteudo, nativos)
+    texto = "\n\n".join(p.texto.strip() for p in paginas if p.texto.strip())
     if not texto:
+        tipos = {a.tipo for a in avisos}
+        if "ocr_indisponivel" in tipos:
+            raise ArquivoInvalido(
+                "O PDF não tem texto selecionável e o OCR está indisponível agora. "
+                "Tente de novo ou cole o texto do pedido."
+            )
+        if "pagina_ilegivel" in tipos:
+            raise ArquivoInvalido(
+                "Não consegui ler o PDF digitalizado (páginas ilegíveis). Cole o texto do pedido."
+            )
         raise ArquivoInvalido(
             "O PDF não tem texto selecionável (parece digitalizado). Cole o texto do pedido."
         )
-    return texto
+    return texto, limitar_paginas(paginas, LIMITE_CARACTERES), avisos
 
 
 def _linha(celulas) -> str | None:
@@ -157,9 +172,16 @@ def _conferir_zip(conteudo: bytes) -> None:
 
 def ler_arquivo(nome: str, conteudo: bytes) -> str:
     """Devolve o texto do arquivo do pedido. Nada é guardado: o texto volta para o front."""
+    return ler_pedido(nome, conteudo)[0]
+
+
+def ler_pedido(nome: str, conteudo: bytes) -> tuple[str, list[Pagina] | None, list[Aviso]]:
+    """Texto do pedido, páginas do PDF (`None` nos demais formatos) e avisos da leitura."""
     extensao = validar_arquivo(nome, conteudo)
+    paginas: list[Pagina] | None = None
+    avisos: list[Aviso] = []
     if extensao == ".pdf":
-        texto = _ler_pdf(conteudo)
+        texto, paginas, avisos = _ler_pdf(conteudo)
     elif extensao == ".xlsx":
         texto = _ler_xlsx(conteudo)
     elif extensao in (".xls", ".xlsb"):
@@ -171,4 +193,4 @@ def ler_arquivo(nome: str, conteudo: bytes) -> str:
     texto = texto.strip()
     if not texto:
         raise ArquivoInvalido("O arquivo está vazio.")
-    return texto[:LIMITE_CARACTERES]
+    return texto[:LIMITE_CARACTERES], paginas, avisos

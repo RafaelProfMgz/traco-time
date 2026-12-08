@@ -24,7 +24,12 @@ export class EmpresaService {
   perfil(ator: Ator) {
     return this.repositorio.transacao(async (tx) => {
       await tx.contexto(ator.uid, ator.usuario.id);
-      return { usuario: ator.usuario, empresas: await tx.vinculos(ator.usuario.id) };
+      const empresas: Vinculo[] = [];
+      for (const { id } of await tx.empresasDoUsuario(ator.usuario.id)) {
+        await tx.contexto(ator.uid, ator.usuario.id, id);
+        empresas.push(...await tx.vinculos(ator.usuario.id, id));
+      }
+      return { usuario: ator.usuario, empresas };
     });
   }
 
@@ -107,9 +112,9 @@ export class EmpresaService {
   async autorizar(tx: TransacaoAcesso, ator: Ator, empresaId?: string, permissao?: string):
     Promise<{ empresa: Vinculo } | { erro: ErroAcesso }> {
     await tx.contexto(ator.uid, ator.usuario.id);
-    const vinculos = await tx.vinculos(ator.usuario.id);
-    if (!empresaId && vinculos.length > 1) throw new ErroAcesso(400, "Informe a empresa no header X-Empresa-Id");
-    const escolhido = empresaId ? vinculos.find((empresa) => empresa.id === empresaId) : vinculos[0];
+    const empresas = await tx.empresasDoUsuario(ator.usuario.id);
+    if (!empresaId && empresas.length > 1) throw new ErroAcesso(400, "Informe a empresa no header X-Empresa-Id");
+    const escolhido = empresaId ? empresas.find((empresa) => empresa.id === empresaId) : empresas[0];
     if (!escolhido) {
       if (!empresaId) throw new ErroAcesso(403, "Você ainda não participa de nenhuma empresa");
       await tx.registrarNegado(ator.uid, ator.usuario.id, empresaId, "sem_vinculo", ator.origem.ip);

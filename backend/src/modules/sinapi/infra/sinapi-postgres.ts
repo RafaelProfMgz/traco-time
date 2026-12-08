@@ -49,17 +49,34 @@ const composicao = (linha: LinhaComposicao): Composicao => ({
 });
 
 /** Consultas da base SINAPI com o papel de runtime (só SELECT). Valores sempre por parâmetro. */
-export async function lerReferencia(db: Consulta, uf: Uf, regime: Regime, mes: string | null): Promise<Referencia | null> {
+async function referenciaMaisRecente(db: Consulta, uf: Uf, regime: Regime, mes: string | null, ate: boolean): Promise<Referencia | null> {
   const { rows } = await db.query<{ uf: Uf; mes: string; regime: Regime; arquivo: string; importado_em: Date }>(`
     SELECT uf, to_char(mes, 'YYYY-MM') AS mes, regime, arquivo, importado_em
     FROM sinapi_referencia
-    WHERE uf = $1 AND regime = $2 AND ($3::text IS NULL OR mes = ($3::text || '-01')::date)
+    WHERE uf = $1 AND regime = $2
+      AND ($3::text IS NULL OR CASE WHEN $4::boolean THEN mes <= ($3::text || '-01')::date ELSE mes = ($3::text || '-01')::date END)
     ORDER BY mes DESC
     LIMIT 1
-  `, [uf, regime, mes]);
+  `, [uf, regime, mes, ate]);
   const linha = rows[0];
   if (!linha) return null;
   return { uf: linha.uf, mes: linha.mes, regime: linha.regime, arquivo: linha.arquivo, importado_em: linha.importado_em.toISOString() };
+}
+
+export function lerReferencia(db: Consulta, uf: Uf, regime: Regime, mes: string | null): Promise<Referencia | null> {
+  return referenciaMaisRecente(db, uf, regime, mes, false);
+}
+
+export function lerReferenciaAte(db: Consulta, uf: Uf, regime: Regime, ate: string): Promise<Referencia | null> {
+  return referenciaMaisRecente(db, uf, regime, ate, true);
+}
+
+export async function itensPorCodigos(db: Consulta, chave: ChaveReferencia, codigos: string[]): Promise<ItemSinapi[]> {
+  const parametros = [chave.uf, chave.regime, chave.mes, codigos];
+  const filtro = `${REFERENCIA} AND x.codigo = ANY($4::text[]) ORDER BY x.codigo`;
+  const insumos = await db.query<LinhaInsumo>(`SELECT ${COLUNAS.insumo.colunas} FROM sinapi_insumo x ${filtro}`, parametros);
+  const composicoes = await db.query<LinhaComposicao>(`SELECT ${COLUNAS.composicao.colunas} FROM sinapi_composicao x ${filtro}`, parametros);
+  return [...insumos.rows.map(insumo), ...composicoes.rows.map(composicao)];
 }
 
 export async function buscarItens(
@@ -114,8 +131,16 @@ export class SinapiPostgres implements SinapiDados {
     return this.postgres.transaction((db) => lerReferencia(db, uf, regime, mes));
   }
 
+  referenciaAte(uf: Uf, regime: Regime, ate: string) {
+    return this.postgres.transaction((db) => lerReferenciaAte(db, uf, regime, ate));
+  }
+
   buscar(chave: ChaveReferencia, tipo: TipoSinapi, criterio: Criterio, limite: number) {
     return this.postgres.transaction((db) => buscarItens(db, chave, tipo, criterio, limite));
+  }
+
+  porCodigos(chave: ChaveReferencia, codigos: string[]) {
+    return this.postgres.transaction((db) => itensPorCodigos(db, chave, codigos));
   }
 
   composicao(chave: ChaveReferencia, codigo: string) {

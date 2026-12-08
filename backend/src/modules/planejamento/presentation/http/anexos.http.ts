@@ -10,6 +10,8 @@ import {
 } from "../../../pedidos/pedidos.module";
 import { PlanejamentoService } from "../../application/planejamento.service";
 import { MAX_ANEXOS, MENSAGEM_MAXIMO_ANEXOS, type Anexo } from "../../domain/ferramentas";
+import { BASES, BASE_PADRAO } from "../../domain/planejamento";
+import { DESCRICAO_BASE } from "./planejamento.dto";
 
 export const CAMPO_ANEXOS = "anexos";
 export const MENSAGEM_CAMPO_DE_ARQUIVO = `Envie os arquivos no campo ${CAMPO_ANEXOS}.`;
@@ -26,9 +28,10 @@ export const SCHEMA_MULTIPART = {
   required: ["pergunta"],
   properties: {
     pergunta: { title: "Pergunta", description: "Pedido em texto livre", type: "string", minLength: 3, maxLength: 2000 },
+    base: { title: "Base", description: DESCRICAO_BASE, type: "string", enum: [...BASES], default: BASE_PADRAO },
     [CAMPO_ANEXOS]: {
       title: "Anexos",
-      description: "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O assistente lê o texto sob demanda e não guarda o arquivo.",
+      description: "Até 3 arquivos (PDF, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada). O texto é lido antes da busca e o arquivo não é guardado.",
       type: "array",
       maxItems: MAX_ANEXOS,
       items: { type: "string", contentMediaType: "application/octet-stream" },

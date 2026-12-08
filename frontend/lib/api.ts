@@ -338,8 +338,9 @@ export function criarEmpresa(dados: NovaEmpresa | string): Promise<EmpresaDaBusc
 export function chamarApi<T>(
   empresa: string,
   caminho: string,
-  metodo: "POST" | "PATCH" | "DELETE",
+  metodo: "POST" | "PATCH" | "PUT" | "DELETE",
   corpo?: object | FormData,
+  signal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = { "X-Empresa-Id": empresa };
   let body: BodyInit | undefined;
@@ -348,7 +349,7 @@ export function chamarApi<T>(
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(corpo);
   }
-  return api(caminho, { method: metodo, headers, body });
+  return api(caminho, { method: metodo, headers, body, signal });
 }
 
 /** Leitura fora de empresa (central administrativa da plataforma): sem `X-Empresa-Id`. */

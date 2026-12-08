@@ -9,7 +9,7 @@ export interface PedidoExportacao {
   itens: ItemSolicitado[];
 }
 
-const TIPOS: Record<Formato, string> = {
+export const TIPOS: Record<Formato, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv; charset=utf-8",
 };
