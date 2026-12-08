@@ -565,6 +565,7 @@ model empresa {
   proposta_obra           proposta_obra[]
   quantitativo_servico    quantitativo_servico[]
   revisao_orcamento       revisao_orcamento[]
+  planejamento_pedido     planejamento_pedido[]
 
   @@index([plano_id], map: "ix_empresa_plano_id")
 }
@@ -1014,6 +1015,7 @@ model orcamento {
   criado_em                                                                    DateTime               @default(now()) @db.Timestamptz(6)
   atualizado_em                                                                DateTime               @default(now()) @db.Timestamptz(6)
   indexado_em                                                                  DateTime?              @db.Timestamptz(6)
+  chave_criacao                                                                String?                @db.Uuid
   documento_vinculo_documento_vinculo_empresa_id_orcamento_idToorcamento       documento_vinculo[]    @relation("documento_vinculo_empresa_id_orcamento_idToorcamento")
   documento_vinculo_documento_vinculo_orcamento_idToorcamento                  documento_vinculo[]    @relation("documento_vinculo_orcamento_idToorcamento")
   cliente_orcamento_cliente_idTocliente                                        cliente?               @relation("orcamento_cliente_idTocliente", fields: [cliente_id], references: [id], onUpdate: NoAction, map: "fk_orcamento_cliente_id_cliente")
@@ -1028,8 +1030,10 @@ model orcamento {
   orcamento_referencia_orcamento_referencia_empresa_id_orcamento_idToorcamento orcamento_referencia[] @relation("orcamento_referencia_empresa_id_orcamento_idToorcamento")
   orcamento_referencia_orcamento_referencia_orcamento_idToorcamento            orcamento_referencia[] @relation("orcamento_referencia_orcamento_idToorcamento")
   revisao_orcamento                                                            revisao_orcamento[]
+  orcamento_planejamento                                                       orcamento_planejamento?
 
   @@unique([empresa_id, codigo], map: "uq_orcamento_empresa_codigo")
+  @@unique([empresa_id, criado_por, chave_criacao], map: "uq_orcamento_chave_criacao", where: raw("(chave_criacao IS NOT NULL)"))
   @@unique([empresa_id, id], map: "uq_orcamento_empresa_id_id")
   @@index([cliente_id], map: "ix_orcamento_cliente_id")
   @@index([empresa_id, criado_em], map: "ix_orcamento_empresa_criado_em")
@@ -1047,8 +1051,8 @@ model orcamento_item {
   cargo_id                                                                                 String?                 @db.Uuid
   descricao                                                                                String                  @db.VarChar(255)
   unidade                                                                                  String                  @db.VarChar(20)
-  quantidade                                                                               Decimal                 @db.Decimal(16, 4)
-  custo_unitario                                                                           Decimal?                @db.Decimal(16, 4)
+  quantidade                                                                               Decimal                 @db.Decimal
+  custo_unitario                                                                           Decimal?                @db.Decimal
   estatistica                                                                              String                  @default("mediana") @db.VarChar(10)
   n_obras                                                                                  Int?
   justificativa_ajuste                                                                     String?
@@ -1057,6 +1061,7 @@ model orcamento_item {
   atualizado_em                                                                            DateTime                @default(now()) @db.Timestamptz(6)
   estatistica_custo                                                                        String?                 @db.VarChar(10)
   ajustado                                                                                 Boolean                 @default(false)
+  planejamento                                                                             Json?
   cargo_orcamento_item_cargo_idTocargo                                                     cargo?                  @relation("orcamento_item_cargo_idTocargo", fields: [cargo_id], references: [id], onUpdate: NoAction, map: "fk_orcamento_item_cargo_id_cargo")
   cargo_orcamento_item_empresa_id_cargo_idTocargo                                          cargo?                  @relation("orcamento_item_empresa_id_cargo_idTocargo", fields: [empresa_id, cargo_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_orcamento_item_cargo_id_mesma_empresa")
   empresa                                                                                  empresa                 @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_orcamento_item_empresa_id_empresa")
@@ -1316,6 +1321,7 @@ model usuario {
   orcamento_planilha_item                                 orcamento_planilha_item[]
   proposta_obra                                           proposta_obra[]
   quantitativo_servico                                    quantitativo_servico[]
+  planejamento_pedido                                     planejamento_pedido[]
 
   @@index([email], map: "ix_usuario_email")
 }
@@ -1642,10 +1648,10 @@ model revisao_orcamento_linha {
   ordem             Int
   descricao         String            @db.VarChar(255)
   unidade           String            @db.VarChar(20)
-  quantidade        Decimal           @db.Decimal(16, 4)
-  preco_unitario    Decimal?          @db.Decimal(16, 4)
+  quantidade        Decimal           @db.Decimal
+  preco_unitario    Decimal?          @db.Decimal
   custo             Decimal?          @db.Decimal(16, 2)
-  fonte             String?           @db.VarChar(9)
+  fonte             String?           @db.VarChar(16)
   vigencia          DateTime?         @db.Date
   origem            Json
   revisao_orcamento revisao_orcamento @relation(fields: [empresa_id, revisao_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_revisao_orcamento_linha_revisao_mesma_empresa")
@@ -1666,4 +1672,47 @@ model revisao_orcamento_servico {
 
   @@id([revisao_id, ordem], map: "pk_revisao_orcamento_servico")
   @@index([empresa_id], map: "ix_revisao_orcamento_servico_empresa_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model planejamento_pedido {
+  empresa_id             String                   @db.Uuid
+  registro_id            String                   @db.Char(64)
+  usuario_id             String                   @db.Uuid
+  dados                  Json
+  criado_em              DateTime                 @default(now()) @db.Timestamptz(6)
+  orcamento_planejamento orcamento_planejamento[]
+  planejamento_geracao   planejamento_geracao[]
+  empresa                empresa                  @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usuario                usuario                  @relation(fields: [usuario_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([empresa_id, registro_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model planejamento_geracao {
+  empresa_id             String                   @db.Uuid
+  pedido_registro_id     String                   @db.Char(64)
+  geracao_id             String                   @db.Char(64)
+  dados                  Json
+  criado_em              DateTime                 @default(now()) @db.Timestamptz(6)
+  orcamento_planejamento orcamento_planejamento[]
+  planejamento_pedido    planejamento_pedido      @relation(fields: [empresa_id, pedido_registro_id], references: [empresa_id, registro_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([empresa_id, pedido_registro_id, geracao_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model orcamento_planejamento {
+  empresa_id           String                @db.Uuid
+  orcamento_id         String                @db.Uuid
+  pedido_registro_id   String                @db.Char(64)
+  geracao_id           String?               @db.Char(64)
+  orcamento            orcamento             @relation(fields: [empresa_id, orcamento_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction)
+  planejamento_pedido  planejamento_pedido   @relation(fields: [empresa_id, pedido_registro_id], references: [empresa_id, registro_id], onDelete: NoAction, onUpdate: NoAction)
+  planejamento_geracao planejamento_geracao? @relation(fields: [empresa_id, pedido_registro_id, geracao_id], references: [empresa_id, pedido_registro_id, geracao_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([empresa_id, orcamento_id])
 }

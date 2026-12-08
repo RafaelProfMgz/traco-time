@@ -14,7 +14,7 @@ type Documento = { paths: Record<string, Record<string, Operacao>>; components: 
 
 const COMPONENTES = [
   "NovaRevisaoOrcamento", "ServicoEmitido", "RevisaoOrcamento", "RevisaoOrcamentoResumo", "LinhaEmitida", "OrigemDaLinhaEmitida",
-  "CoberturaDaRevisao", "PendenciaDaRevisao", "ResponsavelDaRevisao",
+  "OrigemCalculadaDaLinha", "CoberturaDaRevisao", "PendenciaDaRevisao", "ResponsavelDaRevisao",
 ];
 
 @Module({
