@@ -84,9 +84,21 @@ export interface Acervo {
   precos(ator: Ator, acesso: Acesso, filtro: FiltroPreco): Promise<{ precos: PrecoDeReferencia[]; truncado: boolean }>;
 }
 
+/** Aviso do leitor sobre parte do anexo (página ilegível, OCR fora do ar), com a página quando houver. */
+export interface AvisoDoAnexo {
+  pagina: number | null;
+  mensagem: string;
+}
+
+/** Texto lido de um anexo. Com páginas, cada página termina em `\f` e fica na posição do seu número. */
+export interface AnexoLido {
+  texto: string;
+  avisos: AvisoDoAnexo[];
+}
+
 /** Extração do texto de um anexo (serviço de processamento). Falhas lançam `ErroFerramenta`. */
 export interface LeitorDeAnexo {
-  ler(nome: string, conteudo: Buffer): Promise<string>;
+  ler(nome: string, conteudo: Buffer): Promise<AnexoLido>;
 }
 
 export interface FiltroDeComposicoes {

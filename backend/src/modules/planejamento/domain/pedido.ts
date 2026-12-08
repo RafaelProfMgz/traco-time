@@ -216,7 +216,11 @@ const MEDIDA_NO_TEXTO = new RegExp(
   `(?<![\\d.,])(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?)\\s*(?:\\|\\s*)?(${UNIDADE_NO_TEXTO})(?![\\p{L}\\p{N}²³])`, "giu",
 );
 const ABA = /^## Aba (.+)$/;
+const PAGINA = /^## Página ([1-9]\d{0,4}|100000)$/u;
 const PLANILHA = /\.(csv|xlsx|xls|xlsb)$/i;
+
+/** Linha que abre cada página no texto do anexo quando o leitor separa as páginas. */
+export const marcadorDePagina = (numero: number) => `## Página ${numero}`;
 
 interface Achado {
   valor_original: string;
@@ -224,10 +228,14 @@ interface Achado {
   local: { pagina?: number; aba?: string; linha?: number; trecho: string };
 }
 
-/** Linhas do texto lido com a localização que o leitor permite: aba e linha em planilha e texto; página só se houver `\f`. */
+/**
+ * Linhas do texto lido com a localização que o leitor permite: aba e linha em planilha e texto; página pelo marcador
+ * de página (leitor que separa páginas) ou, sem marcador, pelo `\f` do texto do PDF. Sem nenhum dos dois, sem página.
+ */
 function* linhasDaFonte(texto: string, nome: string | null) {
   const pdf = nome !== null && /\.pdf$/i.test(nome);
   let aba: string | undefined;
+  let marcada: number | undefined;
   const paginas = texto.split("\f");
   let numero = 0;
   for (const [indicePagina, pagina] of paginas.entries()) {
@@ -235,12 +243,17 @@ function* linhasDaFonte(texto: string, nome: string | null) {
       numero++;
       const marcador = ABA.exec(linha);
       if (marcador) aba = aparar(marcador[1]);
+      const paginaMarcada = PAGINA.exec(linha);
+      if (paginaMarcada) {
+        marcada = Number(paginaMarcada[1]);
+        continue;
+      }
       const trecho = prefixo(aparar(linha), LIMITE_TRECHO);
       if (!trecho) continue;
-      // shortcut: o leitor de PDF não marca páginas (junta com linha em branco); só há página se o texto trouxer `\f`. Ver E6.
+      const comPagina = marcada !== undefined ? { pagina: marcada } : pdf && paginas.length > 1 ? { pagina: indicePagina + 1 } : {};
       const local = pdf
-        ? { ...(paginas.length > 1 ? { pagina: indicePagina + 1 } : {}), trecho }
-        : { ...(aba && nome !== null && PLANILHA.test(nome) ? { aba } : {}), linha: numero, trecho };
+        ? { ...comPagina, trecho }
+        : { ...comPagina, ...(aba && nome !== null && PLANILHA.test(nome) ? { aba } : {}), linha: numero, trecho };
       yield { linha, local };
     }
   }
