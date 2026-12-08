@@ -8,6 +8,7 @@ import { normalizarTexto } from "../domain/preco";
 import type { CandidatoDePreco } from "../domain/preco-por-linha";
 import { EmpresaService, type Ator } from "../../empresa/application/empresa.service";
 import { AcessoPostgres } from "../../empresa/infra/acesso-postgres";
+import { politicaDaEmpresa } from "./politica-preco-postgres";
 import { naEmpresa } from "./transacao-empresa";
 
 /**
@@ -30,6 +31,10 @@ export class PrecoPorLinhaPostgres implements PrecoPorLinhaRepositorio {
 
 export class PrecoPorLinhaTx implements PrecoPorLinhaTransacao {
   constructor(private readonly client: PoolClient, private readonly empresa: string) {}
+
+  politica() {
+    return politicaDaEmpresa(this.client, this.empresa);
+  }
 
   async candidatos({ fontes, codigos, descricoes, fornecedores }: FiltroCandidatos): Promise<CandidatoDePreco[]> {
     const encontrados: CandidatoDePreco[] = [];

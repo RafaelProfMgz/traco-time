@@ -2,13 +2,16 @@ import type { ItemComposicao, Regime, TipoSinapi, Uf } from "../../sinapi/sinapi
 import { unidadeComparavel } from "./importacao-precos";
 import { normalizarTexto } from "./preco";
 
-export const FONTES_PRECO = ["tabela_propria", "fornecedor", "sinapi"] as const;
+/** `cotacao_externa` ainda não tem provedor ativo: na ordem, cede à fonte seguinte com aviso. */
+export const FONTES_PRECO = ["tabela_propria", "fornecedor", "cotacao_externa", "sinapi"] as const;
 export type FontePreco = (typeof FONTES_PRECO)[number];
 /** Ordem usada quando a política não define outra: tabela própria e depois fornecedor. SINAPI só entra quando listado. */
 export const FONTES_PADRAO: readonly FontePreco[] = ["tabela_propria", "fornecedor"];
 export const MAXIMO_LINHAS = 1000;
 
-const NOME_FONTE: Record<FontePreco, string> = { tabela_propria: "tabela própria", fornecedor: "fornecedor", sinapi: "SINAPI" };
+const NOME_FONTE: Record<FontePreco, string> = {
+  tabela_propria: "tabela própria", fornecedor: "fornecedor", cotacao_externa: "cotação externa", sinapi: "SINAPI",
+};
 
 /**
  * Insumo ou serviço a precificar. Na tabela própria e no fornecedor casa pelo código do catálogo da empresa e, sem código
@@ -86,6 +89,8 @@ export interface PoliticaDePreco {
   fontes?: readonly FontePreco[];
   /** Ids dos fornecedores habilitados, do preferido ao último. Ausente: todos os ativos, com a mesma prioridade. */
   fornecedores?: readonly string[];
+  /** Sem `fornecedores`, este fornecedor vem antes dos demais ativos, que seguem com a mesma prioridade. */
+  fornecedor_preferido?: string | null;
 }
 
 export interface PedidoDePrecos extends PoliticaDePreco {
@@ -117,7 +122,7 @@ export type MotivoPreco =
   | "codigo_unidade" | "descricao_unidade" | "codigo_sinapi_unidade"
   | "unidade_divergente" | "so_vigencia_futura" | "sem_vigencia" | "sem_preco" | "linha_sem_identificacao" | "linha_sem_unidade"
   | "sem_codigo_sinapi" | "sem_referencia_sinapi" | "ciclo_composicao"
-  | "empate" | "tipo_sinapi_ambiguo";
+  | "fonte_indisponivel" | "empate" | "tipo_sinapi_ambiguo";
 
 export interface OpcaoDePreco {
   fonte: FontePreco;
@@ -251,7 +256,9 @@ function escolherNaFonte(
 
   let empatados: CandidatoDePreco[];
   if (fonte === "fornecedor") {
-    const prioridade = (c: CandidatoDePreco) => politica.fornecedores ? politica.fornecedores.indexOf(c.fornecedor_id!) : 0;
+    const { fornecedores, fornecedor_preferido: preferido } = politica;
+    const prioridade = (c: CandidatoDePreco) =>
+      fornecedores ? fornecedores.indexOf(c.fornecedor_id!) : preferido && c.fornecedor_id !== preferido ? 1 : 0;
     const melhor = Math.min(...elegiveis.map(prioridade));
     const porFornecedor = new Map<string, CandidatoDePreco[]>();
     for (const c of elegiveis.filter((c) => prioridade(c) === melhor)) {
@@ -329,7 +336,12 @@ function escolherNoSinapi(linha: LinhaParaPrecificar, consulta: ConsultaSinapi |
 const vazio = { preco_unitario: null, moeda: null, unidade: null, fonte: null, preco_id: null, tabela_id: null,
   fornecedor_id: null, fornecedor: null, vigente_desde: null, sinapi: null } as const;
 
-const fraco = (motivo: MotivoPreco) => motivo === "sem_preco" || motivo === "sem_codigo_sinapi";
+const fraco = (motivo: MotivoPreco) => motivo === "sem_preco" || motivo === "sem_codigo_sinapi" || motivo === "fonte_indisponivel";
+
+const COTACAO_INDISPONIVEL: Pendencia = {
+  tipo: "pendencia", motivo: "fonte_indisponivel",
+  detalhe: "cotação externa: nenhum provedor de cotação está ativo; a próxima fonte habilitada foi consultada.",
+};
 
 /**
  * Preço de uma linha na data-base, percorrendo as fontes na ordem da política.
@@ -353,7 +365,9 @@ export function resolverLinha(
   const avisos: string[] = [];
   let primeira: Pendencia | null = null;
   for (const fonte of fontesDaPolitica(politica)) {
-    const resultado = fonte === "sinapi" ? escolherNoSinapi(linha, sinapi) : escolherNaFonte(fonte, linha, candidatos, politica, dataBase);
+    const resultado = fonte === "sinapi" ? escolherNoSinapi(linha, sinapi)
+      : fonte === "cotacao_externa" ? COTACAO_INDISPONIVEL
+        : escolherNaFonte(fonte, linha, candidatos, politica, dataBase);
     if (resultado.tipo === "escolhido") {
       const { candidato } = resultado;
       return {

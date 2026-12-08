@@ -113,7 +113,7 @@ async function ficha(lado: Lado, id: string) {
 
 const pedido = (campos: Partial<PedidoDeRevisao> = {}): PedidoDeRevisao => ({
   chave_idempotencia: randomUUID(), estado: "preliminar", escopo: "Piso", exclusoes: null, premissas: null, bdi_pct: "10.00",
-  data_base: "2026-01-31", servicos: [], rascunho_versao: null, ...campos,
+  data_base: "2026-01-31", rascunho_versao: null, ...campos,
 });
 
 const emitir = (lado: Lado, id: string, dados: PedidoDeRevisao) =>

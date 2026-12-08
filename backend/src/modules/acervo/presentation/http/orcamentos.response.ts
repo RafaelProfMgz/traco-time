@@ -1,5 +1,6 @@
 import { ApiProperty, ApiSchema } from "@nestjs/swagger";
 import { ESTADOS_MODELO } from "../../domain/catalogo";
+import { PoliticaPrecoResposta } from "./politica-preco.response";
 
 const texto = () => ApiProperty({ type: String, nullable: true });
 const opcional = () => ApiProperty({ type: String, nullable: true, required: false });
@@ -74,4 +75,8 @@ export class OrcamentoDetalheResposta {
     type: String, pattern: "^[0-9a-f]{64}$",
     description: "Versão do rascunho lido. Envie em `rascunho_versao` ao emitir a revisão: se o rascunho mudou, a emissão dá 409.",
   }) rascunho_versao!: string;
+  @ApiProperty({
+    type: () => PoliticaPrecoResposta,
+    description: "Política de preço atual da empresa, a que o resolvedor aplica a cálculos novos deste orçamento",
+  }) politica_preco!: PoliticaPrecoResposta;
 }

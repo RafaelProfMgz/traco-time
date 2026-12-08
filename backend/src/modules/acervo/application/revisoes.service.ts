@@ -17,7 +17,6 @@ export interface PedidoDeRevisao {
   premissas: string | null;
   bdi_pct: string | null;
   data_base: string | null;
-  servicos: ServicoEmitido[];
   rascunho_versao: string | null;
 }
 

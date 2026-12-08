@@ -114,3 +114,21 @@ test("sem projeto:ver os itens de planilha de origem saem vazios; com, ficam", (
   assert.equal(paraLeitor(gravada(rascunho, null), true, false).linhas[0].origem.itens_planilha.length, 0);
   assert.equal(paraLeitor(gravada(rascunho, null), true, true).linhas[0].origem.itens_planilha.length, 1);
 });
+
+test("vigência da linha: a da fonte escolhida, da origem gravada ou do mesmo item no cálculo; null sem preço ou sem fonte datada", () => {
+  const calculadas = doServicoPiso(piso("40.00"));
+  const semVigencia = calculadas.map((l) => ({ ...l, planejamento: { ...l.planejamento!, vigencia: null } }));
+  const servico = {
+    ...servicoPiso, quantidade_adotada: null, origem: null, preco_composicao: null,
+    insumos: [
+      { codigo: "Concreto de teste", unidade: "un", descricao: "Concreto de teste", quantidade: "1", entra_no_custo: true,
+        preco_unitario: "1", custo: "1", fonte: "tabela_propria", vigencia: "2026-11-01" },
+    ],
+  };
+  assert.deepEqual(fecharRevisao(calculadas, null).linhas.map((l) => [l.vigencia, l.origem.planejamento?.vigencia]),
+    [["2026-12-01", "2026-12-01"], ["2026-12-01", "2026-12-01"]]);
+  assert.deepEqual(fecharRevisao(semVigencia, null, [servico]).linhas.map((l) => l.vigencia), ["2026-11-01", null]);
+  const semPreco = doServicoPiso([linha("Concreto de teste", "1.0000", null)]);
+  assert.equal(fecharRevisao(semPreco, null).linhas[0].vigencia, null);
+  assert.deepEqual(fecharRevisao(piso("40.00"), null).linhas.map((l) => l.vigencia), [null, null]);
+});

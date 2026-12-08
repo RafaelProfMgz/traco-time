@@ -338,7 +338,7 @@ export function criarEmpresa(dados: NovaEmpresa | string): Promise<EmpresaDaBusc
 export function chamarApi<T>(
   empresa: string,
   caminho: string,
-  metodo: "POST" | "PATCH" | "DELETE",
+  metodo: "POST" | "PATCH" | "PUT" | "DELETE",
   corpo?: object | FormData,
   signal?: AbortSignal,
 ): Promise<T> {

@@ -12,6 +12,7 @@ import { ImportacaoObrasService } from "./application/importacao-obras.service";
 import { ImportacaoPrecosService } from "./application/importacao-precos.service";
 import { OrcamentosService } from "./application/orcamentos.service";
 import { PainelService } from "./application/painel.service";
+import { PoliticaPrecoService } from "./application/politica-preco.service";
 import { PrecoPorLinhaService } from "./application/preco-por-linha.service";
 import { PrecosService } from "./application/precos.service";
 import { RevisaoLoteService } from "./application/revisao-lote.service";
@@ -33,6 +34,7 @@ import { ImportacaoPrecosPostgres } from "./infra/importacao-precos-postgres";
 import { lerPlanilha } from "./infra/importacao/leitor-planilha";
 import { OrcamentosEscritaPostgres } from "./infra/orcamentos-escrita-postgres";
 import { PainelPostgres } from "./infra/painel-postgres";
+import { PoliticaPrecoPostgres } from "./infra/politica-preco-postgres";
 import { PrecoPorLinhaPostgres } from "./infra/preco-por-linha-postgres";
 import { PrecosPostgres } from "./infra/precos-postgres";
 import { RevisaoLotePostgres } from "./infra/revisao-lote-postgres";
@@ -47,6 +49,7 @@ import { ImportacaoObrasController } from "./presentation/http/importacao-obras.
 import { ImportacaoPrecosController } from "./presentation/http/importacao-precos.controller";
 import { OrcamentosController } from "./presentation/http/orcamentos.controller";
 import { PainelController } from "./presentation/http/painel.controller";
+import { PoliticaPrecoController } from "./presentation/http/politica-preco.controller";
 import { PrecosController } from "./presentation/http/precos.controller";
 import { RevisaoLoteController } from "./presentation/http/revisao-lote.controller";
 import { RevisoesController } from "./presentation/http/revisoes.controller";
@@ -85,8 +88,9 @@ export abstract class AcervoPublico {
   abstract consultarPrecos(ator: Ator, empresa: string, filtro: FiltroPrecoDeReferencia): Promise<PrecosDeReferencia>;
 
   /**
-   * Preço unitário de cada linha na data-base, pelas fontes habilitadas na ordem da política (padrão: tabela própria e
-   * depois fornecedor; `sinapi` entra só quando listada, com `pedido.sinapi` informando UF, regime e competência).
+   * Preço unitário de cada linha na data-base, pelas fontes habilitadas na ordem do pedido ou, sem `fontes`, na política
+   * salva da empresa (sem política: tabela própria e depois fornecedor). `sinapi` usa `pedido.sinapi` (UF, regime e
+   * competência); sem ele, numa política salva, a fonte cede à seguinte com aviso, como a cotação externa.
    * Exige `orcamento:criar`; sem `preco:ver` os valores voltam `null` com fonte, vigência e motivo.
    * Pedido malformado (data-base, fonte desconhecida, linhas demais, parâmetros SINAPI) lança `RangeError`.
    */
@@ -186,7 +190,8 @@ class AcervoPublicoImpl extends AcervoPublico {
   imports: [EmpresaModule, SinapiModule, ArquivosModule],
   exports: [AcervoPublico],
   controllers: [AcervoController, ImportacaoObrasController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
-    OrcamentosController, RevisaoLoteController, PainelController, CatalogoController, ComposicoesController, RevisoesController],
+    OrcamentosController, RevisaoLoteController, PainelController, CatalogoController, ComposicoesController, RevisoesController,
+    PoliticaPrecoController],
   providers: [
     AcervoPostgres,
     PrecosPostgres,
@@ -203,6 +208,11 @@ class AcervoPublicoImpl extends AcervoPublico {
     OrcamentosEscritaPostgres,
     PainelPostgres,
     PrecoPorLinhaPostgres,
+    PoliticaPrecoPostgres,
+    {
+      provide: PoliticaPrecoService, inject: [PoliticaPrecoPostgres],
+      useFactory: (repositorio: PoliticaPrecoPostgres) => new PoliticaPrecoService(repositorio),
+    },
     CatalogoPostgres,
     ComposicoesPostgres,
     RevisoesPostgres,

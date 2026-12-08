@@ -63,9 +63,11 @@ export const CODIGO_COMPOSICAO = /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/;
 
 /* ---------- preço: o que o resolvedor do acervo aceita ---------- */
 
-export const FONTES_DE_PRECO = ["tabela_propria", "fornecedor", "sinapi"] as const;
+export const FONTES_DE_PRECO = ["tabela_propria", "fornecedor", "cotacao_externa", "sinapi"] as const;
 export type FonteDePreco = (typeof FONTES_DE_PRECO)[number];
-/** As fontes padrão da política do acervo, quando o pedido não lista outras. */
+/** Fontes que dão preço a uma linha: `cotacao_externa` ainda não tem provedor e cede à seguinte com aviso. */
+export const FONTES_COM_PRECO = ["tabela_propria", "fornecedor", "sinapi"] as const;
+/** As fontes padrão do acervo, quando o pedido não lista outras e a empresa não salvou política. */
 export const FONTES_PADRAO_DE_PRECO: readonly FonteDePreco[] = ["tabela_propria", "fornecedor"];
 export const UFS = [
   "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",

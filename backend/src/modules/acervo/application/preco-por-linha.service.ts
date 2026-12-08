@@ -8,6 +8,7 @@ import {
   type CandidatoDePreco, type ConsultaSinapi, type FontePreco, type ItemAnalitico, type LinhaParaPrecificar, type PedidoDePrecos,
   type PrecosDasLinhas,
 } from "../domain/preco-por-linha";
+import type { PoliticaDaEmpresa } from "../domain/politica-preco";
 import type { SessaoEmpresa } from "./precos.service";
 
 export const PERMISSAO_RESOLVER_PRECOS = "orcamento:criar";
@@ -23,6 +24,8 @@ export interface FiltroCandidatos {
 export interface PrecoPorLinhaTransacao {
   /** Preços revisados da empresa da transação que casam com algum código ou descrição, em qualquer unidade e vigência. */
   candidatos(filtro: FiltroCandidatos): Promise<CandidatoDePreco[]>;
+  /** Política salva da empresa, ou a padrão. Vale quando o pedido não traz `fontes` (ordem) nem `fornecedores` (preferido). */
+  politica(): Promise<PoliticaDaEmpresa>;
 }
 
 export interface PrecoPorLinhaRepositorio {
@@ -72,20 +75,28 @@ export class PrecoPorLinhaService {
   async resolver(ator: Ator, empresa: string | undefined, pedido: PedidoDePrecos, paraGravar = false): Promise<PrecosDasLinhas> {
     if (!dataValida(pedido.data_base)) throw new RangeError("data_base deve ser uma data AAAA-MM-DD");
     if (pedido.linhas.length > MAXIMO_LINHAS) throw new RangeError(`no máximo ${MAXIMO_LINHAS} linhas por pedido`);
-    const fontes = fontesDaPolitica(pedido);
-    const pedidoSinapi = fontes.includes("sinapi") ? validarSinapi(pedido) : null;
-    const privadas = fontes.filter((f) => f !== "sinapi");
-    const { candidatos, podeVer } = await this.repositorio.transacao(ator, empresa, PERMISSAO_RESOLVER_PRECOS, async (tx, sessao) => {
-      const codigos = pedido.linhas.map(codigoDaLinha).filter((c): c is string => c !== null);
-      const descricoes = pedido.linhas.map(descricaoDaLinha).filter((d): d is string => d !== null);
-      const candidatos = privadas.length && (codigos.length || descricoes.length)
-        ? await tx.candidatos({ fontes: privadas, codigos: [...new Set(codigos)], descricoes: [...new Set(descricoes)],
-          fornecedores: pedido.fornecedores ?? null })
-        : [];
-      return { candidatos, podeVer: sessao.permissoes.includes("preco:ver") };
-    });
-    const sinapi = pedidoSinapi && await this.consultarSinapi(pedidoSinapi, pedido.linhas);
-    const linhas = pedido.linhas.map((linha) => resolverLinha(linha, candidatos, { ...pedido, fontes }, pedido.data_base, sinapi));
+    const pedidas = pedido.fontes ? fontesDaPolitica(pedido) : null;
+    if (pedidas?.includes("sinapi")) validarSinapi(pedido);
+    const { candidatos, podeVer, fontes, preferido } = await this.repositorio.transacao(ator, empresa, PERMISSAO_RESOLVER_PRECOS,
+      async (tx, sessao) => {
+        const politica = await tx.politica();
+        const fontes = pedidas ?? politica.fontes;
+        const privadas = fontes.filter((f) => f === "tabela_propria" || f === "fornecedor");
+        const codigos = pedido.linhas.map(codigoDaLinha).filter((c): c is string => c !== null);
+        const descricoes = pedido.linhas.map(descricaoDaLinha).filter((d): d is string => d !== null);
+        const candidatos = privadas.length && (codigos.length || descricoes.length)
+          ? await tx.candidatos({ fontes: privadas, codigos: [...new Set(codigos)], descricoes: [...new Set(descricoes)],
+            fornecedores: pedido.fornecedores ?? null })
+          : [];
+        return {
+          candidatos, podeVer: sessao.permissoes.includes("preco:ver"), fontes,
+          preferido: pedido.fornecedores ? null : politica.fornecedor_preferido?.id ?? null,
+        };
+      });
+    const sinapi = fontes.includes("sinapi") && (pedidas || pedido.sinapi)
+      ? await this.consultarSinapi(validarSinapi(pedido), pedido.linhas) : null;
+    const linhas = pedido.linhas.map((linha) =>
+      resolverLinha(linha, candidatos, { ...pedido, fontes, fornecedor_preferido: preferido }, pedido.data_base, sinapi));
     return { data_base: pedido.data_base, fontes, pode_ver_precos: podeVer, linhas: podeVer || paraGravar ? linhas : linhas.map(semValores) };
   }
 

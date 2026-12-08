@@ -3,7 +3,7 @@ import { CAMPOS_DO_PEDIDO, MAX_ESPECIFICACOES, NATUREZAS, RESULTADOS } from "../
 import { BASES, CAMPOS_CHAVES } from "../../domain/planejamento";
 import { SITUACOES_DE_PRECO } from "../../domain/custos";
 import {
-  FONTES_DE_PRECO, ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
+  FONTES_COM_PRECO, FONTES_DE_PRECO, ORIGENS_COMPOSICAO, REGRAS_DE_MEDICAO, TIPOS_DE_ITEM, TIPOS_DE_PENDENCIA, USOS_DE_CUSTO,
 } from "../../domain/servicos";
 
 const texto = (nullable = false) => ApiProperty({ type: String, nullable });
@@ -309,7 +309,7 @@ const PRECO = {
   custo: () => ApiProperty({
     type: String, nullable: true, description: "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`.",
   }),
-  fonte: () => ApiProperty({ type: String, nullable: true, enum: [...FONTES_DE_PRECO] }),
+  fonte: () => ApiProperty({ type: String, nullable: true, enum: [...FONTES_COM_PRECO] }),
   vigencia: () => ApiProperty({ type: String, format: "date", nullable: true, description: "Início da vigência do preço escolhido" }),
   motivo: () => ApiProperty({
     type: String, nullable: true, description: "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`.",

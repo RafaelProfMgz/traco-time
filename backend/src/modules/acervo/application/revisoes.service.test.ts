@@ -45,7 +45,7 @@ const pedido = (campos: Partial<PedidoDeRevisao> = {}) => () => ({
   ok: true as const,
   valor: { id: ORC, dados: {
     chave_idempotencia: CHAVE, estado: "preliminar" as const, escopo: null, exclusoes: null, premissas: null, bdi_pct: "10.00",
-    data_base: "2026-01-31", servicos: [], rascunho_versao: null, ...campos,
+    data_base: "2026-01-31", rascunho_versao: null, ...campos,
   } },
 });
 
