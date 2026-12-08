@@ -54,7 +54,7 @@ export class RevisoesController {
   @Post(":orcamento_id/revisoes")
   @ApiLeitura({
     operationId: "emitir_revisao_orcamentos__orcamento_id__revisoes_post", summary: "Emitir Revisao", permissao: "orcamento:criar",
-    detalhe: "Grava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços enviados,\n"
+    detalhe: "Grava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços do cálculo vinculado,\n"
       + "com cobertura, totais e pendências. 201 na primeira vez; a mesma `chave_idempotencia` devolve a revisão já gravada\n"
       + "com 200, sem duplicar. Com `rascunho_versao` diferente da versão atual do rascunho, 409.",
     naoEncontrado: true, caminho: [ORCAMENTO], status: 201, resposta: RevisaoOrcamentoResposta,

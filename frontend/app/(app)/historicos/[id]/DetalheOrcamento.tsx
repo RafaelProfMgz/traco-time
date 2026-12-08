@@ -30,6 +30,7 @@ import { consultarAcervo } from "@/lib/api";
 import { coberturaDasLinhas, textoDaCobertura } from "@/lib/cobertura";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
 import { formatarData } from "@/lib/formato";
+import { resumoDaPolitica } from "@/lib/politica-preco";
 import { rotas } from "@/lib/rotas";
 import { Logo } from "@/components/Logo";
 import { FraseGuia } from "@/components/guia/FraseGuia";
@@ -221,6 +222,9 @@ export function FichaOrcamento({
             <span className={`tabular-nums ${semCusto ? "text-warning" : ""}`}>{semCusto}</span>
           </Dado>
         </dl>
+        {orcamento.politica_preco ? (
+          <p className="mt-2 text-xs text-muted">Ordem das fontes de preço: {resumoDaPolitica(orcamento.politica_preco)}.</p>
+        ) : null}
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 2xl:grid-cols-[minmax(0,1fr)_clamp(300px,22vw,400px)] 2xl:items-start print:order-2 print:block">

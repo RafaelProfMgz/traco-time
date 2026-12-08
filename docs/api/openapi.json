@@ -5049,6 +5049,14 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
             "description": "Versão do rascunho lido. Envie em `rascunho_versao` ao emitir a revisão: se o rascunho mudou, a emissão dá 409."
+          },
+          "politica_preco": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoliticaPreco"
+              }
+            ],
+            "description": "Política de preço atual da empresa, a que o resolvedor aplica a cálculos novos deste orçamento"
           }
         },
         "required": [
@@ -5063,7 +5071,8 @@
           "referencias_comuns",
           "itens",
           "pode_ver_precos",
-          "rascunho_versao"
+          "rascunho_versao",
+          "politica_preco"
         ],
         "title": "OrcamentoDetalhe",
         "type": "object"
@@ -10541,12 +10550,13 @@
             "nullable": true,
             "minItems": 1,
             "uniqueItems": true,
-            "description": "Fontes de preço, da preferida à última. Ausente: a política padrão (tabela própria e depois fornecedor).",
+            "description": "Fontes de preço, da preferida à última. Ausente: a política salva da empresa (`GET /politica-preco`) ou, sem ela, tabela própria e depois fornecedor. `cotacao_externa` ainda não tem provedor e cede à seguinte com aviso.",
             "items": {
               "type": "string",
               "enum": [
                 "tabela_propria",
                 "fornecedor",
+                "cotacao_externa",
                 "sinapi"
               ]
             }
@@ -11146,6 +11156,7 @@
               "enum": [
                 "tabela_propria",
                 "fornecedor",
+                "cotacao_externa",
                 "sinapi"
               ]
             }
@@ -11583,7 +11594,9 @@
               "$ref": "#/components/schemas/ServicoEmitido"
             },
             "maxItems": 50,
-            "nullable": true
+            "nullable": true,
+            "deprecated": true,
+            "description": "Obsoleto e ignorado: os serviços da revisão vêm do cálculo vinculado ao orçamento. Continua aceito para clientes antigos."
           },
           "rascunho_versao": {
             "type": "string",
@@ -12214,6 +12227,104 @@
           "status",
           "arquivos"
         ]
+      },
+      "FornecedorPreferido": {
+        "properties": {
+          "ativo": {
+            "description": "Fornecedor inativo não dá preço: a prioridade fica sem efeito até reativá-lo",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "razao_social": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "razao_social",
+          "ativo"
+        ],
+        "type": "object"
+      },
+      "NovaPoliticaPreco": {
+        "properties": {
+          "fontes": {
+            "description": "Fontes habilitadas, da preferida à última. `cotacao_externa` ainda não tem provedor: cede à seguinte com aviso.",
+            "items": {
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "fornecedor_preferido_id": {
+            "description": "Exige a fonte `fornecedor` habilitada",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fontes"
+        ],
+        "type": "object"
+      },
+      "PoliticaPreco": {
+        "description": "Ordem das fontes e fornecedor preferido que o resolvedor aplica quando o pedido não traz `fontes`. Uma fonte indisponível cede à próxima habilitada, com aviso na linha.",
+        "properties": {
+          "atualizada_em": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fontes": {
+            "description": "Fontes habilitadas, da preferida à última. `cotacao_externa` ainda não tem provedor: cede à seguinte com aviso.",
+            "items": {
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "cotacao_externa",
+                "sinapi"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "fornecedor_preferido": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FornecedorPreferido"
+              }
+            ],
+            "description": "Vem antes dos demais fornecedores ativos, que seguem com a mesma prioridade",
+            "nullable": true,
+            "type": "object"
+          },
+          "padrao": {
+            "description": "Verdadeiro quando a empresa não salvou política: vale a ordem padrão",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fontes",
+          "fornecedor_preferido",
+          "padrao",
+          "atualizada_em"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -20744,7 +20855,7 @@
     },
     "/orcamentos/{orcamento_id}/revisoes": {
       "post": {
-        "description": "**Permissão:** `orcamento:criar`\n\nGrava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços enviados,\ncom cobertura, totais e pendências. 201 na primeira vez; a mesma `chave_idempotencia` devolve a revisão já gravada\ncom 200, sem duplicar. Com `rascunho_versao` diferente da versão atual do rascunho, 409.",
+        "description": "**Permissão:** `orcamento:criar`\n\nGrava uma revisão imutável do rascunho atual (linhas, quantidades, preços, origens) e dos serviços do cálculo vinculado,\ncom cobertura, totais e pendências. 201 na primeira vez; a mesma `chave_idempotencia` devolve a revisão já gravada\ncom 200, sem duplicar. Com `rascunho_versao` diferente da versão atual do rascunho, 409.",
         "operationId": "emitir_revisao_orcamentos__orcamento_id__revisoes_post",
         "parameters": [
           {
@@ -21704,6 +21815,214 @@
           "Planejamento"
         ],
         "x-permissao": "obra:ver"
+      }
+    },
+    "/politica-preco": {
+      "get": {
+        "description": "**Permissão:** `orcamento:ver`\n\nPolítica de preço da empresa. Sem política salva, `padrao` é verdadeiro e `fontes` é a ordem padrão.",
+        "operationId": "obter_politica_preco_politica_preco_get",
+        "parameters": [
+          {
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "in": "header",
+            "name": "x-empresa-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+              "title": "X-Empresa-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliticaPreco"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Token ausente, inválido, expirado ou revogado"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Autenticação não configurada no servidor"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Obter Politica De Preco",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "orcamento:ver"
+      },
+      "put": {
+        "description": "**Permissão:** `empresa:editar`\n\nSubstitui a ordem das fontes e o fornecedor preferido. Orçamentos e revisões já gravados mantêm os seus valores.",
+        "operationId": "gravar_politica_preco_politica_preco_put",
+        "parameters": [
+          {
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "in": "header",
+            "name": "x-empresa-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+              "title": "X-Empresa-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaPoliticaPreco"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliticaPreco"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Token ausente, inválido, expirado ou revogado"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            },
+            "description": "Autenticação não configurada no servidor"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Gravar Politica De Preco",
+        "tags": [
+          "Histórico"
+        ],
+        "x-permissao": "empresa:editar"
       }
     }
   },

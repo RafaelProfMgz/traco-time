@@ -135,7 +135,8 @@ export class CalcularServicosDto {
 
   @ApiPropertyOptional({
     type: String, isArray: true, nullable: true, minItems: 1, uniqueItems: true, enum: [...FONTES_DE_PRECO],
-    description: "Fontes de preço, da preferida à última. Ausente: a política padrão (tabela própria e depois fornecedor).",
+    description: "Fontes de preço, da preferida à última. Ausente: a política salva da empresa (`GET /politica-preco`) ou, "
+      + "sem ela, tabela própria e depois fornecedor. `cotacao_externa` ainda não tem provedor e cede à seguinte com aviso.",
   }) fontes?: string[] | null;
 
   @ApiPropertyOptional({ type: () => ParametrosSinapiDoCalculoDto, nullable: true, description: "Obrigatório quando `fontes` inclui `sinapi`." })

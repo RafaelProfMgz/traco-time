@@ -4,6 +4,7 @@ import type { Ator } from "../../empresa/application/empresa.service";
 import {
   ReferenciaSinapiAusente, type ItemComposicao, type ItemSinapi, type ParametrosCodigos, type Referencia, type Regime, type Uf,
 } from "../../sinapi/sinapi.module";
+import { politicaPadrao, type PoliticaDaEmpresa } from "../domain/politica-preco";
 import type { CandidatoDePreco, PedidoDePrecos } from "../domain/preco-por-linha";
 import {
   PrecoPorLinhaService, type FiltroCandidatos, type FonteSinapi, type PrecoPorLinhaRepositorio,
@@ -16,13 +17,14 @@ const concreto: CandidatoDePreco = {
   preco_unitario: "300.0000", vigente_desde: "2026-01-01", tabela_id: "lote-1", fornecedor_id: null, fornecedor: null,
 };
 
-function montar(permissoes: string[], candidatos: CandidatoDePreco[] = [concreto]) {
+function montar(permissoes: string[], candidatos: CandidatoDePreco[] = [concreto], politica = politicaPadrao()) {
   const pedidas: string[] = [];
   const filtros: FiltroCandidatos[] = [];
   const repositorio: PrecoPorLinhaRepositorio = {
     transacao: async (_ator, _empresa, permissao, executar) => {
       pedidas.push(permissao);
-      return executar({ candidatos: async (filtro) => (filtros.push(filtro), candidatos) }, { usuarioId: "usuario-1", permissoes });
+      return executar({ candidatos: async (filtro) => (filtros.push(filtro), candidatos), politica: async () => politica },
+        { usuarioId: "usuario-1", permissoes });
     },
   };
   const semSinapi = async () => assert.fail("o pedido não habilita a fonte sinapi");
@@ -69,6 +71,37 @@ test("sem fonte habilitada não consulta o banco e toda linha fica pendente", as
   assert.deepEqual(resultado.linhas.map((l) => [l.situacao, l.preco_unitario]), [["pendente", null], ["pendente", null]]);
 });
 
+const doFornecedor = (fornecedor_id: string, preco_unitario: string): CandidatoDePreco => ({
+  ...concreto, fonte: "fornecedor", preco_id: `pf-${fornecedor_id}`, tabela_id: null, fornecedor_id, fornecedor: `Fornecedor ${fornecedor_id}`,
+  preco_unitario,
+});
+const salva = (campos: Partial<PoliticaDaEmpresa>): PoliticaDaEmpresa =>
+  ({ ...politicaPadrao(), padrao: false, atualizada_em: "2026-12-01T12:00:00Z", ...campos });
+
+test("sem fontes no pedido vale a política salva: ordem, cotação externa cedendo com aviso e fornecedor preferido", async () => {
+  const politica = salva({
+    fontes: ["cotacao_externa", "fornecedor", "tabela_propria"], fornecedor_preferido: { id: "f-2", razao_social: "Fornecedor f-2", ativo: true },
+  });
+  const { servico, filtros } = montar(["orcamento:criar", "preco:ver"], [concreto, doFornecedor("f-1", "310.0000"), doFornecedor("f-2", "320.0000")], politica);
+  const resultado = await servico.resolver(ator, EMPRESA, pedido);
+  assert.deepEqual(resultado.fontes, ["cotacao_externa", "fornecedor", "tabela_propria"]);
+  assert.deepEqual(filtros.map((f) => f.fontes), [["fornecedor", "tabela_propria"]]);
+  const [linha] = resultado.linhas;
+  assert.deepEqual([linha.situacao, linha.fonte, linha.fornecedor_id, linha.preco_unitario], ["precificado", "fornecedor", "f-2", "320.0000"]);
+  assert.match(linha.avisos[0], /^cotação externa: /);
+});
+
+test("sem preferido os fornecedores empatam; fontes e fornecedores do pedido prevalecem sobre a política salva", async () => {
+  const candidatos = [concreto, doFornecedor("f-1", "310.0000"), doFornecedor("f-2", "320.0000")];
+  const semPreferido = montar(["orcamento:criar", "preco:ver"], candidatos, salva({ fontes: ["fornecedor"] }));
+  assert.equal((await semPreferido.servico.resolver(ator, EMPRESA, pedido)).linhas[0].situacao, "revisao");
+  const politica = salva({ fontes: ["fornecedor"], fornecedor_preferido: { id: "f-2", razao_social: "Fornecedor f-2", ativo: true } });
+  const { servico } = montar(["orcamento:criar", "preco:ver"], candidatos, politica);
+  assert.equal((await servico.resolver(ator, EMPRESA, { ...pedido, fontes: ["tabela_propria"] })).linhas[0].fonte, "tabela_propria");
+  const lista = await servico.resolver(ator, EMPRESA, { ...pedido, fornecedores: ["f-1", "f-2"] });
+  assert.equal(lista.linhas[0].fornecedor_id, "f-1");
+});
+
 type RefFalsa = { referencia: Referencia; itens: ItemSinapi[]; composicoes?: Record<string, ItemComposicao[]> };
 
 const ref = (mes: string, regime: Regime = "nao_desonerado"): Referencia =>
@@ -103,13 +136,13 @@ function sinapiFalso(refs: RefFalsa[]) {
   return { fonte, consultas, abertas };
 }
 
-function comSinapi(permissoes: string[], refs: RefFalsa[], candidatos: CandidatoDePreco[] = []) {
+function comSinapi(permissoes: string[], refs: RefFalsa[], candidatos: CandidatoDePreco[] = [], politica = politicaPadrao()) {
   const ordem: string[] = [];
   const sinapi = sinapiFalso(refs);
   const repositorio: PrecoPorLinhaRepositorio = {
     transacao: async (_ator, _empresa, _permissao, executar) => {
       ordem.push("transacao");
-      return executar({ candidatos: async () => candidatos }, { usuarioId: "usuario-1", permissoes });
+      return executar({ candidatos: async () => candidatos, politica: async () => politica }, { usuarioId: "usuario-1", permissoes });
     },
   };
   const consultar = sinapi.fonte.consultarCodigos;
@@ -200,6 +233,16 @@ test("SINAPI sem preco:ver: valores omitidos, inclusive no analítico; origem e 
   assert.equal(resultado.pode_ver_precos, false);
   assert.deepEqual([linha.situacao, linha.preco_unitario, linha.fonte, linha.sinapi?.competencia, linha.sinapi?.analitico?.[0].preco_unitario,
     linha.sinapi?.analitico?.[0].coeficiente], ["precificado", null, "sinapi", "2026-08", null, "1.0500000000"]);
+});
+
+test("política salva com SINAPI e pedido sem UF e regime: a fonte cede à seguinte com aviso, sem consultar a referência", async () => {
+  const { servico, ordem } = comSinapi(["orcamento:criar", "preco:ver"], referencias, [concreto], salva({ fontes: ["sinapi", "tabela_propria"] }));
+  const resultado = await servico.resolver(ator, EMPRESA, {
+    data_base: "2026-09-30", linhas: [{ descricao: "Concreto de teste", codigo_sinapi: "1001", unidade: "m³" }],
+  });
+  assert.deepEqual(ordem, ["transacao"]);
+  assert.deepEqual([resultado.linhas[0].fonte, resultado.linhas[0].avisos],
+    ["tabela_propria", ["SINAPI: UF e regime da referência não foram informados."]]);
 });
 
 test("SINAPI: falha da fonte é erro, nunca linha sem preço", async () => {

@@ -566,6 +566,7 @@ model empresa {
   quantitativo_servico    quantitativo_servico[]
   revisao_orcamento       revisao_orcamento[]
   planejamento_pedido     planejamento_pedido[]
+  politica_preco          politica_preco?
 
   @@index([plano_id], map: "ix_empresa_plano_id")
 }
@@ -645,6 +646,7 @@ model fornecedor {
   empresa                                                                  empresa             @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_fornecedor_empresa_id_empresa")
   insumo_fornecedor_insumo_fornecedor_fornecedor_idTofornecedor            insumo_fornecedor[] @relation("insumo_fornecedor_fornecedor_idTofornecedor")
   insumo_fornecedor_insumo_fornecedor_empresa_id_fornecedor_idTofornecedor insumo_fornecedor[] @relation("insumo_fornecedor_empresa_id_fornecedor_idTofornecedor")
+  politica_preco                                                           politica_preco[]
 
   @@unique([empresa_id, cnpj], map: "uq_fornecedor_empresa_cnpj", where: raw("(cnpj IS NOT NULL)"))
   @@unique([empresa_id, id], map: "uq_fornecedor_empresa_id_id")
@@ -1322,6 +1324,7 @@ model usuario {
   proposta_obra                                           proposta_obra[]
   quantitativo_servico                                    quantitativo_servico[]
   planejamento_pedido                                     planejamento_pedido[]
+  politica_preco                                          politica_preco[]
 
   @@index([email], map: "ix_usuario_email")
 }
@@ -1715,4 +1718,17 @@ model orcamento_planejamento {
   planejamento_geracao planejamento_geracao? @relation(fields: [empresa_id, pedido_registro_id, geracao_id], references: [empresa_id, pedido_registro_id, geracao_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([empresa_id, orcamento_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model politica_preco {
+  empresa_id              String      @id @db.Uuid
+  fontes                  String[]    @db.VarChar(20)
+  fornecedor_preferido_id String?     @db.Uuid
+  atualizada_por          String      @db.Uuid
+  atualizada_em           DateTime    @default(now()) @db.Timestamptz(6)
+  usuario                 usuario     @relation(fields: [atualizada_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  empresa                 empresa     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  fornecedor              fornecedor? @relation(fields: [empresa_id, fornecedor_preferido_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction)
 }

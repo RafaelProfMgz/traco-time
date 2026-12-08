@@ -50,7 +50,10 @@ export class NovaRevisaoDto {
   }) bdi_pct?: string | number | null;
   @ApiPropertyOptional({ type: String, format: "date", nullable: true, description: "Data-base dos preços `AAAA-MM-DD`" })
   data_base?: string | null;
-  @ApiPropertyOptional({ type: "array", items: { $ref: getSchemaPath(ServicoEmitidoDto) }, maxItems: MAXIMO_SERVICOS, nullable: true })
+  @ApiPropertyOptional({
+    type: "array", items: { $ref: getSchemaPath(ServicoEmitidoDto) }, maxItems: MAXIMO_SERVICOS, nullable: true, deprecated: true,
+    description: "Obsoleto e ignorado: os serviços da revisão vêm do cálculo vinculado ao orçamento. Continua aceito para clientes antigos.",
+  })
   servicos?: ServicoEmitidoDto[] | null;
   @ApiPropertyOptional({
     type: String, nullable: true, pattern: VERSAO_DO_RASCUNHO.source,

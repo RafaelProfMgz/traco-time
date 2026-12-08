@@ -151,6 +151,19 @@ const fonteDe = (linha: LinhaDoRascunho): FonteDaLinha | null => {
   return linha.estatistica_custo === "manual" ? "manual" : "historico";
 };
 
+/**
+ * Vigência da fonte que deu o preço da linha calculada: a gravada na origem da linha ou, quando ela não a registrou, a do
+ * mesmo item e fonte no cálculo vinculado. Linha sem preço ou fora do cálculo não tem vigência.
+ */
+function vigenciaDe(linha: LinhaDoRascunho, servicos: readonly ServicoEmitido[]): string | null {
+  const origem = linha.planejamento;
+  if (!origem || linha.custo_unitario === null || origem.fonte === null) return null;
+  if (origem.vigencia) return origem.vigencia;
+  const servico = servicos.find((s) => s.codigo === origem.servico_codigo) as Partial<ServicoComPrecoGravado> | undefined;
+  const itens = [servico?.preco_composicao ?? null, ...(Array.isArray(servico?.insumos) ? servico.insumos : [])];
+  return itens.find((item) => item?.codigo === origem.item_codigo && item.fonte === origem.fonte && item.vigencia)?.vigencia ?? null;
+}
+
 function custoDaLinha(quantidade: string, preco: string) {
   const produto = arredondarSignificativos(multiplicar(lerDecimalExato(quantidade), lerDecimalExato(preco)), PRECISAO_PYTHON);
   return comLimite(quantizar(produto, 2));
@@ -181,16 +194,17 @@ export function fecharRevisao(
     } else {
       precificados++;
     }
+    const vigencia = vigenciaDe(linha, servicos);
     const origemCalculada = linha.planejamento && {
       servico_codigo: linha.planejamento.servico_codigo, item_codigo: linha.planejamento.item_codigo,
-      fonte: linha.planejamento.fonte, vigencia: linha.planejamento.vigencia,
+      fonte: linha.planejamento.fonte, vigencia,
     };
     return {
       ordem, descricao: linha.descricao, unidade: linha.unidade, quantidade: linha.quantidade,
       preco_unitario: linha.custo_unitario,
       custo: linha.planejamento ? linha.planejamento.custo
         : linha.custo_unitario === null ? null : custoDaLinha(linha.quantidade, linha.custo_unitario),
-      fonte: fonteDe(linha), vigencia: linha.planejamento?.vigencia ?? null,
+      fonte: fonteDe(linha), vigencia,
       origem: {
         item_id: linha.item_id, estatistica: linha.estatistica, estatistica_custo: linha.estatistica_custo, n_obras: linha.n_obras,
         ajustado: linha.ajustado, justificativa_ajuste: linha.justificativa_ajuste, itens_planilha: linha.origens,
