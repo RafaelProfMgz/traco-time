@@ -15,7 +15,16 @@ from processamento.main import app
 
 @pytest.fixture(autouse=True)
 def configuracao_limpa(monkeypatch):
-    monkeypatch.delenv("PROCESSAMENTO_MAX_CORPO_BYTES", raising=False)
+    for variavel in (
+        "PROCESSAMENTO_MAX_CORPO_BYTES",
+        "OCR_PROVEDOR",
+        "OCR_MAX_PAGINAS",
+        "OCR_CONFIANCA_MIN",
+        "OCR_TEMPO_LIMITE_SEGUNDOS",
+        "AWS_REGION",
+        "AUDIO_MAX_SEGUNDOS",
+    ):
+        monkeypatch.delenv(variavel, raising=False)
     configuracao.cache_clear()
     yield
     configuracao.cache_clear()

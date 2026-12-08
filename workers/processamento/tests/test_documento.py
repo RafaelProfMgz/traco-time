@@ -225,7 +225,17 @@ def test_arquivo_vazio_devolve_partes_vazias(client):
 
 def test_contrato_do_json(client):
     corpo = enviar(client, "m.pdf", pdf_de_teste()).json()
-    assert list(corpo) == ["metodo", "paginas", "metadados", "partes", "tabelas", "truncado"]
+    assert list(corpo) == [
+        "metodo",
+        "paginas",
+        "metadados",
+        "partes",
+        "tabelas",
+        "truncado",
+        "paginas_lidas",
+        "avisos",
+    ]
+    assert list(corpo["paginas_lidas"][0]) == ["numero", "texto", "fonte", "confianca"]
     assert list(corpo["partes"][0]) == ["parte", "pagina", "aba", "linha", "texto"]
     assert list(corpo["tabelas"][0]) == ["pagina", "indice", "rotulo", "linhas"]
     assert list(corpo["tabelas"][0]["linhas"][0]) == ["linha", "celulas"]
@@ -257,10 +267,11 @@ def test_campo_ausente_devolve_422_em_lista_sem_input(client):
     assert "input" not in resposta.json()["detail"][0]
 
 
-def test_texto_continua_devolvendo_so_o_texto(client):
+def test_texto_continua_com_o_mesmo_texto_e_ganha_paginas(client):
     resposta = client.post("/v1/texto", files={"arquivo": ("m.pdf", pdf_de_teste())})
     assert resposta.status_code == 200
-    assert list(resposta.json()) == ["texto"]
+    assert list(resposta.json()) == ["texto", "paginas", "avisos"]
+    assert resposta.json()["texto"] == leitura.ler_arquivo("m.pdf", pdf_de_teste())
 
 
 def test_documento_usa_os_limites_do_legado():
