@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { mascararPrecosDeServico } from "../domain/mascara-de-precos";
+import { ErroAcesso } from "../../empresa/domain/acesso";
 import type { Ator } from "../../empresa/application/empresa.service";
 import {
   BUSCAR_ITENS, LIMITE_ITENS, LIMITE_TEXTO_ITENS, LIMITE_TIPOLOGIAS, MAX_TOKENS_ENTENDIMENTO,
@@ -206,7 +209,7 @@ export class PlanejamentoService {
       modelo: this.d.nomeDoModelo,
       campos: consolidado.campos,
       pendencias,
-      pedido,
+      pedido: this.d.registros ? await this.d.registros.gravarPedido(ator, acesso, pedido) : pedido,
       base: resultado.base,
       fontes_indisponiveis: resultado.fontes_indisponiveis,
       lacunas: resultado.lacunas,
@@ -218,6 +221,41 @@ export class PlanejamentoService {
     return revisar(revisao, correcoes, especificacoes, acesso.empresa, this.d.segredoDaRevisao);
   }
 
+  async revisarPedidoGravado(ator: Ator, acesso: Acesso, revisao: unknown, correcoes: unknown, especificacoes: unknown) {
+    const anterior = await this.pedidoGravado(ator, acesso, revisao);
+    const resultado = revisar(revisao, correcoes, especificacoes, acesso.empresa, this.d.segredoDaRevisao, anterior);
+    if (!this.d.registros) return resultado;
+    if (anterior && anterior.revisao_id === resultado.pedido.revisao_id) return { ...resultado, pedido: anterior };
+    return { ...resultado, pedido: await this.d.registros.gravarPedido(ator, acesso, resultado.pedido) };
+  }
+
+  async obterPedido(ator: Ator, acesso: Acesso, registro: string) {
+    const pedido = await this.d.registros?.pedido(ator, acesso, registro);
+    if (!pedido) throw new ErroAcesso(404, "Pedido não encontrado nesta empresa");
+    return pedido;
+  }
+
+  async obterGeracao(ator: Ator, acesso: Acesso, registro: string, geracao: string) {
+    const calculo = await this.d.registros?.geracao(ator, acesso, registro, geracao);
+    if (!calculo) throw new ErroAcesso(404, "Cálculo não encontrado para este pedido");
+    return acesso.permissoes.includes("preco:ver")
+      ? { ...calculo, pode_ver_precos: true }
+      : mascararPrecosDeServico({ ...calculo, pode_ver_precos: false });
+  }
+
+  private async pedidoGravado(ator: Ator, acesso: Acesso, revisao: unknown) {
+    if (!ehObjeto(revisao) || revisao.registro_id === undefined || !this.d.registros) return undefined;
+    const registro = revisao.registro_id;
+    if (typeof registro !== "string" || !/^[0-9a-f]{64}$/.test(registro)) {
+      throw new ErroAcesso(400, "Registro do pedido inválido");
+    }
+    const pedido = await this.d.registros.pedido(ator, acesso, registro);
+    if (!pedido || pedido.revisao_id !== revisao.revisao_id) {
+      throw new ErroAcesso(400, "Registro do pedido não encontrado para esta revisão");
+    }
+    return pedido;
+  }
+
   /**
    * Serviços, insumos, horas e custos a partir da revisão do pedido (HMAC conferido na empresa ativa), das composições
    * vigentes na data-base e do resolvedor de preços do acervo. Sem `insumo:ver`, cada serviço traz a pendência
@@ -227,7 +265,9 @@ export class PlanejamentoService {
   async calcularServicos(
     ator: Ator, acesso: Acesso, corpo: { revisao: unknown; data_base: unknown; servicos: unknown; fontes?: unknown; sinapi?: unknown },
   ): Promise<CalculoComCustos> {
-    const pedido = lerRevisao(corpo.revisao, acesso.empresa, this.d.segredoDaRevisao);
+    const gravado = await this.pedidoGravado(ator, acesso, corpo.revisao);
+    const pedido = gravado ?? lerRevisao(corpo.revisao, acesso.empresa, this.d.segredoDaRevisao);
+    const paraGravar = Boolean(gravado?.registro_id && acesso.permissoes.includes("orcamento:criar"));
     const entrada = lerPedidoDeCalculo(corpo);
     let composicoes = new Map<string, Composicao>();
     let semPermissao = false;
@@ -240,12 +280,17 @@ export class PlanejamentoService {
     const calculo = calcularServicos(pedido, entrada, composicoes, acesso.empresa, semPermissao);
     const linhas = linhasParaPrecificar(calculo);
     const fontes = entrada.fontes ?? FONTES_PADRAO_DE_PRECO;
-    return custearServicos(calculo, linhas, await this.precosDasLinhas(ator, acesso, entrada, linhas), fontes);
+    const resposta = custearServicos(calculo, linhas, await this.precosDasLinhas(ator, acesso, entrada, linhas, paraGravar), fontes);
+    if (!paraGravar || !gravado?.registro_id || !this.d.registros) return resposta;
+    const dados = { ...resposta, pode_ver_precos: false };
+    const geracao_id = createHash("sha256").update(JSON.stringify([gravado.registro_id, dados])).digest("hex");
+    const salva = await this.d.registros.gravarGeracao(ator, acesso, gravado.registro_id, { ...dados, geracao_id });
+    return resposta.pode_ver_precos ? { ...salva, pode_ver_precos: true } : mascararPrecosDeServico(salva);
   }
 
   /** Nulo quando o ator não pode precificar. Sem linha, não consulta o acervo. */
   private async precosDasLinhas(
-    ator: Ator, acesso: Acesso, entrada: PedidoDeCalculo, linhas: ReturnType<typeof linhasParaPrecificar>,
+    ator: Ator, acesso: Acesso, entrada: PedidoDeCalculo, linhas: ReturnType<typeof linhasParaPrecificar>, paraGravar: boolean,
   ): Promise<PrecosResolvidos | null> {
     if (!linhas.length) {
       return { fontes: [...(entrada.fontes ?? FONTES_PADRAO_DE_PRECO)], pode_ver_precos: acesso.permissoes.includes("preco:ver"), linhas: [] };
@@ -256,7 +301,7 @@ export class PlanejamentoService {
         data_base: entrada.data_base, linhas,
         ...(entrada.fontes ? { fontes: entrada.fontes } : {}),
         ...(entrada.sinapi ? { sinapi: entrada.sinapi } : {}),
-      });
+      }, paraGravar || undefined);
     } catch (erro) {
       if (erro instanceof PrecosSemPermissao) return null;
       throw erro;

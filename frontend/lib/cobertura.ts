@@ -11,7 +11,12 @@ export type Cobertura = {
 };
 
 /** Quantidade e custo em texto decimal; custo null = ausente, "0" = zero confirmado. */
-export type LinhaDeCusto = { quantidade: string | null; custoUnitario: string | null; incluido?: boolean };
+export type LinhaDeCusto = {
+  quantidade: string | null;
+  custoUnitario: string | null;
+  custoCalculado?: string | null;
+  incluido?: boolean;
+};
 
 type Decimal = { coeficiente: bigint; expoente: number };
 
@@ -81,12 +86,14 @@ export function coberturaDasLinhas(linhas: readonly LinhaDeCusto[], valorGravado
     if (linha.incluido === false) continue;
     const q = linha.quantidade === null ? null : lerDecimal(linha.quantidade);
     const c = linha.custoUnitario === null ? null : lerDecimal(linha.custoUnitario);
-    if (!q || !c) {
+    const calculado = linha.custoCalculado === undefined ? undefined
+      : linha.custoCalculado === null ? null : lerDecimal(linha.custoCalculado);
+    if (!q || !c || calculado === null) {
       pendentes++;
       continue;
     }
     precificados++;
-    const produto = arredondarSignificativos({ coeficiente: q.coeficiente * c.coeficiente, expoente: q.expoente + c.expoente });
+    const produto = calculado ?? arredondarSignificativos({ coeficiente: q.coeficiente * c.coeficiente, expoente: q.expoente + c.expoente });
     soma = soma ? arredondarSignificativos(somar(soma, produto)) : produto;
   }
   const valor = precificados === 0 ? null : (valorGravado ?? (soma ? emDuasCasas(soma) : null));

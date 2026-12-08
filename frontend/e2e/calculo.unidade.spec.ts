@@ -10,7 +10,7 @@ import {
   type InsumoCalculado,
   type ServicoCalculado,
 } from "../lib/calculo";
-import { textoDaCobertura } from "../lib/cobertura";
+import { coberturaDasLinhas, textoDaCobertura } from "../lib/cobertura";
 
 const insumo = (codigo: string, quantidade: string, preco: string | null): InsumoCalculado => ({
   tipo: "material",
@@ -82,6 +82,41 @@ test("cobertura do serviço usa a regra central: insumo sem preço fica pendente
   const s = servico("PISO", [insumo("C1", "100", "450.00"), insumo("A1", "5", null)]);
   const texto = textoDaCobertura(coberturaDoServico(s)).completo.replace(/\u00a0/g, " ");
   expect(texto).toBe("Subtotal conhecido: R$ 45.000,00 · 1 item pendente");
+});
+
+test("composição fechada usa o preço por unidade adotada e deixa os insumos para conferência", () => {
+  const fechado: ServicoCalculado = {
+    ...servico("PISO", [{ ...insumo("C1", "1", "80.00"), entra_no_custo: false }]),
+    custo_pela: "composicao",
+    quantidade_adotada: "2.0000",
+    preco_composicao: { codigo: "PISO", unidade: "m³", preco_unitario: "60.00" },
+  };
+  const c = calculo("e".repeat(64), [fechado]);
+  expect(linhasDoCalculo(c).map((linha) => [linha.chave, linha.quantidade, linha.custoUnitario])).toEqual([
+    ["PISO|composicao", "2.0000", "60.00"],
+  ]);
+  expect(coberturaDoServico(fechado)).toEqual({ estado: "completo", precificados: 1, pendentes: 0, valor: "120.00" });
+  expect(coberturaDoServico({ ...fechado, preco_composicao: null })).toEqual({
+    estado: "sem_preco", precificados: 0, pendentes: 1, valor: null,
+  });
+  expect(coberturaDoServico({ ...fechado, quantidade_adotada: null }).valor).toBeNull();
+});
+
+test("serviço sem composição entra na cobertura como pendência", () => {
+  const pendente: ServicoCalculado = {
+    ...servico("PISO", []),
+    custo_pela: null,
+    pendencias: [{ tipo: "composicao_ausente", servico: "PISO", composicao: null, item: null, campo: null, mensagem: "Composição ausente" }],
+  };
+  expect(coberturaDoServico(pendente)).toEqual({ estado: "sem_preco", precificados: 0, pendentes: 1, valor: null });
+});
+
+test("a prévia soma os custos já arredondados na API para as linhas calculadas", () => {
+  const linha = (codigo: string) => ({ ...insumo(codigo, "1", "0.0050"), custo: "0.00" });
+  const c = calculo("f".repeat(64), [servico("PISO", [linha("A"), linha("B")])]);
+  expect(coberturaDasLinhas(linhasDoCalculo(c))).toEqual({
+    estado: "completo", precificados: 2, pendentes: 0, valor: "0.00",
+  });
 });
 
 test("recálculo leva a chave de medição anterior de cada serviço", () => {

@@ -10,7 +10,7 @@ import type {
   EstadoCobertura, ItemDePlanilha, LinhaDoRascunho, LinhaEmitida, RevisaoGravada, ServicoEmitido,
 } from "../domain/revisao";
 import { documentosRevisados, itensRevisados } from "./itens-revisados.sql";
-import { versaoDoRascunho } from "./orcamentos-postgres";
+import { planejamentoDoOrcamento, versaoDoRascunho } from "./orcamentos-postgres";
 import { instanteIso, naEmpresa } from "./transacao-empresa";
 
 @Injectable()
@@ -81,10 +81,14 @@ export class RevisoesTx implements RevisoesTransacao {
     return (await versaoDoRascunho(this.client, this.empresa, orcamentoId))!;
   }
 
+  async calculoDoRascunho(orcamentoId: string) {
+    return (await planejamentoDoOrcamento(this.client, this.empresa, orcamentoId))?.calculo ?? null;
+  }
+
   async linhasDoRascunho(orcamentoId: string): Promise<LinhaDoRascunho[]> {
     const { rows: itens } = await this.client.query<Omit<LinhaDoRascunho, "origens">>(`
       SELECT id AS item_id, descricao, unidade, quantidade::text AS quantidade, custo_unitario::text AS custo_unitario,
-             estatistica, estatistica_custo, ajustado, justificativa_ajuste, n_obras
+             estatistica, estatistica_custo, ajustado, justificativa_ajuste, n_obras, planejamento
       FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2 ORDER BY ordem, id
     `, [this.empresa, orcamentoId]);
     const origens = itens.length ? (await this.client.query<ItemDePlanilha & { orcamento_item_id: string }>(`

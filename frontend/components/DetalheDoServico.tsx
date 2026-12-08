@@ -28,15 +28,15 @@ const quantidade = (valor: string | null, unidade?: string | null) =>
 const moeda = (valor: string | null | undefined) =>
   valor === null || valor === undefined ? <NaoIdentificado /> : <span className="tabular-nums">{formatarMoeda(Number(valor))}</span>;
 
-function FonteDoPreco({ insumo }: { insumo: InsumoCalculado }) {
-  if (insumo.preco_unitario === null || insumo.preco_unitario === undefined) {
-    const motivo = rotuloDoMotivo(insumo.motivo);
+function FonteDoPreco({ preco }: { preco: Pick<InsumoCalculado, "preco_unitario" | "motivo" | "fonte" | "vigencia"> }) {
+  if (preco.preco_unitario === null || preco.preco_unitario === undefined) {
+    const motivo = rotuloDoMotivo(preco.motivo);
     return <span className="text-warning">Sem preço{motivo ? `: ${motivo}` : ""}</span>;
   }
   return (
     <span className="text-muted">
-      {insumo.fonte ? ROTULOS_DA_FONTE[insumo.fonte] ?? insumo.fonte : "Fonte não identificada"}
-      {insumo.vigencia ? `, vigente desde ${formatarData(insumo.vigencia)}` : ""}
+      {preco.fonte ? ROTULOS_DA_FONTE[preco.fonte] ?? preco.fonte : "Fonte não identificada"}
+      {preco.vigencia ? `, vigente desde ${formatarData(preco.vigencia)}` : ""}
     </span>
   );
 }
@@ -111,6 +111,15 @@ export function DetalheDoServico({
           {quantidade(servico.quantidade_adotada, servico.unidade)}
           {ajustada ? <span className="text-xs text-warning">ajustada à mão</span> : null}
         </dd>
+        {precos && servico.custo_pela === "composicao" ? (
+          <>
+            <dt className="text-muted">Preço da composição</dt>
+            <dd className="flex flex-wrap items-baseline gap-x-2">
+              {moeda(servico.preco_composicao?.preco_unitario)}
+              {servico.preco_composicao ? <FonteDoPreco preco={servico.preco_composicao} /> : null}
+            </dd>
+          </>
+        ) : null}
         {servico.ajuste_manual ? (
           <>
             <dt className="text-muted">Justificativa</dt>
@@ -143,14 +152,17 @@ export function DetalheDoServico({
                 <tr key={`${i.tipo}|${i.codigo}|${i.unidade}`}>
                   <td className={celula}>
                     <span className="block wrap-anywhere">{i.descricao}</span>
-                    <span className="text-xs text-muted">{ROTULOS_DO_TIPO[i.tipo]} · <span className="font-mono">{i.codigo}</span></span>
+                    <span className="text-xs text-muted">
+                      {ROTULOS_DO_TIPO[i.tipo]} · <span className="font-mono">{i.codigo}</span>
+                      {servico.custo_pela === "composicao" ? " · para conferência" : ""}
+                    </span>
                   </td>
                   <td className={`${celula} text-right`}>{quantidade(i.quantidade, i.unidade)}</td>
                   {precos ? (
                     <>
                       <td className={`${celula} text-right`}>{moeda(i.preco_unitario)}</td>
                       <td className={`${celula} text-right`}>{moeda(i.custo)}</td>
-                      <td className={`${celula} text-xs`}><FonteDoPreco insumo={i} /></td>
+                      <td className={`${celula} text-xs`}><FonteDoPreco preco={i} /></td>
                     </>
                   ) : null}
                 </tr>

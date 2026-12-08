@@ -1,3 +1,4 @@
+import { mascararPrecosDeServico } from "./mascara-de-precos";
 import { arredondarSignificativos, lerDecimalExato, multiplicar, quantizar, somar } from "./decimal-exato";
 import { comLimite, totalDoRascunho } from "./orcamento";
 
@@ -8,7 +9,7 @@ export const ESTADOS_COBERTURA = ["sem_preco", "parcial", "completo"] as const;
 export type EstadoCobertura = typeof ESTADOS_COBERTURA[number];
 
 /** `historico`: média, mediana ou moda das obras de referência. `manual`: digitado pelo orçamentista. */
-export const FONTES_DA_LINHA = ["historico", "manual"] as const;
+export const FONTES_DA_LINHA = ["historico", "manual", "tabela_propria", "fornecedor", "sinapi"] as const;
 export type FonteDaLinha = typeof FONTES_DA_LINHA[number];
 
 export const MAXIMO_SERVICOS = 50;
@@ -26,6 +27,7 @@ export interface ItemDePlanilha {
 
 /** Linha do rascunho como está no banco no momento da emissão, com o custo verdadeiro (sem a máscara de preço). */
 export interface LinhaDoRascunho {
+  planejamento?: OrigemDeLinhaCalculada | null;
   item_id: string;
   descricao: string;
   unidade: string;
@@ -39,7 +41,16 @@ export interface LinhaDoRascunho {
   origens: ItemDePlanilha[];
 }
 
+export interface OrigemDeLinhaCalculada {
+  servico_codigo: string;
+  item_codigo: string;
+  fonte: FonteDaLinha | null;
+  vigencia: string | null;
+  custo: string | null;
+}
+
 export interface OrigemDaLinha {
+  planejamento?: Omit<OrigemDeLinhaCalculada, "custo">;
   item_id: string;
   estatistica: string;
   estatistica_custo: string | null;
@@ -81,6 +92,42 @@ export interface ServicoEmitido {
   [campo: string]: unknown;
 }
 
+interface PrecoCalculado {
+  codigo: string;
+  unidade: string;
+  preco_unitario: string | null;
+  custo: string | null;
+  fonte: FonteDaLinha | null;
+  vigencia: string | null;
+}
+
+export interface ServicoComPrecoGravado extends ServicoEmitido {
+  quantidade_adotada: string | null;
+  origem: { descricao: string } | null;
+  preco_composicao: PrecoCalculado | null;
+  insumos: (PrecoCalculado & { descricao: string; quantidade: string; entra_no_custo: boolean })[];
+}
+
+export interface CalculoVinculavel {
+  data_base: string;
+  geracao_id: string;
+  servicos: ServicoComPrecoGravado[];
+  pode_ver_precos: boolean;
+}
+
+export function linhasDoServico(servico: ServicoComPrecoGravado) {
+  const linhas = servico.preco_composicao
+    ? [{ ...servico.preco_composicao, descricao: servico.origem?.descricao ?? servico.codigo, quantidade: servico.quantidade_adotada }]
+    : servico.insumos.filter(({ entra_no_custo }) => entra_no_custo);
+  return linhas.flatMap((linha) => linha.quantidade === null ? [] : [{
+    descricao: linha.descricao, unidade: linha.unidade, quantidade: linha.quantidade,
+    custo_unitario: linha.custo === null ? null : linha.preco_unitario,
+    planejamento: {
+      servico_codigo: servico.codigo, item_codigo: linha.codigo, fonte: linha.fonte, vigencia: linha.vigencia, custo: linha.custo,
+    },
+  }]);
+}
+
 export interface Fechamento {
   linhas: LinhaEmitida[];
   cobertura: Cobertura;
@@ -98,7 +145,9 @@ export function estadoDaCobertura(precificados: number, pendentes: number): Esta
 }
 
 const fonteDe = (linha: LinhaDoRascunho): FonteDaLinha | null => {
-  if (linha.custo_unitario === null || linha.estatistica_custo === null) return null;
+  if (linha.custo_unitario === null) return null;
+  if (linha.planejamento) return linha.planejamento.fonte;
+  if (linha.estatistica_custo === null) return null;
   return linha.estatistica_custo === "manual" ? "manual" : "historico";
 };
 
@@ -123,6 +172,8 @@ export function fecharRevisao(
 ): Fechamento {
   const pendencias: Pendencia[] = [];
   let precificados = 0;
+  const servicosComLinhas = new Set(rascunho.flatMap((linha) => linha.planejamento ? [linha.planejamento.servico_codigo] : []));
+  const semLinhas = servicos.filter((servico) => !servicosComLinhas.has(servico.codigo)).length;
   const linhas = rascunho.map((linha, indice): LinhaEmitida => {
     const ordem = indice + 1;
     if (linha.custo_unitario === null) {
@@ -130,23 +181,29 @@ export function fecharRevisao(
     } else {
       precificados++;
     }
+    const origemCalculada = linha.planejamento && {
+      servico_codigo: linha.planejamento.servico_codigo, item_codigo: linha.planejamento.item_codigo,
+      fonte: linha.planejamento.fonte, vigencia: linha.planejamento.vigencia,
+    };
     return {
       ordem, descricao: linha.descricao, unidade: linha.unidade, quantidade: linha.quantidade,
       preco_unitario: linha.custo_unitario,
-      custo: linha.custo_unitario === null ? null : custoDaLinha(linha.quantidade, linha.custo_unitario),
-      fonte: fonteDe(linha), vigencia: null,
+      custo: linha.planejamento ? linha.planejamento.custo
+        : linha.custo_unitario === null ? null : custoDaLinha(linha.quantidade, linha.custo_unitario),
+      fonte: fonteDe(linha), vigencia: linha.planejamento?.vigencia ?? null,
       origem: {
         item_id: linha.item_id, estatistica: linha.estatistica, estatistica_custo: linha.estatistica_custo, n_obras: linha.n_obras,
         ajustado: linha.ajustado, justificativa_ajuste: linha.justificativa_ajuste, itens_planilha: linha.origens,
+        ...(origemCalculada && { planejamento: origemCalculada }),
       },
     };
   });
   const cobertura: Cobertura = {
-    estado: estadoDaCobertura(precificados, linhas.length - precificados),
+    estado: estadoDaCobertura(precificados, linhas.length - precificados + semLinhas),
     itens_precificados: precificados,
-    itens_pendentes: linhas.length - precificados,
+    itens_pendentes: linhas.length - precificados + semLinhas,
   };
-  const conhecido = totalDoRascunho(rascunho, true);
+  const conhecido = totalDoRascunho(rascunho.map((linha) => ({ ...linha, custo_calculado: linha.planejamento?.custo })), true);
   const custoDireto = cobertura.estado === "completo" ? conhecido : null;
   if (bdiPct === null) pendencias.push({ tipo: "bdi_ausente", mensagem: "BDI não informado: o preço final fica em aberto" });
   for (const servico of servicos) {
@@ -193,7 +250,9 @@ export function paraLeitor(revisao: RevisaoGravada, podeVerPrecos: boolean, pode
       ...(!podeVerPrecos && { preco_unitario: null, custo: null }),
       origem: { ...linha.origem, itens_planilha: podeVerProjetos ? linha.origem.itens_planilha : [] },
     })),
-    ...(!podeVerPrecos && { custo_direto: null, custo_direto_conhecido: null, preco_final: null }),
+    ...(!podeVerPrecos && {
+      servicos: mascararPrecosDeServico(revisao.servicos), custo_direto: null, custo_direto_conhecido: null, preco_final: null,
+    }),
     pode_ver_precos: podeVerPrecos,
   };
 }

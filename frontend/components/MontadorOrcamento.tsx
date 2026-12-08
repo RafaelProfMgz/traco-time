@@ -125,6 +125,7 @@ export function MontadorOrcamento({
   const qtdInvalidas = incluidas.filter((l) => l.qtd === null);
   const custoInvalidos = incluidas.filter((l) => custoDigitadoInvalido(l.aj.custoTexto));
   const calculadas = rascunho.servicos ? linhasDoCalculo(rascunho.servicos) : [];
+  const calculadasValidas = calculadas.filter((linha) => linha.quantidade !== null && linha.unidade);
   const temLinhas = materiais.length > 0 || calculadas.length > 0;
   const cobertura = textoDaCobertura(
     coberturaDasLinhas([
@@ -141,7 +142,7 @@ export function MontadorOrcamento({
       focarCampo(campoNome.current);
       return;
     }
-    if (incluidas.length === 0) {
+    if (incluidas.length === 0 && calculadasValidas.length === 0) {
       e.preventDefault();
       setErro("Inclua pelo menos um item.");
       return;
@@ -191,20 +192,21 @@ export function MontadorOrcamento({
         className="@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6"
       >
         {children}
+        {temLinhas ? (
+          <div className="flex w-full max-w-md flex-col gap-1">
+            <label htmlFor="nome-orcamento" className="font-medium">Nome do orçamento</label>
+            <input
+              id="nome-orcamento"
+              ref={campoNome}
+              value={nome}
+              onChange={(e) => aoMudarRascunho({ ...rascunho, nome: e.target.value })}
+              aria-invalid={!nome.trim() && Boolean(erro)}
+              aria-describedby={!nome.trim() && erro ? "erro-orcamento" : undefined}
+              className={`${campo} h-11`}
+            />
+          </div>
+        ) : null}
         {materiais.length > 0 ? (
-          <>
-            <div className="flex w-full max-w-md flex-col gap-1">
-              <label htmlFor="nome-orcamento" className="font-medium">Nome do orçamento</label>
-              <input
-                id="nome-orcamento"
-                ref={campoNome}
-                value={nome}
-                onChange={(e) => aoMudarRascunho({ ...rascunho, nome: e.target.value })}
-                aria-invalid={!nome.trim() && Boolean(erro)}
-                aria-describedby={!nome.trim() && erro ? "erro-orcamento" : undefined}
-                className={`${campo} h-11`}
-              />
-            </div>
             <div className={`${card} overflow-hidden`}>
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-surface-muted px-3 py-2">
                 <div className="flex items-center gap-2">
@@ -409,7 +411,6 @@ export function MontadorOrcamento({
                 })}
               </ul>
             </div>
-          </>
         ) : null}
       </div>
 
@@ -431,7 +432,7 @@ export function MontadorOrcamento({
               <button
                 type="button"
                 onClick={validarSalvamento}
-                disabled={salvando || materiais.length === 0}
+                disabled={salvando || (materiais.length === 0 && calculadasValidas.length === 0)}
                 className={`${botao.primario} ml-auto h-11`}
               >
                 {salvando ? "Salvando…" : "Salvar orçamento"}
@@ -459,7 +460,7 @@ export function MontadorOrcamento({
               <dt className="text-muted">{cobertura.titulo}</dt>
               <dd className="text-right font-semibold tabular-nums">{cobertura.valor ?? <NaoIdentificado />}</dd>
               <dt className="text-muted">Itens</dt>
-              <dd className="text-right tabular-nums">{incluidas.length}</dd>
+              <dd className="text-right tabular-nums">{incluidas.length + calculadasValidas.length}</dd>
               {rascunho.servicos ? (
                 <>
                   <dt className="text-muted">Serviços calculados</dt>

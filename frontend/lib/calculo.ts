@@ -23,7 +23,15 @@ export type PedidoDeCalculo = {
   sinapi?: { uf: string; regime: RegimeSinapi; mes?: string };
 };
 
-export type InsumoCalculado = {
+type PrecoCalculado = {
+  preco_unitario?: string | null;
+  fonte?: FontePreco | null;
+  vigencia?: string | null;
+  motivo?: string | null;
+  custo?: string | null;
+};
+
+export type InsumoCalculado = PrecoCalculado & {
   tipo: "material" | "mao_de_obra" | "equipamento" | "servico";
   codigo: string;
   descricao: string;
@@ -37,11 +45,7 @@ export type InsumoCalculado = {
     perda_aplicada: boolean;
     quantidade: string;
   }[];
-  preco_unitario?: string | null;
-  fonte?: FontePreco | null;
-  vigencia?: string | null;
-  motivo?: string | null;
-  custo?: string | null;
+  entra_no_custo?: boolean;
 };
 
 export type PendenciaDoServico = {
@@ -74,6 +78,7 @@ export type ServicoCalculado = {
     usa_custo: "fechado" | "filhos";
   } | null;
   custo_pela: "composicao" | "insumos" | null;
+  preco_composicao?: (PrecoCalculado & { codigo: string; unidade: string }) | null;
   insumos: InsumoCalculado[];
   horas_por_especialidade: { especialidade: string | null; horas: string }[];
   chave_medicao: string | null;
@@ -158,32 +163,56 @@ export function validarAjuste(quantidade: string, justificativa: string): { ajus
   return { ajuste: { quantidade: fracao ? `${semZeros}.${fracao}` : semZeros, justificativa: texto } };
 }
 
-/** Cobertura de preço do serviço pela mesma regra central do orçamento (B3): insumo sem preço fica pendente. */
-export function coberturaDoServico(servico: Pick<ServicoCalculado, "insumos">): Cobertura {
-  return coberturaDasLinhas(servico.insumos.map((i) => ({ quantidade: i.quantidade, custoUnitario: i.preco_unitario ?? null })));
+export function coberturaDoServico(servico: ServicoCalculado): Cobertura {
+  return coberturaDasLinhas(linhasDoServico(servico), servico.custo_direto_conhecido);
 }
 
-/** Linha do rascunho vinda do cálculo: um insumo de um serviço, com o preço que o resolvedor achou. */
+/** Linha que compõe o custo do serviço. Uma quantidade pendente fica sem valor. */
 export type LinhaCalculada = {
   chave: string;
   servico: string;
   descricao: string;
   unidade: string;
-  quantidade: string;
+  quantidade: string | null;
   custoUnitario: string | null;
+  custoCalculado?: string | null;
 };
 
+function linhasDoServico(servico: ServicoCalculado): LinhaCalculada[] {
+  if (servico.custo_pela === "composicao") {
+    const preco = servico.preco_composicao;
+    return [{
+      chave: `${servico.codigo}|composicao`,
+      servico: servico.codigo,
+      descricao: servico.origem?.descricao ?? servico.codigo,
+      unidade: preco?.unidade ?? servico.unidade ?? "",
+      quantidade: servico.quantidade_adotada,
+      custoUnitario: preco?.preco_unitario ?? null,
+      custoCalculado: preco?.custo,
+    }];
+  }
+  const linhas = servico.insumos.filter((insumo) => insumo.entra_no_custo !== false).map((insumo) => ({
+    chave: `${servico.codigo}|${insumo.tipo}|${insumo.codigo}|${insumo.unidade}`,
+    servico: servico.codigo,
+    descricao: insumo.descricao,
+    unidade: insumo.unidade,
+    quantidade: insumo.quantidade,
+    custoUnitario: insumo.preco_unitario ?? null,
+    custoCalculado: insumo.custo,
+  }));
+  if (linhas.length || servico.pendencias.length === 0) return linhas;
+  return [{
+    chave: `${servico.codigo}|pendente`,
+    servico: servico.codigo,
+    descricao: servico.origem?.descricao ?? servico.codigo,
+    unidade: servico.unidade ?? "",
+    quantidade: null,
+    custoUnitario: null,
+  }];
+}
+
 export function linhasDoCalculo(calculo: CalculoDeServicos): LinhaCalculada[] {
-  return calculo.servicos.flatMap((s) =>
-    s.insumos.map((i) => ({
-      chave: `${s.codigo}|${i.tipo}|${i.codigo}|${i.unidade}`,
-      servico: s.codigo,
-      descricao: i.descricao,
-      unidade: i.unidade,
-      quantidade: i.quantidade,
-      custoUnitario: i.preco_unitario ?? null,
-    })),
-  );
+  return calculo.servicos.flatMap(linhasDoServico);
 }
 
 /**

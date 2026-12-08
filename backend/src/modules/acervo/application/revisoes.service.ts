@@ -4,7 +4,7 @@ import { TotalForaDoLimite } from "../domain/orcamento";
 import {
   fecharRevisao, paraLeitor,
   type Cobertura, type EstadoRevisao, type Fechamento, type LinhaDoRascunho, type RevisaoGravada, type RevisaoOrcamento,
-  type ServicoEmitido,
+  type CalculoVinculavel, type ServicoEmitido,
 } from "../domain/revisao";
 import type { Leitura } from "./orcamentos.service";
 import type { SessaoEmpresa } from "./precos.service";
@@ -62,6 +62,7 @@ export interface RevisoesTransacao {
   versaoDoRascunho(orcamentoId: string): Promise<string>;
   /** Linhas na ordem do rascunho, com o custo gravado (sem a máscara de preço) e os itens de planilha de origem. */
   linhasDoRascunho(orcamentoId: string): Promise<LinhaDoRascunho[]>;
+  calculoDoRascunho?(orcamentoId: string): Promise<CalculoVinculavel | null>;
   proximoNumero(orcamentoId: string): Promise<number>;
   nomeDoUsuario(id: string): Promise<string | null>;
   inserir(orcamentoId: string, revisao: RevisaoParaGravar): Promise<void>;
@@ -109,9 +110,11 @@ export class RevisoesService {
       if (dados.rascunho_versao !== null && dados.rascunho_versao !== versao) {
         throw new ErroAcesso(409, "O rascunho mudou desde a última leitura: recarregue o orçamento e confira antes de emitir a revisão");
       }
+      const calculo = await tx.calculoDoRascunho?.(id);
+      const servicos = calculo?.servicos ?? [];
       let fechamento: Fechamento;
       try {
-        fechamento = fecharRevisao(await tx.linhasDoRascunho(id), dados.bdi_pct, dados.servicos);
+        fechamento = fecharRevisao(await tx.linhasDoRascunho(id), dados.bdi_pct, servicos);
       } catch (erro) {
         if (erro instanceof TotalForaDoLimite) return { interno: true };
         throw erro;
@@ -121,8 +124,8 @@ export class RevisoesService {
         ...fechamento, numero, chave_idempotencia: dados.chave_idempotencia, estado: dados.estado,
         orcamento_codigo: orcamento.codigo, titulo: orcamento.titulo,
         responsavel: { id: sessao.usuarioId, nome: await tx.nomeDoUsuario(sessao.usuarioId) },
-        data_base: dados.data_base, escopo: dados.escopo, exclusoes: dados.exclusoes, premissas: dados.premissas,
-        rascunho_versao: versao, bdi_pct: dados.bdi_pct, servicos: dados.servicos,
+        data_base: calculo?.data_base ?? dados.data_base, escopo: dados.escopo, exclusoes: dados.exclusoes, premissas: dados.premissas,
+        rascunho_versao: versao, bdi_pct: dados.bdi_pct, servicos,
       });
       return { criada: paraOLeitor((await tx.revisao(id, numero))!) };
     });

@@ -17,7 +17,7 @@ const CODIGO_NUMERICO = /^\d{1,20}$/;
 export class PrecosDoAcervo implements PrecosPort {
   constructor(private readonly acervo: AcervoPublico) {}
 
-  async resolver(ator: Ator, acesso: Acesso, pedido: PedidoDePrecosDoCalculo): Promise<PrecosResolvidos> {
+  async resolver(ator: Ator, acesso: Acesso, pedido: PedidoDePrecosDoCalculo, paraGravar?: boolean): Promise<PrecosResolvidos> {
     const partes: PrecosDasLinhas[] = [];
     try {
       for (let inicio = 0; inicio < pedido.linhas.length || !partes.length; inicio += LINHAS_POR_PEDIDO) {
@@ -28,7 +28,7 @@ export class PrecosDoAcervo implements PrecosPort {
           linhas: pedido.linhas.slice(inicio, inicio + LINHAS_POR_PEDIDO).map(({ codigo, descricao, unidade }) => ({
             codigo, descricao, unidade, codigo_sinapi: CODIGO_NUMERICO.test(codigo) ? codigo : null,
           })),
-        }));
+        }, paraGravar));
       }
     } catch (erro) {
       if (erro instanceof ErroAcesso && erro.status === 503) throw new PrecosIndisponiveis();

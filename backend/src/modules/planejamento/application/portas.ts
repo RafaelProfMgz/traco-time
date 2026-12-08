@@ -4,7 +4,8 @@ import type { FiltroPreco, ObraDetalhada, ObraDoAcervo, PrecoDeReferencia } from
 import type {
   AtributosRanking, CampoNumerico, CandidatoRanking, ModeloComum, ObraReferencia, ResultadoRanking,
 } from "../domain/planejamento";
-import type { LinhaDePreco, PrecosResolvidos } from "../domain/custos";
+import type { PedidoRevisavel } from "../domain/pedido";
+import type { CalculoComCustos, LinhaDePreco, PrecosResolvidos } from "../domain/custos";
 import type { Composicao, FonteDePreco, OrigemComposicao, ParametrosSinapiDoCalculo } from "../domain/servicos";
 
 export interface Acesso {
@@ -119,10 +120,18 @@ export interface PedidoDePrecosDoCalculo {
  * `acesso` não tem `orcamento:criar` lança `PrecosSemPermissao`.
  */
 export interface PrecosPort {
-  resolver(ator: Ator, acesso: Acesso, pedido: PedidoDePrecosDoCalculo): Promise<PrecosResolvidos>;
+  resolver(ator: Ator, acesso: Acesso, pedido: PedidoDePrecosDoCalculo, paraGravar?: boolean): Promise<PrecosResolvidos>;
+}
+
+export interface RegistrosDePlanejamento {
+  pedido(ator: Ator, acesso: Acesso, registro: string): Promise<PedidoRevisavel | undefined>;
+  gravarPedido(ator: Ator, acesso: Acesso, pedido: PedidoRevisavel): Promise<PedidoRevisavel>;
+  geracao(ator: Ator, acesso: Acesso, registro: string, geracao: string): Promise<CalculoComCustos | undefined>;
+  gravarGeracao(ator: Ator, acesso: Acesso, registro: string, calculo: CalculoComCustos): Promise<CalculoComCustos>;
 }
 
 export interface DependenciasPlanejamento {
+  registros?: RegistrosDePlanejamento;
   dados: PlanejamentoDados;
   candidatos: Candidatos;
   ranking: Ranking;

@@ -1,12 +1,13 @@
 import {
-  Body, Catch, Controller, HttpCode, Post, UnprocessableEntityException, UploadedFiles, UseFilters, UseGuards, UseInterceptors,
+  Body, Catch, Controller, Get, HttpCode, Param, Post, UnprocessableEntityException, UploadedFiles, UseFilters, UseGuards, UseInterceptors,
   applyDecorators, type ArgumentsHost, type ExceptionFilter, type Type,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiParam, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { ApiPermissao } from "../../../../infra/http/http";
 import { ApiCorpoMultipart, ApiHeaderEmpresa, ApiResposta422 } from "../../../../infra/http/openapi";
 import { serializavel } from "../../../../infra/http/pydantic";
+import { ErroAcesso } from "../../../empresa/domain/acesso";
 import type { Ator } from "../../../empresa/application/empresa.service";
 import { AtorAtual, EmpresaAtiva, ErroAcessoFilter, FirebaseGuard } from "../../../empresa/presentation/http/acesso.http";
 import { PlanejamentoService } from "../../application/planejamento.service";
@@ -25,7 +26,7 @@ import {
   CalcularServicosDto, ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo,
 } from "./planejamento.dto";
 import {
-  CalculoDeServicosResposta, ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
+  CalculoDeServicosResposta, ErroPlanejamento, ObrasSemelhantesResposta, PedidoRevisavelResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
 } from "./planejamento.response";
 
 type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel | ComposicoesIndisponiveis | PrecosIndisponiveis;
@@ -77,6 +78,22 @@ function ApiPlanejamento(
     ...[400, 401, 403].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: ErroPlanejamento })),
     ApiResponse({ status: 503, description: descricao503, type: ErroPlanejamento }),
     comAnexos ? ApiResposta422ComAnexos() : ApiResposta422(),
+  );
+}
+
+function identificador(valor: string) {
+  if (!/^[0-9a-f]{64}$/.test(valor)) throw new ErroAcesso(400, "Identificador de planejamento inválido");
+  return valor;
+}
+
+function ApiConsultaPlanejamento(operationId: string, summary: string, resposta: Type<unknown>, ...params: string[]) {
+  return applyDecorators(
+    ApiOperation({ operationId, summary }),
+    ApiPermissao(PERMISSAO_PLANEJAR),
+    ApiHeaderEmpresa(),
+    ...params.map((name) => ApiParam({ name, schema: { type: "string", pattern: "^[0-9a-f]{64}$" } })),
+    ApiResponse({ status: 200, type: resposta }),
+    ...[400, 401, 403, 404, 503].map((status) => ApiResponse({ status, type: ErroPlanejamento })),
   );
 }
 
@@ -159,6 +176,24 @@ export class PlanejamentoController {
     }
   }
 
+  @Get("pedido/:registro_id")
+  @ApiConsultaPlanejamento("obter_pedido_planejamento_pedido__registro_id__get", "Obter revisão do pedido", PedidoRevisavelResposta, "registro_id")
+  async obterPedido(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Param("registro_id") registro: string) {
+    const acesso = await this.planejamento.acessar(ator, empresa);
+    return this.planejamento.obterPedido(ator, acesso, identificador(registro));
+  }
+
+  @Get("pedido/:registro_id/geracoes/:geracao_id")
+  @ApiConsultaPlanejamento(
+    "obter_geracao_planejamento_pedido__registro_id__geracoes__geracao_id__get",
+    "Obter geração de serviços", CalculoDeServicosResposta, "registro_id", "geracao_id",
+  )
+  async obterGeracao(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined,
+    @Param("registro_id") registro: string, @Param("geracao_id") geracao: string) {
+    const acesso = await this.planejamento.acessar(ator, empresa);
+    return this.planejamento.obterGeracao(ator, acesso, identificador(registro), identificador(geracao));
+  }
+
   @Post("pedido/revisar")
   @HttpCode(200)
   @ApiPlanejamento(
@@ -166,15 +201,15 @@ export class PlanejamentoController {
     "Corrige ou confirma campos do pedido revisável devolvido por `/planejamento/assistente`.\n\n"
       + "Recebe a revisão anterior completa e só os campos corrigidos. O servidor renormaliza tudo, confere `revisao_id` com o\n"
       + "conteúdo e a empresa ativa, aplica as correções como `confirmado`, resolve o conflito desses campos e devolve a nova\n"
-      + "revisão com os resultados invalidados. O pedido não é guardado: como o servidor não reconfere anexo aqui, valor\n"
-      + "`extraido` reenviado vira `declarado` com origem `usuario`. Mesma entrada, mesma revisão.",
+      + "revisão com os resultados invalidados. Com `registro_id`, as evidências dos campos preservados vêm do servidor.\n"
+      + "Sem registro, pedidos anteriores continuam aceitos e evidência de anexo reenviada tem origem `usuario`.",
     RevisarPedidoDto, RevisaoDoPedidoResposta,
   )
   async revisar(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {
     const acesso = await this.planejamento.acessar(ator, empresa);
     const { revisao, correcoes, especificacoes } = await validarCorpo(RevisarPedidoDto, corpo);
     try {
-      return this.planejamento.revisarPedido(acesso, revisao, correcoes, especificacoes);
+      return await this.planejamento.revisarPedidoGravado(ator, acesso, revisao, correcoes, especificacoes);
     } catch (erro) {
       if (erro instanceof RevisaoInvalida) throw revisaoInvalida(erro);
       throw erro;
@@ -190,7 +225,7 @@ export class PlanejamentoController {
       + "parâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\n"
       + "coeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\n"
       + "somam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\n"
-      + "pendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.\n\n"
+      + "pendência do serviço, nunca zero. `geracao_id` identifica a geração. Com um pedido registrado e permissão de criar orçamento, o servidor guarda o resultado. Repetir o cálculo com os mesmos dados e preços devolve o mesmo id.\n\n"
       + "**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\n"
       + "acervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n"
       + "`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\n"
