@@ -11349,6 +11349,42 @@
           "itens_pendentes"
         ]
       },
+      "OrigemCalculadaDaLinha": {
+        "type": "object",
+        "properties": {
+          "servico_codigo": {
+            "type": "string",
+            "description": "Código do serviço calculado"
+          },
+          "item_codigo": {
+            "type": "string",
+            "description": "Código do insumo ou da composição fechada"
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "historico",
+              "manual",
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "description": "Serviço e item do cálculo do planejamento que geraram a linha.",
+        "required": [
+          "servico_codigo",
+          "item_codigo",
+          "fonte",
+          "vigencia"
+        ]
+      },
       "OrigemDaLinhaEmitida": {
         "type": "object",
         "properties": {
@@ -11381,6 +11417,14 @@
             "items": {
               "$ref": "#/components/schemas/OrcamentoOrigem"
             }
+          },
+          "planejamento": {
+            "description": "Só nas linhas geradas pelo cálculo de serviços",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrigemCalculadaDaLinha"
+              }
+            ]
           }
         },
         "description": "De onde veio a linha do rascunho e quem a ajustou.",

@@ -19,6 +19,14 @@ export class CoberturaDaRevisaoResposta {
   @ApiProperty({ type: "integer" }) itens_pendentes!: number;
 }
 
+@ApiSchema({ name: "OrigemCalculadaDaLinha", description: "Serviço e item do cálculo do planejamento que geraram a linha." })
+export class OrigemCalculadaDaLinhaResposta {
+  @ApiProperty({ type: String, description: "Código do serviço calculado" }) servico_codigo!: string;
+  @ApiProperty({ type: String, description: "Código do insumo ou da composição fechada" }) item_codigo!: string;
+  @ApiProperty({ type: String, nullable: true, enum: FONTES_DA_LINHA }) fonte!: string | null;
+  @ApiProperty({ type: String, format: "date", nullable: true }) vigencia!: string | null;
+}
+
 @ApiSchema({ name: "OrigemDaLinhaEmitida", description: "De onde veio a linha do rascunho e quem a ajustou." })
 export class OrigemDaLinhaEmitidaResposta {
   @ApiProperty({ type: String, format: "uuid", description: "Id do item no rascunho no momento da emissão" }) item_id!: string;
@@ -29,6 +37,8 @@ export class OrigemDaLinhaEmitidaResposta {
   @ApiProperty({ type: String, nullable: true }) justificativa_ajuste!: string | null;
   @ApiProperty({ type: [OrcamentoOrigemResposta], description: "Itens de planilha de origem. Vazia sem `projeto:ver`." })
   itens_planilha!: OrcamentoOrigemResposta[];
+  @ApiPropertyOptional({ type: () => OrigemCalculadaDaLinhaResposta, description: "Só nas linhas geradas pelo cálculo de serviços" })
+  planejamento?: OrigemCalculadaDaLinhaResposta;
 }
 
 @ApiSchema({ name: "LinhaEmitida" })

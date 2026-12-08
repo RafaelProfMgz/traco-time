@@ -21,6 +21,7 @@ TEMPO_LIMITE_SEGUNDOS = 60
 AMPLITUDE_MINIMA = 64  # de 32.767; abaixo disso o áudio é silêncio
 CODECS = {"mp3": {"mp3"}, "mp4": {"aac"}, "ogg": {"opus", "vorbis"}}
 FORMATO_INVALIDO = "Formato de áudio não aceito. Envie MP3, M4A ou OGG/Opus."
+SO_ARQUIVO_LOCAL = ["-protocol_whitelist", "file"]
 
 
 class ConversorIndisponivel(Exception):  # noqa: N818
@@ -55,7 +56,7 @@ def _executar(comando: list[str]) -> bytes:
 def _sondar(caminho: Path) -> tuple[str, float | None]:
     saida = _executar(
         [
-            "ffprobe", "-v", "error", "-select_streams", "a:0",
+            "ffprobe", "-v", "error", *SO_ARQUIVO_LOCAL, "-select_streams", "a:0",
             "-show_entries", "stream=codec_name:format=duration",
             "-of", "json", str(caminho),
         ]
@@ -98,7 +99,7 @@ def converter(conteudo: bytes) -> tuple[bytes, float]:
             raise ArquivoInvalido(longo)
         pcm = _executar(
             [
-                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *SO_ARQUIVO_LOCAL,
                 "-i", str(caminho), "-t", str(maximo + 1), "-map", "0:a:0", "-vn",
                 "-ac", "1", "-ar", str(TAXA), "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1",
             ]
