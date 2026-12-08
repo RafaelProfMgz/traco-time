@@ -91,6 +91,8 @@ export interface ConflitoDoPedido {
 
 export interface PedidoRevisavel {
   revisao_id: string;
+  /** Registro persistido com a evidência e autoria conferidas pelo servidor. */
+  registro_id?: string;
   revisao_anterior: string | null;
   /** Todos os campos, sempre presentes: `null` é lacuna ou conflito, nunca estimativa. */
   campos: Record<CampoDoPedido, ValorDoPedido | null>;
@@ -500,15 +502,16 @@ function lerCorrecoes(bruto: unknown): [CampoDoPedido, { valor: unknown; unidade
  */
 export function revisar(
   revisao: unknown, correcoes: unknown, especificacoes: unknown, empresa: string, segredo: string,
+  pedidoGravado?: PedidoRevisavel,
 ): { pedido: PedidoRevisavel; invalidados: Resultado[] } {
-  const anterior = lerRevisao(revisao, empresa, segredo);
+  const anterior = pedidoGravado ?? lerRevisao(revisao, empresa, segredo);
   const aplicar = lerCorrecoes(correcoes);
   const campos = Object.fromEntries(CAMPOS_DO_PEDIDO.map((campo) => {
     const valor = anterior.campos[campo];
-    return [campo, valor && semEvidenciaDeAnexo(valor)];
+    return [campo, valor && (pedidoGravado ? valor : semEvidenciaDeAnexo(valor))];
   })) as PedidoRevisavel["campos"];
   let conflitos = anterior.conflitos;
-  let lista = anterior.especificacoes.map(semEvidenciaDeAnexo);
+  let lista = pedidoGravado ? anterior.especificacoes : anterior.especificacoes.map(semEvidenciaDeAnexo);
   const invalidos = new Set<Resultado>();
   for (const [campo, correcao] of aplicar) {
     const antes = campos[campo];

@@ -251,6 +251,32 @@ test("PostgreSQL real: traco_app não faz UPDATE nem DELETE em revisão; nem o d
   await assert.rejects(dono.query("TRUNCATE revisao_orcamento_linha"), /imutável/);
 });
 
+test("PostgreSQL real: excluir o orçamento não apaga a revisão emitida", opcoes, async () => {
+  const parametros = [lados.A.empresa, orcamentoDeA];
+  const cliente = await dono.connect();
+  try {
+    await cliente.query("BEGIN");
+    // Retira os itens editáveis para isolar a chave estrangeira da revisão.
+    await cliente.query(`
+      DELETE FROM orcamento_item_origem
+      WHERE empresa_id = $1 AND orcamento_item_id IN (
+        SELECT id FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2
+      )
+    `, parametros);
+    await cliente.query("DELETE FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2", parametros);
+    await assert.rejects(cliente.query("DELETE FROM orcamento WHERE empresa_id = $1 AND id = $2", parametros), {
+      code: "23503",
+      constraint: "fk_revisao_orcamento_orcamento_mesma_empresa",
+    });
+  } finally {
+    await cliente.query("ROLLBACK");
+    cliente.release();
+  }
+  const revisao = await obter(lados.A, orcamentoDeA, 1);
+  assert.equal(revisao.numero, 1);
+  assert.equal(revisao.custo_direto, "32000.00");
+});
+
 test("PostgreSQL real: a planilha da revisão bate com a revisão gravada; sem preco:ver sai sem valores e com quantidades", opcoes, async () => {
   const revisao = await obter(lados.A, orcamentoDeA, 1);
   const csv = await planilhas.gerar(lados.A.ator, lados.A.empresa, orcamentoDeA, 1, "csv");

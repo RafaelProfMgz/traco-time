@@ -69,7 +69,7 @@ export class PrecoPorLinhaService {
    * Preço de cada linha na empresa da transação (RLS). Pedido malformado é erro do chamador (`RangeError`).
    * O SINAPI é dado público, lido depois de autorizar o ator; falha dele é erro, nunca linha sem preço.
    */
-  async resolver(ator: Ator, empresa: string | undefined, pedido: PedidoDePrecos): Promise<PrecosDasLinhas> {
+  async resolver(ator: Ator, empresa: string | undefined, pedido: PedidoDePrecos, paraGravar = false): Promise<PrecosDasLinhas> {
     if (!dataValida(pedido.data_base)) throw new RangeError("data_base deve ser uma data AAAA-MM-DD");
     if (pedido.linhas.length > MAXIMO_LINHAS) throw new RangeError(`no máximo ${MAXIMO_LINHAS} linhas por pedido`);
     const fontes = fontesDaPolitica(pedido);
@@ -86,7 +86,7 @@ export class PrecoPorLinhaService {
     });
     const sinapi = pedidoSinapi && await this.consultarSinapi(pedidoSinapi, pedido.linhas);
     const linhas = pedido.linhas.map((linha) => resolverLinha(linha, candidatos, { ...pedido, fontes }, pedido.data_base, sinapi));
-    return { data_base: pedido.data_base, fontes, pode_ver_precos: podeVer, linhas: podeVer ? linhas : linhas.map(semValores) };
+    return { data_base: pedido.data_base, fontes, pode_ver_precos: podeVer, linhas: podeVer || paraGravar ? linhas : linhas.map(semValores) };
   }
 
   private async consultarSinapi(pedido: PedidoSinapi, linhas: readonly LinhaParaPrecificar[]): Promise<ConsultaSinapi> {

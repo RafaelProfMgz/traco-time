@@ -74,11 +74,31 @@ test("gabarito sem preço da hora: custo direto e preço final null, subtotal co
   assert.deepEqual(fechada.pendencias[0], { tipo: "preco_ausente", mensagem: "Sem preço unitário: Mão de obra de teste", linha: 2 });
 });
 
+const servicoPiso = { codigo: "PISO", pendencias: [{ tipo: "medida_inferida", mensagem: "Espessura inferida" }] };
+
+const custoDaLinhaDeTeste = (quantidade: string, custo: string | null) =>
+  custo === null ? null : fecharRevisao([linha("x", quantidade, custo)], null).linhas[0].custo;
+
+const doServicoPiso = (linhas: LinhaDoRascunho[]) => linhas.map((l): LinhaDoRascunho => ({
+  ...l, planejamento: {
+    servico_codigo: "PISO", item_codigo: l.descricao, fonte: "tabela_propria", vigencia: "2026-12-01",
+    custo: custoDaLinhaDeTeste(l.quantidade, l.custo_unitario),
+  },
+}));
+
 test("sem BDI o preço final fica em aberto e vira pendência; as pendências dos serviços entram com o código", () => {
-  const fechada = fecharRevisao(piso("40.00"), null, [{ codigo: "PISO", pendencias: [{ tipo: "medida_inferida", mensagem: "Espessura inferida" }] }]);
+  const fechada = fecharRevisao(doServicoPiso(piso("40.00")), null, [servicoPiso]);
   assert.equal(fechada.custo_direto, "32000.00");
   assert.equal(fechada.preco_final, null);
   assert.deepEqual(fechada.pendencias.map((p) => [p.tipo, p.servico]), [["bdi_ausente", undefined], ["medida_inferida", "PISO"]]);
+});
+
+test("serviço calculado sem linha no rascunho conta como pendente: custo direto null, subtotal conhecido mantido", () => {
+  const fechada = fecharRevisao(piso("40.00"), "10.00", [servicoPiso]);
+  assert.deepEqual(fechada.cobertura, { estado: "parcial", itens_precificados: 2, itens_pendentes: 1 });
+  assert.equal(fechada.custo_direto, null);
+  assert.equal(fechada.custo_direto_conhecido, "32000.00");
+  assert.equal(fechada.preco_final, null);
 });
 
 test("BDI zero mantém o custo direto; total fora de numeric(16, 2) lança TotalForaDoLimite", () => {

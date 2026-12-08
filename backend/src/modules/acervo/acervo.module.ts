@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import type { Ator } from "../empresa/application/empresa.service";
+import { ArquivosModule, ArmazenamentoPrivado } from "../arquivos/arquivos.module";
 import { EmpresaModule } from "../empresa/empresa.module";
 import { SinapiModule, SinapiPublica } from "../sinapi/sinapi.module";
 import { AcervoService } from "./application/acervo.service";
@@ -7,6 +8,7 @@ import { CatalogoService } from "./application/catalogo.service";
 import { ComposicoesService } from "./application/composicoes.service";
 import { FornecedoresService } from "./application/fornecedores.service";
 import { ImportacaoFornecedoresService } from "./application/importacao-fornecedores.service";
+import { ImportacaoObrasService } from "./application/importacao-obras.service";
 import { ImportacaoPrecosService } from "./application/importacao-precos.service";
 import { OrcamentosService } from "./application/orcamentos.service";
 import { PainelService } from "./application/painel.service";
@@ -26,6 +28,7 @@ import { CatalogoPostgres } from "./infra/catalogo-postgres";
 import { ComposicoesPostgres } from "./infra/composicoes-postgres";
 import { FornecedoresPostgres } from "./infra/fornecedores-postgres";
 import { ImportacaoFornecedoresPostgres } from "./infra/importacao-fornecedores-postgres";
+import { ImportacaoObrasPostgres } from "./infra/importacao-obras-postgres";
 import { ImportacaoPrecosPostgres } from "./infra/importacao-precos-postgres";
 import { lerPlanilha } from "./infra/importacao/leitor-planilha";
 import { OrcamentosEscritaPostgres } from "./infra/orcamentos-escrita-postgres";
@@ -40,6 +43,7 @@ import { ComposicoesController } from "./presentation/http/composicoes.controlle
 import { FornecedoresController } from "./presentation/http/fornecedores.controller";
 import { HistoricoController } from "./presentation/http/historico.controller";
 import { ImportacaoFornecedoresController } from "./presentation/http/importacao-fornecedores.controller";
+import { ImportacaoObrasController } from "./presentation/http/importacao-obras.controller";
 import { ImportacaoPrecosController } from "./presentation/http/importacao-precos.controller";
 import { OrcamentosController } from "./presentation/http/orcamentos.controller";
 import { PainelController } from "./presentation/http/painel.controller";
@@ -86,7 +90,7 @@ export abstract class AcervoPublico {
    * Exige `orcamento:criar`; sem `preco:ver` os valores voltam `null` com fonte, vigência e motivo.
    * Pedido malformado (data-base, fonte desconhecida, linhas demais, parâmetros SINAPI) lança `RangeError`.
    */
-  abstract resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos): Promise<PrecosDasLinhas>;
+  abstract resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos, paraGravar?: boolean): Promise<PrecosDasLinhas>;
 
   /**
    * Versões publicadas do catálogo comum (iguais para qualquer empresa), filtradas por tipologia, UF e porte. Exige `obra:ver`
@@ -151,8 +155,8 @@ class AcervoPublicoImpl extends AcervoPublico {
     return this.precos.consultarReferencias(ator, empresa, filtro);
   }
 
-  resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos) {
-    return this.porLinha.resolver(ator, empresa, pedido);
+  resolverPrecos(ator: Ator, empresa: string, pedido: PedidoDePrecos, paraGravar?: boolean) {
+    return this.porLinha.resolver(ator, empresa, pedido, paraGravar);
   }
 
   listarModelos(ator: Ator, empresa: string, filtro: FiltroCatalogo, limite?: number) {
@@ -179,9 +183,9 @@ class AcervoPublicoImpl extends AcervoPublico {
 }
 
 @Module({
-  imports: [EmpresaModule, SinapiModule],
+  imports: [EmpresaModule, SinapiModule, ArquivosModule],
   exports: [AcervoPublico],
-  controllers: [AcervoController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
+  controllers: [AcervoController, ImportacaoObrasController, HistoricoController, ImportacaoPrecosController, PrecosController, ImportacaoFornecedoresController, FornecedoresController,
     OrcamentosController, RevisaoLoteController, PainelController, CatalogoController, ComposicoesController, RevisoesController],
   providers: [
     AcervoPostgres,
@@ -190,6 +194,12 @@ class AcervoPublicoImpl extends AcervoPublico {
     FornecedoresPostgres,
     ImportacaoFornecedoresPostgres,
     ImportacaoPrecosPostgres,
+    ImportacaoObrasPostgres,
+    {
+      provide: ImportacaoObrasService, inject: [ImportacaoObrasPostgres, ArmazenamentoPrivado],
+      useFactory: (repositorio: ImportacaoObrasPostgres, armazenamento: ArmazenamentoPrivado) =>
+        new ImportacaoObrasService(repositorio, armazenamento, lerPlanilha),
+    },
     OrcamentosEscritaPostgres,
     PainelPostgres,
     PrecoPorLinhaPostgres,

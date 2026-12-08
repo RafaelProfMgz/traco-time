@@ -39,6 +39,9 @@ export interface OrcamentoNovo {
   referencias: ReferenciaNova[];
   referencias_comuns: ReferenciaComumNova[];
   itens: ItemNovo[];
+  pedido_registro_id?: string;
+  geracao_id?: string;
+  chave_idempotencia?: string;
 }
 
 /** Só as chaves enviadas no corpo existem; `null` enviado é diferente de ausente. */
@@ -82,6 +85,7 @@ export interface MudancasOrcamento {
 }
 
 export interface ItemAtual {
+  servico_calculado?: boolean;
   descricao: string;
   unidade: string;
   quantidade: string;
@@ -135,13 +139,13 @@ export const comLimite = (escalado: bigint) => {
 
 /** Total do rascunho: soma de quantidade × custo com a precisão de 28 dígitos do `Decimal` do Python. */
 export function totalDoRascunho(
-  itens: readonly Pick<ItemNovo, "quantidade" | "custo_unitario">[], podeVerPrecos: boolean,
+  itens: readonly (Pick<ItemNovo, "quantidade" | "custo_unitario"> & { custo_calculado?: string | null })[], podeVerPrecos: boolean,
 ): string | null {
   if (!podeVerPrecos) return null;
   let soma: DecimalExato | undefined;
   for (const item of itens) {
     if (item.custo_unitario === null) continue;
-    const produto = arredondarSignificativos(
+    const produto = item.custo_calculado ? lerDecimalExato(item.custo_calculado) : arredondarSignificativos(
       multiplicar(lerDecimalExato(item.quantidade), lerDecimalExato(item.custo_unitario)), PRECISAO_PYTHON);
     soma = soma ? arredondarSignificativos(somar(soma, produto), PRECISAO_PYTHON) : produto;
   }

@@ -15,6 +15,7 @@ import { LeitorDeAnexoDePedidos } from "./infra/leitor-anexo";
 import { ModeloBedrock } from "./infra/modelo-linguagem";
 import { PlanejamentoPostgres } from "./infra/planejamento-postgres";
 import { PrecosDoAcervo } from "./infra/precos-acervo";
+import { RegistrosPlanejamentoPostgres } from "./infra/registros-planejamento-postgres";
 import { segredoDaRevisao } from "./infra/segredo-revisao";
 import { SimilaridadeHttp } from "./infra/similaridade-http";
 import { PodePlanejar, ReceberAnexos } from "./presentation/http/anexos.http";
@@ -26,15 +27,18 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
   controllers: [PlanejamentoController],
   providers: [
     PlanejamentoPostgres,
+    RegistrosPlanejamentoPostgres,
     PodePlanejar,
     ReceberAnexos,
     {
       provide: PlanejamentoService,
-      inject: [CONFIG, PlanejamentoPostgres, BuscaPublica, AcervoPublico, PedidosPublico],
+      inject: [CONFIG, PlanejamentoPostgres, BuscaPublica, AcervoPublico, PedidosPublico, RegistrosPlanejamentoPostgres],
       useFactory: (
         config: Config, dados: PlanejamentoPostgres, busca: BuscaPublica, acervo: AcervoPublico, pedidos: PedidosPublico,
+        registros: RegistrosPlanejamentoPostgres,
       ) => new PlanejamentoService({
         dados,
+        registros,
         candidatos: new CandidatosDaBusca(busca),
         itens: new ItensDaBusca(busca),
         acervo: new AcervoDoModulo(acervo),

@@ -219,7 +219,7 @@ export function PainelDoProjeto({
                 </p>
               </>
             ) : (
-              <p className={`${card} p-4`}>A calculadora precisa de uma obra de referência com materiais disponíveis. Confira a seleção na aba Ranking.</p>
+              <p className={`${card} p-4`}>Calcule serviços pelas medidas do pedido ou selecione obras na aba Ranking para usar itens de referência.</p>
             )}
             <div className="border-t border-border pt-4">
               <ServicosDoPedido

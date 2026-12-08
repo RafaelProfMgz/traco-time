@@ -1,4 +1,6 @@
 import type { PoolClient } from "pg";
+import { mascararPrecosDeServico } from "../domain/mascara-de-precos";
+import type { CalculoVinculavel } from "../domain/revisao";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import { anoCivil, dataCivil } from "./datas.sql";
 import { inteiroJson } from "./inteiro-json";
@@ -26,6 +28,18 @@ export async function versaoDoRascunho(client: PoolClient, empresa: string, orca
     FROM orcamento o WHERE o.empresa_id = $1 AND o.id = $2
   `, [empresa, orcamentoId]);
   return linha?.versao ?? null;
+}
+
+export async function planejamentoDoOrcamento(client: PoolClient, empresa: string, id: string) {
+  const { rows: [planejamento] } = await client.query<{
+    pedido_registro_id: string; geracao_id: string | null; calculo: CalculoVinculavel | null;
+  }>(`
+    SELECT p.pedido_registro_id, p.geracao_id, g.dados AS calculo
+    FROM orcamento_planejamento p
+    LEFT JOIN planejamento_geracao g USING (empresa_id, pedido_registro_id, geracao_id)
+    WHERE p.empresa_id = $1 AND p.orcamento_id = $2
+  `, [empresa, id]);
+  return planejamento;
 }
 
 export class OrcamentosPostgres {
@@ -69,7 +83,8 @@ export class OrcamentosPostgres {
     `, [this.empresa, id])).rows.map((r) => ({ ...r, modelo_versao_id: inteiroJson(r.modelo_versao_id) }));
     const itens = (await this.client.query<{ id: string }>(`
       SELECT id, descricao, unidade, quantidade, CASE WHEN $3 THEN custo_unitario END AS custo_unitario,
-             estatistica, estatistica_custo, ajustado, n_obras
+             estatistica, estatistica_custo, ajustado, n_obras, planejamento IS NOT NULL AS servico_calculado,
+             CASE WHEN $3 THEN planejamento->>'custo' END AS custo_calculado
       FROM orcamento_item WHERE empresa_id = $1 AND orcamento_id = $2 ORDER BY ordem, id
     `, [this.empresa, id, this.precos])).rows;
     const origens = this.projetos && itens.length ? (await this.client.query<{ orcamento_item_id: string }>(`
@@ -87,9 +102,14 @@ export class OrcamentosPostgres {
       grupo.push(origem);
       porItem.set(orcamento_item_id, grupo);
     }
+    const planejamento = await planejamentoDoOrcamento(this.client, this.empresa, id);
+    const calculo = planejamento?.calculo && { ...planejamento.calculo, pode_ver_precos: this.precos };
     const { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, pedido_texto, observacao } = orcamento;
     return { id: orcamentoId, codigo, titulo, status, criado_em, total, autor, n_itens: 0, itens_sem_custo: 0, cliente: null,
       pedido_texto, observacao, referencias, referencias_comuns: referenciasComuns,
+      planejamento: planejamento ? {
+        ...planejamento, calculo: calculo && (this.precos ? calculo : mascararPrecosDeServico(calculo)),
+      } : null,
       itens: itens.map((item) => ({ ...item, origens: porItem.get(item.id) ?? [] })),
       pode_ver_precos: this.precos, rascunho_versao: await versaoDoRascunho(this.client, this.empresa, orcamentoId) };
   }

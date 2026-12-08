@@ -7,6 +7,7 @@ import {
   type ItemAtual, type ItemEdicao, type ItemManual, type MudancasItem, type MudancasOrcamento, type OrcamentoAtual,
   type OrcamentoEdicao, type OrcamentoNovo,
 } from "../domain/orcamento";
+import { linhasDoServico, type CalculoVinculavel, type OrigemDeLinhaCalculada } from "../domain/revisao";
 import type { SessaoEmpresa } from "./precos.service";
 
 export type Leitura<T> = { ok: true; valor: T } | { ok: false; detail: object[] };
@@ -22,14 +23,18 @@ export interface ItemParaGravar {
   estatistica_custo: string | null;
   ajustado: boolean;
   n_obras: number | null;
+  planejamento?: OrigemDeLinhaCalculada;
 }
 
 export interface OrcamentosTransacao {
+  criacaoPelaChave?(usuario: string, chave: string): Promise<{ id: string; codigo: string } | undefined>;
+  planejamento?(registro: string, geracao?: string): Promise<{ calculo: CalculoVinculavel | null } | undefined>;
+  vincularPlanejamento?(orcamentoId: string, registro: string, geracao?: string): Promise<void>;
   proximoCodigo(prefixo: string): Promise<number>;
   obrasDaEmpresa(ids: number[]): Promise<number[]>;
   origensConsultaveis(ids: number[]): Promise<number[]>;
   inserirOrcamento(dados: {
-    codigo: string; titulo: string; pedido_texto: string; pedido_md: string | null; total: string | null; usuarioId: string;
+    codigo: string; titulo: string; pedido_texto: string; pedido_md: string | null; total: string | null; usuarioId: string; chave?: string;
   }): Promise<string>;
   inserirItens(orcamentoId: string, itens: ItemParaGravar[]): Promise<void>;
   inserirOrigens(origens: { item: string; origem: number }[]): Promise<void>;
@@ -74,6 +79,14 @@ export class OrcamentosService {
 
   criar(ator: Ator, empresa: string | undefined, ler: () => Leitura<OrcamentoNovo>) {
     return this.executar(ator, empresa, ler, async (tx, sessao, dados) => {
+      if (dados.chave_idempotencia) {
+        const existente = await tx.criacaoPelaChave!(sessao.usuarioId, dados.chave_idempotencia);
+        if (existente) return existente;
+      }
+      const registro = dados.pedido_registro_id;
+      const planejamento = registro ? await tx.planejamento!(registro, dados.geracao_id) : undefined;
+      if (registro && !planejamento) throw new ErroAcesso(404, "Pedido ou cálculo não encontrado nesta empresa");
+      const calculados = planejamento?.calculo?.servicos.flatMap(linhasDoServico) ?? [];
       const verPrecos = sessao.permissoes.includes("preco:ver");
       const obras = [...new Set(dados.referencias.map(({ obra_id }) => obra_id))];
       if (obras.length && (await tx.obrasDaEmpresa(obras)).length !== obras.length) {
@@ -90,15 +103,17 @@ export class OrcamentosService {
           throw new ErroAcesso(400, "Item de origem não encontrado ou ainda não revisado");
         }
       }
-      const itens = dados.itens.map((item) => ({ ...item, id: this.novoId(), custo_unitario: verPrecos ? item.custo_unitario : null }));
-      const total = totalDoRascunho(itens, verPrecos);
+      const itens = dados.itens
+        .map((item) => ({ ...item, id: this.novoId(), custo_unitario: verPrecos ? item.custo_unitario : null }));
+      const total = totalDoRascunho([...itens, ...calculados.map((l) => ({ ...l, custo_calculado: l.planejamento.custo }))], true);
       const prefixo = prefixoDoCodigo(this.agora());
       const codigo = proximoCodigo(prefixo, await tx.proximoCodigo(prefixo));
       const id = await tx.inserirOrcamento({
         codigo, titulo: dados.titulo, pedido_texto: dados.pedido_texto, pedido_md: dados.pedido_md, total,
         usuarioId: sessao.usuarioId,
+        ...(dados.chave_idempotencia && { chave: dados.chave_idempotencia }),
       });
-      await tx.inserirItens(id, itens.map((item, indice) => ({
+      const itensHistoricos = itens.map((item, indice): ItemParaGravar => ({
         id: item.id,
         ordem: indice + 1,
         descricao: item.descricao,
@@ -109,7 +124,13 @@ export class OrcamentosService {
         estatistica_custo: item.custo_unitario !== null ? item.estatistica_custo : null,
         ajustado: item.ajustado,
         n_obras: item.n_obras,
-      })));
+      }));
+      const itensCalculados = calculados.map((item, indice): ItemParaGravar => ({
+        ...item, id: this.novoId(), ordem: itensHistoricos.length + indice + 1,
+        estatistica: "manual", estatistica_custo: null, ajustado: false, n_obras: null,
+      }));
+      if (registro) await tx.vincularPlanejamento!(id, registro, dados.geracao_id);
+      await tx.inserirItens(id, [...itensHistoricos, ...itensCalculados]);
       await tx.inserirOrigens(itens.flatMap((item) => [...new Set(item.origens)].sort((a, b) => a - b)
         .map((origem) => ({ item: item.id, origem }))));
       const referencias = [...new Map(dados.referencias.map((r) => [r.obra_id, r])).values()];
@@ -163,6 +184,7 @@ export class OrcamentosService {
     return this.executar(ator, empresa, ler, async (tx, sessao, { id, item, dados }) => {
       await this.orcamento(tx, id);
       const atual = await this.itemDoOrcamento(tx, id, item);
+      this.exigirItemEditavel(atual);
       const mudancas = planejarEdicaoItem(atual, dados, sessao.permissoes.includes("preco:ver"));
       if (Object.keys(mudancas).length) await tx.atualizarItem(item, mudancas);
       await this.recalcular(tx, id);
@@ -173,7 +195,7 @@ export class OrcamentosService {
   removerItem(ator: Ator, empresa: string | undefined, ler: () => Leitura<{ id: string; item: string }>) {
     return this.executar(ator, empresa, ler, async (tx, _sessao, { id, item }) => {
       await this.orcamento(tx, id);
-      await this.itemDoOrcamento(tx, id, item);
+      this.exigirItemEditavel(await this.itemDoOrcamento(tx, id, item));
       await tx.removerItem(item);
       await this.recalcular(tx, id);
     });
@@ -207,6 +229,10 @@ export class OrcamentosService {
     const atual = await tx.item(id, item);
     if (!atual) throw new ErroAcesso(404, "Item não encontrado neste orçamento");
     return atual;
+  }
+
+  private exigirItemEditavel(item: ItemAtual) {
+    if (item.servico_calculado) throw new ErroAcesso(409, "Revise a medida ou o ajuste do serviço no Planejar antes de recalcular");
   }
 
   private async recalcular(tx: OrcamentosTransacao, id: string) {
