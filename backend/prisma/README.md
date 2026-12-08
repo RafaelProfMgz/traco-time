@@ -20,6 +20,7 @@ O Prisma é o executor de migrações (substituiu o Alembic, que saiu do reposit
 | `migrations/9b_proteger_revisao_emitida/migration.sql` | Bloqueia a exclusão de um orçamento que tem revisão emitida. O vínculo direto da revisão com a empresa continua regendo a remoção da empresa. |
 | `migrations/9c_importacao_obras/migration.sql` | Impede publicar de novo o mesmo conjunto de arquivos para a mesma empresa durante a importação de obras. |
 | `migrations/9d_politica_de_preco/migration.sql` | Política de preço por empresa (`politica_preco`): ordem entre tabela própria, fornecedor, cotação externa e SINAPI e fornecedor preferido da mesma empresa (chave composta). Sem linha vale a ordem padrão do resolvedor. RLS por empresa, `traco_app` com `SELECT`, `INSERT` e `UPDATE` (sem `DELETE`). |
+| `migrations/9e_forcar_rls_politica_preco/migration.sql` | `FORCE ROW LEVEL SECURITY` em `politica_preco`: o dono da tabela também só vê e grava a empresa de `app.empresa_id`. Nenhum comando ou job lê a tabela como dono; a exclusão em cascata pela empresa não passa pelo RLS. |
 | `migrar.mjs` e `Dockerfile` | Serviço `migrate` do Compose: `prisma migrate deploy` e senhas dos papéis do app e do indexador. |
 
 Os papéis `traco_app` e `traco_indexador` são criados sem senha, porque o Git não guarda segredo. Quem define as

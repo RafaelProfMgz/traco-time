@@ -1,10 +1,11 @@
 import type { Ator } from "../../empresa/application/empresa.service";
-import { validarPolitica, type NovaPolitica, type PoliticaDaEmpresa } from "../domain/politica-preco";
+import { politicaParaLeitor, validarPolitica, type NovaPolitica, type PoliticaDaEmpresa } from "../domain/politica-preco";
 import type { FontePreco } from "../domain/preco-por-linha";
 import type { SessaoEmpresa } from "./precos.service";
 
 export const PERMISSAO_VER_POLITICA = "orcamento:ver";
 export const PERMISSAO_GRAVAR_POLITICA = "empresa:editar";
+export const PERMISSAO_VER_FORNECEDORES = "fornecedor:ver";
 
 export interface PoliticaPrecoTransacao {
   ler(): Promise<PoliticaDaEmpresa>;
@@ -26,7 +27,8 @@ export class PoliticaPrecoService {
   constructor(private readonly repositorio: PoliticaPrecoRepositorio) {}
 
   obter(ator: Ator, empresa: string | undefined) {
-    return this.repositorio.transacao(ator, empresa, PERMISSAO_VER_POLITICA, (tx) => tx.ler());
+    return this.repositorio.transacao(ator, empresa, PERMISSAO_VER_POLITICA, async (tx, sessao) =>
+      politicaParaLeitor(await tx.ler(), sessao.permissoes.includes(PERMISSAO_VER_FORNECEDORES)));
   }
 
   /** Substitui a política da empresa. Fornecedor de outra empresa responde como inexistente. */
@@ -39,7 +41,7 @@ export class PoliticaPrecoService {
         return { invalido: "fornecedor preferido não encontrado nesta empresa" };
       }
       await tx.gravar(validada.fontes, fornecedor, sessao.usuarioId);
-      return { politica: await tx.ler() };
+      return { politica: politicaParaLeitor(await tx.ler(), sessao.permissoes.includes(PERMISSAO_VER_FORNECEDORES)) };
     });
   }
 }

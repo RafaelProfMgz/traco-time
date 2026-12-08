@@ -17,7 +17,7 @@ import { PoliticaPrecoPostgres } from "./infra/politica-preco-postgres";
 import { PrecoPorLinhaPostgres } from "./infra/preco-por-linha-postgres";
 import { RevisoesPostgres } from "./infra/revisoes-postgres";
 
-// Integração com um PostgreSQL descartável (migrações 0 a 9d): o dono semeia duas empresas com os mesmos códigos; o papel de
+// Integração com um PostgreSQL descartável (migrações 0 a 9e): o dono semeia duas empresas com os mesmos códigos; o papel de
 // runtime (traco_app, sem BYPASSRLS) lê e grava a política de preço sob o RLS da empresa ativa.
 const host = process.env.TRACO_POSTGRES_HOST;
 const opcoes = { skip: host ? false : "defina TRACO_POSTGRES_HOST para rodar contra um PostgreSQL descartável" };
@@ -155,9 +155,11 @@ test("A não usa fornecedor de B; sem empresa:editar não grava; o orçamento mo
   } }));
   assert.ok("ok" in criado);
   const { id } = criado.ok as { id: string };
-  const ficha = await comoApp(lados.A.empresa, (cliente) => new OrcamentosPostgres(cliente, lados.A.empresa, true, true).detalhar(id));
+  const ficha = await comoApp(lados.A.empresa, (cliente) => new OrcamentosPostgres(cliente, lados.A.empresa, true, true, true).detalhar(id));
   assert.deepEqual(ficha.politica_preco.fontes, ["cotacao_externa", "fornecedor", "sinapi"]);
   assert.equal(ficha.politica_preco.fornecedor_preferido?.id, lados.A.fornecedores[1]);
+  const semFornecedores = await comoApp(lados.A.empresa, (cliente) => new OrcamentosPostgres(cliente, lados.A.empresa, true, true, false).detalhar(id));
+  assert.deepEqual(semFornecedores.politica_preco.fornecedor_preferido, { ...ficha.politica_preco.fornecedor_preferido, razao_social: null });
 });
 
 test("RLS: sob a empresa B o papel do app não lê, não altera e não cria a política de A; sem DELETE", opcoes, async () => {

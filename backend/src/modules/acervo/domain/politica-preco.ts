@@ -2,7 +2,8 @@ import { FONTES_PADRAO, fontesDaPolitica, type FontePreco } from "./preco-por-li
 
 export interface FornecedorPreferido {
   id: string;
-  razao_social: string;
+  /** `null` para quem não tem `fornecedor:ver`. */
+  razao_social: string | null;
   ativo: boolean;
 }
 
@@ -22,6 +23,13 @@ export interface NovaPolitica {
 
 export const politicaPadrao = (): PoliticaDaEmpresa =>
   ({ fontes: [...FONTES_PADRAO], fornecedor_preferido: null, padrao: true, atualizada_em: null });
+
+/** Sem `fornecedor:ver`, o leitor sabe que há preferido e se está ativo, mas não quem é. */
+export function politicaParaLeitor(politica: PoliticaDaEmpresa, verFornecedores: boolean): PoliticaDaEmpresa {
+  const preferido = politica.fornecedor_preferido;
+  if (verFornecedores || !preferido) return politica;
+  return { ...politica, fornecedor_preferido: { ...preferido, razao_social: null } };
+}
 
 /** Fontes válidas e sem repetição; o fornecedor preferido só vale com a fonte `fornecedor` habilitada. */
 export function validarPolitica(nova: NovaPolitica): { fontes: FontePreco[] } | { invalido: string } {

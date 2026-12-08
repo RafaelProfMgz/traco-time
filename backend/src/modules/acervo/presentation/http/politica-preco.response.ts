@@ -9,7 +9,7 @@ export const FONTES_DA_POLITICA = {
 @ApiSchema({ name: "FornecedorPreferido" })
 export class FornecedorPreferidoResposta {
   @ApiProperty({ type: String, format: "uuid" }) id!: string;
-  @ApiProperty() razao_social!: string;
+  @ApiProperty({ type: String, nullable: true }) razao_social!: string | null;
   @ApiProperty({ description: "Fornecedor inativo não dá preço: a prioridade fica sem efeito até reativá-lo" }) ativo!: boolean;
 }
 

@@ -20,7 +20,8 @@ export const DETALHES_DA_FONTE: Record<FonteDePreco, string> = {
 /** `GET /politica-preco`: sem política salva, `padrao` é verdadeiro e `fontes` é a ordem padrão. */
 export type PoliticaDePreco = {
   fontes: FonteDePreco[];
-  fornecedor_preferido: { id: string; razao_social: string; ativo: boolean } | null;
+  /** `razao_social` vem `null` para quem não tem `fornecedor:ver`. */
+  fornecedor_preferido: { id: string; razao_social: string | null; ativo: boolean } | null;
   padrao: boolean;
   atualizada_em: string | null;
 };
@@ -66,9 +67,12 @@ export function gravarPolitica(empresa: string, pedido: { fontes: FonteDePreco[]
   return chamarApi<PoliticaDePreco>(empresa, "/politica-preco", "PUT", pedido);
 }
 
+export const PREFERIDO_SEM_NOME = "fornecedor preferido definido";
+
 /** Resumo de uma linha para o orçamento: "Tabela própria → Fornecedor (preferido: X)". */
 export function resumoDaPolitica(politica: PoliticaDePreco): string {
   const ordem = politica.fontes.map((f) => ROTULOS_DA_FONTE[f] ?? f).join(" → ");
-  const preferido = politica.fornecedor_preferido ? ` (preferido: ${politica.fornecedor_preferido.razao_social})` : "";
+  const nome = politica.fornecedor_preferido?.razao_social;
+  const preferido = !politica.fornecedor_preferido ? "" : nome ? ` (preferido: ${nome})` : ` (${PREFERIDO_SEM_NOME})`;
   return `${ordem}${preferido}${politica.padrao ? " · ordem padrão" : ""}`;
 }

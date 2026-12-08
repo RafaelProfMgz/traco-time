@@ -20,7 +20,8 @@ export class OrcamentosEscritaPostgres implements OrcamentosRepositorio {
     executar: (tx: OrcamentosTransacao, sessao: SessaoEmpresa) => Promise<T>) {
     return naEmpresa(this.acesso, this.empresas, ator, empresa, permissao, (client, vinculo) =>
       executar(
-        new OrcamentosEscritaTx(client, vinculo.id, vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver")),
+        new OrcamentosEscritaTx(client, vinculo.id, vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver"),
+          vinculo.permissoes.includes("fornecedor:ver")),
         { usuarioId: ator.usuario.id, permissoes: vinculo.permissoes }));
   }
 }
@@ -50,6 +51,7 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
     private readonly empresa: string,
     private readonly projetos: boolean,
     private readonly precos: boolean,
+    private readonly fornecedores: boolean,
   ) {}
 
   async criacaoPelaChave(usuario: string, chave: string) {
@@ -223,6 +225,6 @@ export class OrcamentosEscritaTx implements OrcamentosTransacao {
   }
 
   ficha(id: string) {
-    return new OrcamentosPostgres(this.client, this.empresa, this.projetos, this.precos).detalhar(id);
+    return new OrcamentosPostgres(this.client, this.empresa, this.projetos, this.precos, this.fornecedores).detalhar(id);
   }
 }

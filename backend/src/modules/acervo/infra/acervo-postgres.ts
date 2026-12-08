@@ -24,7 +24,8 @@ export class AcervoPostgres implements AcervoLeitura {
       if ("erro" in autorizado) return autorizado;
       const vinculo = autorizado.empresa;
       const dados = new Consultas(client, vinculo.id,
-        vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver"));
+        vinculo.permissoes.includes("projeto:ver"), vinculo.permissoes.includes("preco:ver"),
+        vinculo.permissoes.includes("fornecedor:ver"));
       return { dados: await dados.executar(consulta) };
     });
     if ("erro" in resultado) throw resultado.erro;
@@ -41,9 +42,10 @@ class Consultas {
     private readonly empresa: string,
     private readonly projetos: boolean,
     private readonly precos: boolean,
+    fornecedores: boolean,
   ) {
     this.historico = new HistoricoPostgres(client, empresa, precos);
-    this.orcamentos = new OrcamentosPostgres(client, empresa, projetos, precos);
+    this.orcamentos = new OrcamentosPostgres(client, empresa, projetos, precos, fornecedores);
   }
 
   async executar(consulta: Consulta) {

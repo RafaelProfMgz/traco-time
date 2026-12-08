@@ -12239,6 +12239,7 @@
             "type": "string"
           },
           "razao_social": {
+            "nullable": true,
             "type": "string"
           }
         },

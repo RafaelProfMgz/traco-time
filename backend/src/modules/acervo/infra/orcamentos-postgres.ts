@@ -4,6 +4,7 @@ import type { CalculoVinculavel } from "../domain/revisao";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import { anoCivil, dataCivil } from "./datas.sql";
 import { inteiroJson } from "./inteiro-json";
+import { politicaParaLeitor } from "../domain/politica-preco";
 import { politicaDaEmpresa } from "./politica-preco-postgres";
 import { documentosRevisados, itensRevisados } from "./itens-revisados.sql";
 
@@ -49,6 +50,7 @@ export class OrcamentosPostgres {
     private readonly empresa: string,
     private readonly projetos: boolean,
     private readonly precos: boolean,
+    private readonly fornecedores: boolean,
   ) {}
 
   async listar(limite: number) {
@@ -113,7 +115,7 @@ export class OrcamentosPostgres {
       } : null,
       itens: itens.map((item) => ({ ...item, origens: porItem.get(item.id) ?? [] })),
       pode_ver_precos: this.precos, rascunho_versao: await versaoDoRascunho(this.client, this.empresa, orcamentoId),
-      politica_preco: await politicaDaEmpresa(this.client, this.empresa) };
+      politica_preco: politicaParaLeitor(await politicaDaEmpresa(this.client, this.empresa), this.fornecedores) };
   }
 
   async propostas() {
