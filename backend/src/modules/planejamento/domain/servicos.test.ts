@@ -22,18 +22,18 @@ const item = (campos: Partial<ItemComposicao> & Pick<ItemComposicao, "tipo" | "c
 });
 
 const composicao = (campos: Partial<Composicao> & Pick<Composicao, "codigo" | "unidade" | "itens">): Composicao => ({
-  id: 1, versao: 1, descricao: campos.codigo, origem: "comum", vigente_desde: "2026-01-01", usa_custo: "filhos", ...campos,
+  id: "00000000-0000-4000-8000-000000000001", versao: 1, descricao: campos.codigo, origem: "comum", vigente_desde: "2026-01-01", usa_custo: "filhos", ...campos,
 });
 
 /** A composição de teste do gabarito: 1 m³ de concreto e 0,5 h por m³, perda zero. */
 const PISO = composicao({
-  id: 11, versao: 3, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", unidade: "m³", itens: [
+  id: "00000000-0000-4000-8000-000000000011", versao: 3, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", unidade: "m³", itens: [
     item({ tipo: "material", codigo: "CONCRETO-TESTE", descricao: "Concreto de teste", unidade: "m³", coeficiente: "1.0000", perda_pct: "0" }),
     item({ tipo: "mao_de_obra", codigo: "MO-TESTE", descricao: "Mão de obra de teste", unidade: "h", coeficiente: "0.5000", especialidade: "concreteiro" }),
   ],
 });
 const MOBILIZACAO = composicao({
-  id: 12, codigo: "MOB-TESTE", descricao: "Mobilização de teste", unidade: "vb", usa_custo: "fechado", itens: [
+  id: "00000000-0000-4000-8000-000000000012", codigo: "MOB-TESTE", descricao: "Mobilização de teste", unidade: "vb", usa_custo: "fechado", itens: [
     item({ tipo: "servico", codigo: "MOB-SERVICO", unidade: "vb", coeficiente: "1" }),
   ],
 });
@@ -62,7 +62,7 @@ test("gabarito: 1.000 m² × 0,10 m = 100 m³; 100 m³ de concreto e 50 h, com f
   assert.deepEqual(quantidades(piso), [["CONCRETO-TESTE", "m³", "100.0000"], ["MO-TESTE", "h", "50.0000"]]);
   assert.deepEqual(piso.horas_por_especialidade, [{ especialidade: "concreteiro", horas: "50.0000" }]);
   assert.deepEqual(piso.origem, {
-    composicao_id: 11, codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", versao: 3, origem: "comum", unidade: "m³",
+    composicao_id: "00000000-0000-4000-8000-000000000011", codigo: "PISO-TESTE", descricao: "Concretagem de piso de teste", versao: 3, origem: "comum", unidade: "m³",
     vigente_desde: "2026-01-01", usa_custo: "filhos",
   });
   assert.equal(piso.custo_pela, "insumos");
@@ -243,4 +243,42 @@ test("entrada: data, serviços e ajuste inválidos são recusados com o local", 
   recusa({ data_base: DATA_BASE, servicos: [{ codigo: "X", ajuste_manual: { quantidade: "-1", justificativa: "abc" } }] },
     ["body", "servicos", 0, "ajuste_manual", "quantidade"]);
   recusa({ data_base: DATA_BASE, servicos: [{ codigo: "X", ajuste_manual: { quantidade: "1" } }] }, ["body", "servicos", 0, "ajuste_manual", "justificativa"]);
+});
+
+test("entrada: código fora da regra das composições, fontes e SINAPI inválidos são recusados com o local", () => {
+  const recusa = (bruto: Record<string, unknown>, loc: (string | number)[]) => assert.throws(
+    () => lerPedidoDeCalculo({ data_base: DATA_BASE, servicos: PISO_E_MOBILIZACAO, ...bruto } as Parameters<typeof lerPedidoDeCalculo>[0]),
+    (erro) => erro instanceof RevisaoInvalida && JSON.stringify(erro.loc) === JSON.stringify(loc),
+  );
+  for (const codigo of ["PISO TESTE", "PISO--TESTE", "-PISO", "PISO.", "piso/teste"]) {
+    recusa({ servicos: [{ codigo, medicao: "verba" }] }, ["body", "servicos", 0, "codigo"]);
+  }
+  recusa({ fontes: [] }, ["body", "fontes"]);
+  recusa({ fontes: ["tabela_propria", "cotacao"] }, ["body", "fontes", 1]);
+  recusa({ fontes: ["fornecedor", "fornecedor"] }, ["body", "fontes"]);
+  recusa({ fontes: ["sinapi"] }, ["body", "sinapi"]);
+  recusa({ sinapi: { uf: "MT", regime: "desonerado" } }, ["body", "sinapi"]);
+  recusa({ fontes: ["sinapi"], sinapi: { uf: "XX", regime: "desonerado" } }, ["body", "sinapi", "uf"]);
+  recusa({ fontes: ["sinapi"], sinapi: { uf: "MT", regime: "onerado" } }, ["body", "sinapi", "regime"]);
+  recusa({ fontes: ["sinapi"], sinapi: { uf: "MT", regime: "desonerado", mes: "2026-1" } }, ["body", "sinapi", "mes"]);
+  recusa({ fontes: ["sinapi"], sinapi: { uf: "MT", regime: "desonerado", mes: "2026-02" } }, ["body", "sinapi", "mes"]);
+});
+
+test("entrada: códigos com ponto, hífen e sublinhado passam; fontes e SINAPI válidos são normalizados", () => {
+  const lido = lerPedidoDeCalculo({
+    data_base: DATA_BASE, servicos: [{ codigo: "PISO-TESTE.v2_a", medicao: "verba" }],
+    fontes: ["sinapi", "tabela_propria"], sinapi: { uf: " mt ", regime: "nao_desonerado", mes: "2025-11" },
+  });
+  assert.deepEqual([lido.servicos[0].codigo, lido.fontes, lido.sinapi], [
+    "PISO-TESTE.v2_a", ["sinapi", "tabela_propria"], { uf: "MT", regime: "nao_desonerado", mes: "2025-11" },
+  ]);
+  assert.deepEqual([pedidoDe(PISO_E_MOBILIZACAO).fontes, pedidoDe(PISO_E_MOBILIZACAO).sinapi], [null, null]);
+});
+
+test("composições sem permissão: cada serviço traz composicao_sem_permissao, sem composicao_ausente e sem insumos", () => {
+  const r = calcularServicos(gabarito(), pedidoDe(PISO_E_MOBILIZACAO), new Map(), EMPRESA, true);
+  assert.deepEqual(r.servicos.map((s) => [s.codigo, tipos(s), s.insumos.length, s.origem]), [
+    ["PISO-TESTE", ["composicao_sem_permissao"], 0, null], ["MOB-TESTE", ["composicao_sem_permissao"], 0, null],
+  ]);
+  assert.equal(servico(r, "PISO-TESTE").quantidade_adotada, "100.0000");
 });

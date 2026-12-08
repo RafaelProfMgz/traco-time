@@ -10036,6 +10036,61 @@
           "justificativa"
         ]
       },
+      "ParametrosSinapiDoCalculo": {
+        "type": "object",
+        "properties": {
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ]
+          },
+          "regime": {
+            "type": "string",
+            "enum": [
+              "desonerado",
+              "nao_desonerado"
+            ]
+          },
+          "mes": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Competência `AAAA-MM`, até o mês da data-base. Ausente vale o mês da data-base; sem referência importada até ela, a linha fica pendente."
+          }
+        },
+        "description": "Referência SINAPI usada quando `fontes` inclui `sinapi`.",
+        "required": [
+          "uf",
+          "regime"
+        ]
+      },
       "ServicoACalcular": {
         "type": "object",
         "properties": {
@@ -10043,7 +10098,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60,
-            "description": "Código da composição da empresa ou da base comum"
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$",
+            "description": "Código da composição da empresa ou da base comum (a mesma regra do cadastro de composições)"
           },
           "medicao": {
             "type": "string",
@@ -10098,6 +10154,31 @@
             "items": {
               "$ref": "#/components/schemas/ServicoACalcular"
             }
+          },
+          "fontes": {
+            "type": "array",
+            "nullable": true,
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Fontes de preço, da preferida à última. Ausente: a política padrão (tabela própria e depois fornecedor).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "sinapi"
+              ]
+            }
+          },
+          "sinapi": {
+            "nullable": true,
+            "description": "Obrigatório quando `fontes` inclui `sinapi`.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ParametrosSinapiDoCalculo"
+              }
+            ]
           }
         },
         "required": [
@@ -10154,7 +10235,9 @@
         "type": "object",
         "properties": {
           "composicao_id": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da versão da composição"
           },
           "codigo": {
             "type": "string",
@@ -10272,16 +10355,141 @@
             "items": {
               "$ref": "#/components/schemas/ContribuicaoDoInsumo"
             }
+          },
+          "situacao_preco": {
+            "type": "string",
+            "enum": [
+              "precificado",
+              "pendente",
+              "revisao",
+              "sem_permissao"
+            ],
+            "description": "`precificado`: a fonte deu um preço (zero confirmado conta). `pendente`: nenhuma fonte deu preço. `revisao`: preços empatados ou código SINAPI ambíguo. `sem_permissao`: o usuário não tem `orcamento:criar`."
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com a escala da fonte. `null` sem preço ou sem `preco:ver`, nunca zero."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Início da vigência do preço escolhido"
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`."
+          },
+          "detalhe_preco": {
+            "type": "string",
+            "description": "Explicação da escolha ou da falta de preço, com as fontes que não deram preço"
+          },
+          "entra_no_custo": {
+            "type": "boolean",
+            "description": "Falso quando o serviço é custeado pela composição fechada (`custo_pela: \"composicao\"`): a linha vem só para conferência e não se soma ao custo."
           }
         },
-        "description": "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade. Composição filha `filhos` entra pelos itens dela; `fechado` entra como uma linha de serviço.",
+        "description": "Material, mão de obra, equipamento ou serviço auxiliar, somado por código e unidade, com o preço e o custo da linha. Composição filha `filhos` entra pelos itens dela; `fechado` entra como uma linha de serviço.",
         "required": [
           "tipo",
           "codigo",
           "descricao",
           "unidade",
           "quantidade",
-          "origens"
+          "origens",
+          "situacao_preco",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "motivo",
+          "detalhe_preco",
+          "entra_no_custo"
+        ]
+      },
+      "PrecoDaComposicao": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "unidade": {
+            "type": "string",
+            "nullable": false
+          },
+          "situacao_preco": {
+            "type": "string",
+            "enum": [
+              "precificado",
+              "pendente",
+              "revisao",
+              "sem_permissao"
+            ],
+            "description": "`precificado`: a fonte deu um preço (zero confirmado conta). `pendente`: nenhuma fonte deu preço. `revisao`: preços empatados ou código SINAPI ambíguo. `sem_permissao`: o usuário não tem `orcamento:criar`."
+          },
+          "preco_unitario": {
+            "type": "string",
+            "nullable": true,
+            "description": "Decimal com a escala da fonte. `null` sem preço ou sem `preco:ver`, nunca zero."
+          },
+          "custo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Quantidade × preço unitário, decimal com 2 casas. `null` sem preço ou sem `preco:ver`."
+          },
+          "fonte": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "tabela_propria",
+              "fornecedor",
+              "sinapi"
+            ]
+          },
+          "vigencia": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Início da vigência do preço escolhido"
+          },
+          "motivo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motivo do resolvedor de preços do acervo (ex.: `codigo_unidade`, `sem_preco`). Nulo em `sem_permissao`."
+          },
+          "detalhe_preco": {
+            "type": "string",
+            "description": "Explicação da escolha ou da falta de preço, com as fontes que não deram preço"
+          }
+        },
+        "description": "Preço da composição fechada que dá o custo do serviço: custo = quantidade adotada × preço unitário.",
+        "required": [
+          "codigo",
+          "unidade",
+          "situacao_preco",
+          "preco_unitario",
+          "custo",
+          "fonte",
+          "vigencia",
+          "motivo",
+          "detalhe_preco"
         ]
       },
       "HorasDaEspecialidade": {
@@ -10317,7 +10525,10 @@
               "perda_invalida",
               "ciclo",
               "profundidade_excedida",
-              "conflito_ajuste_manual"
+              "conflito_ajuste_manual",
+              "composicao_sem_permissao",
+              "preco_pendente",
+              "preco_sem_permissao"
             ]
           },
           "servico": {
@@ -10433,7 +10644,7 @@
               "composicao",
               "insumos"
             ],
-            "description": "`composicao`: preço da composição fechada. `insumos`: soma das linhas de `insumos`. Nulo sem composição."
+            "description": "`composicao`: o custo é o da composição fechada (`preco_composicao`); os `insumos` vêm só para conferência e não devem ser somados. `insumos`: soma das linhas de `insumos`. Nulo sem composição."
           },
           "insumos": {
             "type": "array",
@@ -10467,6 +10678,31 @@
             "items": {
               "$ref": "#/components/schemas/PendenciaDoServico"
             }
+          },
+          "preco_composicao": {
+            "nullable": true,
+            "description": "Só com `custo_pela: \"composicao\"`",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrecoDaComposicao"
+              }
+            ]
+          },
+          "custo_direto_conhecido": {
+            "type": "string",
+            "nullable": true,
+            "description": "Soma dos custos conhecidos das linhas que entram no custo, decimal com 2 casas. `null` sem nenhum custo conhecido ou sem `preco:ver`, nunca zero no lugar da ausência."
+          },
+          "itens_precificados": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Linhas que entram no custo e têm preço"
+          },
+          "itens_pendentes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Linhas que entram no custo e ainda não têm preço"
           }
         },
         "required": [
@@ -10485,7 +10721,11 @@
           "horas_por_especialidade",
           "chave_medicao",
           "recalculo",
-          "pendencias"
+          "pendencias",
+          "preco_composicao",
+          "custo_direto_conhecido",
+          "itens_precificados",
+          "itens_pendentes"
         ]
       },
       "CalculoDeServicos": {
@@ -10516,6 +10756,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "fontes_preco": {
+            "type": "array",
+            "description": "Fontes de preço consultadas, na ordem da política",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tabela_propria",
+                "fornecedor",
+                "sinapi"
+              ]
+            }
+          },
+          "pode_ver_precos": {
+            "type": "boolean",
+            "description": "Falso sem `preco:ver`: preço, custo e custo direto vêm `null`"
           }
         },
         "required": [
@@ -10523,7 +10779,9 @@
           "revisao_id",
           "data_base",
           "servicos",
-          "afetados"
+          "afetados",
+          "fontes_preco",
+          "pode_ver_precos"
         ]
       },
       "Composicao": {
@@ -16235,7 +16493,7 @@
     },
     "/planejamento/servicos/calcular": {
       "post": {
-        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.",
+        "description": "**Permissão:** `obra:ver`\n\nServiços, insumos e horas a partir das medidas da revisão do pedido e das composições vigentes na data-base.\n\nO servidor confere `revisao_id` com o conteúdo e a empresa ativa. Cada serviço é medido pela regra pedida (fórmula,\nparâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\ncoeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\nsomam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\npendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.\n\n**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\nacervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\ntraz o custo direto conhecido (só o que tem preço), os itens precificados e os pendentes; preço ausente vira pendência\n`preco_pendente`, nunca zero. Com `custo_pela: \"insumos\"` o custo é a soma dos insumos. Com `custo_pela: \"composicao\"`\n(composição `fechado` no topo) o custo é a quantidade × o preço da própria composição (`preco_composicao`): os insumos\nvêm só para conferência (`entra_no_custo: false`) e não devem ser somados.\n\n**Permissões.** Sem `insumo:ver` o cálculo segue: cada serviço traz a pendência `composicao_sem_permissao`, sem insumos.\nSem `orcamento:criar` as linhas vêm `sem_permissao`, com a pendência `preco_sem_permissao`. Sem `preco:ver` preço, custo\ne custo direto vêm `null`, com fonte, vigência e motivo.",
         "operationId": "calcular_servicos_planejamento_servicos_calcular_post",
         "parameters": [
           {
@@ -16321,7 +16579,7 @@
             }
           },
           "503": {
-            "description": "Autenticação não configurada no servidor, ou composições indisponíveis (`{\"detail\": \"Composições indisponíveis\"}`)",
+            "description": "Autenticação não configurada no servidor, ou composições indisponíveis (`{\"detail\": \"Composições indisponíveis\"}`), ou preços indisponíveis (`{\"detail\": \"Preços indisponíveis\"}`)",
             "content": {
               "application/json": {
                 "schema": {

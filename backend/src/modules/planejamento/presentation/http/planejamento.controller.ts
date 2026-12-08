@@ -19,6 +19,7 @@ import {
   ArquivoInvalidoFilter, PodePlanejar, ReceberAnexos, SCHEMA_MULTIPART, anexosDoEnvio, type ArquivoEnviado,
 } from "./anexos.http";
 import { RevisaoInvalida } from "../../domain/pedido";
+import { DETALHE_PRECOS_INDISPONIVEIS, PrecosIndisponiveis } from "../../domain/custos";
 import { ComposicoesIndisponiveis, DETALHE_COMPOSICOES_INDISPONIVEIS } from "../../domain/servicos";
 import {
   CalcularServicosDto, ChavesDoPedidoDto, PerguntaAoAssistenteDto, RevisarPedidoDto, chavesDoDto, validarCorpo,
@@ -27,12 +28,13 @@ import {
   CalculoDeServicosResposta, ErroPlanejamento, ObrasSemelhantesResposta, RespostaDoAssistenteResposta, RevisaoDoPedidoResposta,
 } from "./planejamento.response";
 
-type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel | ComposicoesIndisponiveis;
+type Indisponivel = BuscaIndisponivel | RankingIndisponivel | IaErro | LeituraIndisponivel | ComposicoesIndisponiveis | PrecosIndisponiveis;
 
-@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro, LeituraIndisponivel, ComposicoesIndisponiveis)
+@Catch(BuscaIndisponivel, RankingIndisponivel, IaErro, LeituraIndisponivel, ComposicoesIndisponiveis, PrecosIndisponiveis)
 export class DependenciaIndisponivelFilter implements ExceptionFilter<Indisponivel> {
   catch(erro: Indisponivel, host: ArgumentsHost) {
     const detail = erro instanceof ComposicoesIndisponiveis ? DETALHE_COMPOSICOES_INDISPONIVEIS
+      : erro instanceof PrecosIndisponiveis ? DETALHE_PRECOS_INDISPONIVEIS
       : erro instanceof BuscaIndisponivel ? DETALHE_BUSCA_INDISPONIVEL
       : erro instanceof RankingIndisponivel ? DETALHE_RANKING_INDISPONIVEL
         : erro instanceof LeituraIndisponivel ? DETALHE_LEITURA_INDISPONIVEL : DETALHE_ASSISTENTE_INDISPONIVEL;
@@ -48,7 +50,8 @@ const DESCRICAO_ERRO: Record<number, string> = {
 };
 
 const DESCRICAO_503_ANEXOS = `${DESCRICAO_ERRO[503]}, ou leitura de anexos indisponível no momento`;
-const DESCRICAO_503_COMPOSICOES = `${DESCRICAO_ERRO[503]}, ou composições indisponíveis (\`{"detail": "${DETALHE_COMPOSICOES_INDISPONIVEIS}"}\`)`;
+const DESCRICAO_503_COMPOSICOES = `${DESCRICAO_ERRO[503]}, ou composições indisponíveis (\`{"detail": "${DETALHE_COMPOSICOES_INDISPONIVEIS}"}\`), `
+  + `ou preços indisponíveis (\`{"detail": "${DETALHE_PRECOS_INDISPONIVEIS}"}\`)`;
 
 /** 422 do assistente: erro de validação do corpo ou `{"detail": string}` para anexo inválido ou ilegível. */
 const ApiResposta422ComAnexos = () => ApiResponse({
@@ -187,7 +190,17 @@ export class PlanejamentoController {
       + "parâmetros e conta na resposta) ou pela quantidade adotada à mão, com justificativa. A quantidade multiplica os\n"
       + "coeficientes da composição: filhas `filhos` são expandidas, filhas `fechado` ficam como serviço auxiliar, insumos iguais\n"
       + "somam por código e unidade e a perda entra uma vez. Medida, composição, coeficiente ou unidade que faltam viram\n"
-      + "pendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.",
+      + "pendência do serviço, nunca zero. `geracao_id` é o hash da entrada: repetir a solicitação dá o mesmo id. Nada é gravado.\n\n"
+      + "**Preço por linha.** Cada insumo e cada composição fechada que dá o custo do serviço passa pelo resolvedor de preços do\n"
+      + "acervo, na data-base, pelas fontes de `fontes` (padrão: tabela própria e depois fornecedor; `sinapi` exige `sinapi.uf` e\n"
+      + "`sinapi.regime`). Cada linha traz preço unitário, fonte, vigência, motivo e custo (quantidade × preço, 2 casas). O serviço\n"
+      + "traz o custo direto conhecido (só o que tem preço), os itens precificados e os pendentes; preço ausente vira pendência\n"
+      + "`preco_pendente`, nunca zero. Com `custo_pela: \"insumos\"` o custo é a soma dos insumos. Com `custo_pela: \"composicao\"`\n"
+      + "(composição `fechado` no topo) o custo é a quantidade × o preço da própria composição (`preco_composicao`): os insumos\n"
+      + "vêm só para conferência (`entra_no_custo: false`) e não devem ser somados.\n\n"
+      + "**Permissões.** Sem `insumo:ver` o cálculo segue: cada serviço traz a pendência `composicao_sem_permissao`, sem insumos.\n"
+      + "Sem `orcamento:criar` as linhas vêm `sem_permissao`, com a pendência `preco_sem_permissao`. Sem `preco:ver` preço, custo\n"
+      + "e custo direto vêm `null`, com fonte, vigência e motivo.",
     CalcularServicosDto, CalculoDeServicosResposta, false, DESCRICAO_503_COMPOSICOES,
   )
   async calcularServicos(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Body() corpo: unknown) {

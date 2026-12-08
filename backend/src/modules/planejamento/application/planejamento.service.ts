@@ -25,8 +25,11 @@ import {
   type ObraSemelhante, type ObrasSemelhantes,
 } from "../domain/planejamento";
 import {
-  ComposicoesIndisponiveis, MAX_PROFUNDIDADE, calcularServicos, codigosDasFilhas, lerPedidoDeCalculo, type CalculoDeServicos,
-  type Composicao, type PedidoDeCalculo,
+  PrecosIndisponiveis, PrecosSemPermissao, custearServicos, linhasParaPrecificar, type CalculoComCustos, type PrecosResolvidos,
+} from "../domain/custos";
+import {
+  ComposicoesIndisponiveis, ComposicoesSemPermissao, FONTES_PADRAO_DE_PRECO, MAX_PROFUNDIDADE, calcularServicos, codigosDasFilhas,
+  lerPedidoDeCalculo, type Composicao, type PedidoDeCalculo,
 } from "../domain/servicos";
 import type { Acesso, DependenciasPlanejamento } from "./portas";
 
@@ -216,13 +219,48 @@ export class PlanejamentoService {
   }
 
   /**
-   * Serviços, insumos e horas a partir da revisão do pedido (HMAC conferido na empresa ativa) e das composições vigentes
-   * na data-base. Falha das composições lança `ComposicoesIndisponiveis`; entrada inválida lança `RevisaoInvalida`.
+   * Serviços, insumos, horas e custos a partir da revisão do pedido (HMAC conferido na empresa ativa), das composições
+   * vigentes na data-base e do resolvedor de preços do acervo. Sem `insumo:ver`, cada serviço traz a pendência
+   * `composicao_sem_permissao`; sem `orcamento:criar`, as linhas ficam `sem_permissao`. Falha das composições lança
+   * `ComposicoesIndisponiveis`, a dos preços `PrecosIndisponiveis`; entrada inválida lança `RevisaoInvalida`.
    */
-  async calcularServicos(ator: Ator, acesso: Acesso, corpo: { revisao: unknown; data_base: unknown; servicos: unknown }): Promise<CalculoDeServicos> {
+  async calcularServicos(
+    ator: Ator, acesso: Acesso, corpo: { revisao: unknown; data_base: unknown; servicos: unknown; fontes?: unknown; sinapi?: unknown },
+  ): Promise<CalculoComCustos> {
     const pedido = lerRevisao(corpo.revisao, acesso.empresa, this.d.segredoDaRevisao);
     const entrada = lerPedidoDeCalculo(corpo);
-    return calcularServicos(pedido, entrada, await this.composicoesDaArvore(ator, acesso, entrada), acesso.empresa);
+    let composicoes = new Map<string, Composicao>();
+    let semPermissao = false;
+    try {
+      composicoes = await this.composicoesDaArvore(ator, acesso, entrada);
+    } catch (erro) {
+      if (!(erro instanceof ComposicoesSemPermissao)) throw erro;
+      semPermissao = true;
+    }
+    const calculo = calcularServicos(pedido, entrada, composicoes, acesso.empresa, semPermissao);
+    const linhas = linhasParaPrecificar(calculo);
+    const fontes = entrada.fontes ?? FONTES_PADRAO_DE_PRECO;
+    return custearServicos(calculo, linhas, await this.precosDasLinhas(ator, acesso, entrada, linhas), fontes);
+  }
+
+  /** Nulo quando o ator não pode precificar. Sem linha, não consulta o acervo. */
+  private async precosDasLinhas(
+    ator: Ator, acesso: Acesso, entrada: PedidoDeCalculo, linhas: ReturnType<typeof linhasParaPrecificar>,
+  ): Promise<PrecosResolvidos | null> {
+    if (!linhas.length) {
+      return { fontes: [...(entrada.fontes ?? FONTES_PADRAO_DE_PRECO)], pode_ver_precos: acesso.permissoes.includes("preco:ver"), linhas: [] };
+    }
+    if (!this.d.precos) throw new PrecosIndisponiveis();
+    try {
+      return await this.d.precos.resolver(ator, acesso, {
+        data_base: entrada.data_base, linhas,
+        ...(entrada.fontes ? { fontes: entrada.fontes } : {}),
+        ...(entrada.sinapi ? { sinapi: entrada.sinapi } : {}),
+      });
+    } catch (erro) {
+      if (erro instanceof PrecosSemPermissao) return null;
+      throw erro;
+    }
   }
 
   /** As composições pedidas e as filhas, um nível por chamada, até `MAX_PROFUNDIDADE`. Código pedido uma vez só. */
@@ -234,7 +272,7 @@ export class PlanejamentoService {
     let faltam = entrada.servicos.map(({ codigo }) => codigo);
     for (let nivel = 0; faltam.length && nivel <= MAX_PROFUNDIDADE; nivel++) {
       for (const codigo of faltam) pedidos.add(codigo);
-      const resposta = await porta.obterComposicoes(ator, acesso.empresa, { codigos: faltam, data_base: entrada.data_base });
+      const resposta = await porta.obterComposicoes(ator, acesso, { codigos: faltam, data_base: entrada.data_base });
       const novas = faltam.flatMap((codigo) => {
         const composicao = resposta.get(codigo);
         if (composicao) achadas.set(codigo, composicao);

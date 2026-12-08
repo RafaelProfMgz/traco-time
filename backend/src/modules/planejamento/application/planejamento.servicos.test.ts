@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RevisaoInvalida, pedidoDasFontes } from "../domain/pedido";
+import { PrecosIndisponiveis } from "../domain/custos";
 import { ComposicoesIndisponiveis, type Composicao } from "../domain/servicos";
 import {
-  ATOR, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, ModeloFalso, RankingFalso, SEGREDO, validarChavesFalso,
+  ATOR, CandidatosFalsos, ComposicoesFalsas, DadosFalsos, EMPRESA_A, EMPRESA_B, ModeloFalso, PrecosFalsos, RankingFalso, SEGREDO,
+  validarChavesFalso,
 } from "./dobles";
 import { PlanejamentoService } from "./planejamento.service";
 
-const acesso = (empresa: string) => ({ empresa, permissoes: ["obra:ver"] });
+const ORCAMENTISTA = ["obra:ver", "insumo:ver", "orcamento:criar", "preco:ver"];
+const acesso = (empresa: string, permissoes = ORCAMENTISTA) => ({ empresa, permissoes });
 const pedido = (empresa = EMPRESA_A) => pedidoDasFontes([{
   origem: { fonte: "pedido" }, texto: "Galpão de 1.000 m², piso de 0,10 m", dados: { area: "1.000 m²", espessura: "0,10 m" },
 }], empresa, SEGREDO);
@@ -17,13 +20,13 @@ const item = (codigo: string, unidade: string, coeficiente: string, filha: strin
   perda_pct: null, perda_inclusa_no_coeficiente: false, composicao_filha_codigo: filha,
 });
 const composicao = (codigo: string, itens: Composicao["itens"], origem: Composicao["origem"] = "comum"): Composicao => ({
-  id: 1, versao: 1, codigo, descricao: codigo, unidade: "m³", origem, vigente_desde: "2026-01-01", usa_custo: "filhos", itens,
+  id: "00000000-0000-4000-8000-000000000001", versao: 1, codigo, descricao: codigo, unidade: "m³", origem, vigente_desde: "2026-01-01", usa_custo: "filhos", itens,
 });
 
-function montar(composicoes?: ComposicoesFalsas) {
+function montar(composicoes?: ComposicoesFalsas, precos: PrecosFalsos | null = new PrecosFalsos()) {
   return new PlanejamentoService({
     dados: new DadosFalsos([], {}), candidatos: new CandidatosFalsos({}), ranking: new RankingFalso(), modelo: new ModeloFalso(),
-    validarChaves: validarChavesFalso, nomeDoModelo: "m", segredoDaRevisao: SEGREDO, composicoes,
+    validarChaves: validarChavesFalso, nomeDoModelo: "m", segredoDaRevisao: SEGREDO, composicoes, precos: precos ?? undefined,
   });
 }
 
@@ -74,4 +77,63 @@ test("serviço: repetir a solicitação dá o mesmo geracao_id e o mesmo resulta
   const primeira = await servico.calcularServicos(ATOR, acesso(EMPRESA_A), CORPO(pedido()));
   const segunda = await servico.calcularServicos(ATOR, acesso(EMPRESA_A), structuredClone(CORPO(pedido())));
   assert.deepEqual(segunda, primeira);
+});
+
+const GABARITO = () => new ComposicoesFalsas({ comum: [composicao("PISO", [
+  item("CONCRETO", "m³", "1"), { ...item("MO", "h", "0.5"), tipo: "mao_de_obra" as const, especialidade: "concreteiro" },
+])] });
+
+test("serviço: cada linha vai ao resolvedor uma vez, com a data-base, as fontes e o SINAPI do pedido; o custo fecha o gabarito", async () => {
+  const precos = new PrecosFalsos({ CONCRETO: "300.00", MO: "40.00" });
+  const r = await montar(GABARITO(), precos).calcularServicos(ATOR, acesso(EMPRESA_A), {
+    ...CORPO(pedido()), fontes: ["sinapi", "tabela_propria"], sinapi: { uf: "mt", regime: "desonerado", mes: "2025-12" },
+  });
+  assert.deepEqual(precos.chamadas, [{ empresa: EMPRESA_A, pedido: {
+    data_base: "2026-01-15", fontes: ["sinapi", "tabela_propria"], sinapi: { uf: "MT", regime: "desonerado", mes: "2025-12" },
+    linhas: [{ codigo: "CONCRETO", descricao: "CONCRETO", unidade: "m³" }, { codigo: "MO", descricao: "MO", unidade: "h" }],
+  } }]);
+  assert.deepEqual([r.servicos[0].custo_direto_conhecido, r.servicos[0].itens_precificados, r.servicos[0].itens_pendentes], ["32000.00", 2, 0]);
+  assert.deepEqual(r.fontes_preco, ["sinapi", "tabela_propria"]);
+});
+
+test("serviço: sem preco:ver o cálculo segue com fonte, vigência e motivo, e preço, custo e subtotal nulos", async () => {
+  const r = await montar(GABARITO(), new PrecosFalsos({ CONCRETO: "300.00", MO: "40.00" }))
+    .calcularServicos(ATOR, acesso(EMPRESA_A, ["obra:ver", "insumo:ver", "orcamento:criar"]), CORPO(pedido()));
+  const [piso] = r.servicos;
+  assert.deepEqual(piso.insumos.map(({ preco_unitario, custo, fonte, vigencia, motivo }) => [preco_unitario, custo, fonte, vigencia, motivo]), [
+    [null, null, "tabela_propria", "2026-01-01", "codigo_unidade"], [null, null, "tabela_propria", "2026-01-01", "codigo_unidade"],
+  ]);
+  assert.deepEqual([piso.custo_direto_conhecido, piso.itens_precificados, piso.itens_pendentes, r.pode_ver_precos], [null, 2, 0, false]);
+});
+
+test("serviço: sem orcamento:criar as quantidades saem, as linhas ficam sem_permissao e o serviço traz a pendência", async () => {
+  const r = await montar(GABARITO(), new PrecosFalsos({ CONCRETO: "300.00" }))
+    .calcularServicos(ATOR, acesso(EMPRESA_A, ["obra:ver", "insumo:ver"]), CORPO(pedido()));
+  const [piso] = r.servicos;
+  assert.deepEqual(piso.insumos.map(({ quantidade, situacao_preco, preco_unitario }) => [quantidade, situacao_preco, preco_unitario]), [
+    ["100.0000", "sem_permissao", null], ["50.0000", "sem_permissao", null],
+  ]);
+  assert.deepEqual([piso.custo_direto_conhecido, piso.itens_precificados, piso.itens_pendentes], [null, 0, 2]);
+  assert.deepEqual(piso.pendencias.map(({ tipo }) => tipo), ["preco_sem_permissao"]);
+  assert.equal(r.pode_ver_precos, false);
+});
+
+test("serviço: sem insumo:ver vira pendência por serviço e o resolvedor de preços não é chamado", async () => {
+  const precos = new PrecosFalsos();
+  const r = await montar(GABARITO(), precos).calcularServicos(ATOR, acesso(EMPRESA_A, ["obra:ver", "orcamento:criar"]), {
+    ...CORPO(pedido()), servicos: [{ codigo: "PISO", medicao: "area_x_espessura" }, { codigo: "OUTRO", medicao: "verba" }],
+  });
+  assert.deepEqual(r.servicos.map(({ codigo, pendencias, insumos, custo_direto_conhecido }) =>
+    [codigo, pendencias.map(({ tipo, mensagem }) => [tipo, mensagem]), insumos, custo_direto_conhecido]), [
+    ["PISO", [["composicao_sem_permissao", "sem permissão para ver composições"]], [], null],
+    ["OUTRO", [["composicao_sem_permissao", "sem permissão para ver composições"]], [], null],
+  ]);
+  assert.equal(precos.chamadas.length, 0);
+});
+
+test("serviço: resolvedor de preços fora do ar ou ausente lança PrecosIndisponiveis, nunca linha sem preço", async () => {
+  const precos = new PrecosFalsos();
+  precos.indisponivel = true;
+  await assert.rejects(montar(GABARITO(), precos).calcularServicos(ATOR, acesso(EMPRESA_A), CORPO(pedido())), PrecosIndisponiveis);
+  await assert.rejects(montar(GABARITO(), null).calcularServicos(ATOR, acesso(EMPRESA_A), CORPO(pedido())), PrecosIndisponiveis);
 });

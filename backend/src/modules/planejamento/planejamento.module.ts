@@ -9,11 +9,12 @@ import { PlanejamentoService } from "./application/planejamento.service";
 import { AcervoDoModulo } from "./infra/acervo-planejamento";
 import { CandidatosDaBusca } from "./infra/candidatos-busca";
 import { CatalogoDoAcervo } from "./infra/catalogo-comum";
-import { ComposicoesAindaIndisponiveis } from "./infra/composicoes-acervo";
+import { ComposicoesDoAcervo } from "./infra/composicoes-acervo";
 import { ItensDaBusca } from "./infra/itens-busca";
 import { LeitorDeAnexoDePedidos } from "./infra/leitor-anexo";
 import { ModeloBedrock } from "./infra/modelo-linguagem";
 import { PlanejamentoPostgres } from "./infra/planejamento-postgres";
+import { PrecosDoAcervo } from "./infra/precos-acervo";
 import { segredoDaRevisao } from "./infra/segredo-revisao";
 import { SimilaridadeHttp } from "./infra/similaridade-http";
 import { PodePlanejar, ReceberAnexos } from "./presentation/http/anexos.http";
@@ -38,7 +39,8 @@ import { PlanejamentoController } from "./presentation/http/planejamento.control
         itens: new ItensDaBusca(busca),
         acervo: new AcervoDoModulo(acervo),
         catalogo: new CatalogoDoAcervo(acervo),
-        composicoes: new ComposicoesAindaIndisponiveis(),
+        composicoes: new ComposicoesDoAcervo(acervo),
+        precos: new PrecosDoAcervo(acervo),
         anexos: new LeitorDeAnexoDePedidos(pedidos),
         ranking: new SimilaridadeHttp({
           url: config.similaridadeUrl,
