@@ -13,7 +13,7 @@ test("expressões de data civil convertem para o fuso do legado antes de truncar
 test("propostas não usa conversão que dependa do TimeZone da sessão", async () => {
   let sql = "";
   const client = { query: async (texto: string) => ((sql = texto), { rows: [] }) } as unknown as PoolClient;
-  await new OrcamentosPostgres(client, "00000000-0000-4000-8000-000000000001", true, true).propostas();
+  await new OrcamentosPostgres(client, "00000000-0000-4000-8000-000000000001", true, true, true).propostas();
   assert.doesNotMatch(sql, /criado_em::date|validado_em::date|extract\(year FROM o\.criado_em\)/);
   assert.match(sql, /o\.criado_em AT TIME ZONE 'UTC'/);
   assert.match(sql, /o\.validado_em AT TIME ZONE 'UTC'/);
@@ -65,7 +65,7 @@ test("propostas fixa o dia e o ano em UTC, qualquer que seja o TimeZone da sess�
 
     for (const fuso of FUSOS_DA_SESSAO) {
       await client.query(`SELECT set_config('TimeZone', $1, false)`, [fuso]);
-      const propostas = await new OrcamentosPostgres(client, EMPRESA, true, true).propostas();
+      const propostas = await new OrcamentosPostgres(client, EMPRESA, true, true, true).propostas();
       assert.deepEqual(
         propostas.map(({ numero, solicitacao, entrega, ano }) => ({ numero, solicitacao, entrega, ano }))
           .sort((a, b) => a.numero.localeCompare(b.numero)),

@@ -7,7 +7,7 @@ import { consultarAcervo } from "@/lib/api";
 import { formatarData } from "@/lib/formato";
 import type { FornecedorResumo } from "@/lib/historico";
 import {
-  DETALHES_DA_FONTE, ROTULOS_DA_FONTE, fontesNaTela, gravarPolitica, moverFonte, obterPolitica, pedidoDaPolitica, resumoDaPolitica,
+  DETALHES_DA_FONTE, PREFERIDO_SEM_NOME, ROTULOS_DA_FONTE, fontesNaTela, gravarPolitica, moverFonte, obterPolitica, pedidoDaPolitica, resumoDaPolitica,
   type FonteNaTela, type PoliticaDePreco as Politica,
 } from "@/lib/politica-preco";
 
@@ -63,7 +63,7 @@ export function PoliticaDePreco({ empresa }: { empresa: string }) {
   const opcoes = [
     ...fornecedores.filter((f) => f.ativo),
     ...(atual && !fornecedores.some((f) => f.id === atual.id && f.ativo)
-      ? [{ id: atual.id, razao_social: `${atual.razao_social}${atual.ativo ? "" : " (inativo)"}` }]
+      ? [{ id: atual.id, razao_social: `${atual.razao_social ?? PREFERIDO_SEM_NOME}${atual.ativo ? "" : " (inativo)"}` }]
       : []),
   ];
 

@@ -22,7 +22,7 @@ export async function politicaDaEmpresa(client: PoolClient, empresa: string): Pr
   return {
     fontes: linha.fontes,
     fornecedor_preferido: linha.fornecedor_id === null ? null
-      : { id: linha.fornecedor_id, razao_social: linha.razao_social!, ativo: linha.ativo! },
+      : { id: linha.fornecedor_id, razao_social: linha.razao_social, ativo: linha.ativo! },
     padrao: false,
     atualizada_em: linha.atualizada_em,
   };

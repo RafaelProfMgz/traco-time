@@ -200,7 +200,7 @@ async function comoApp() {
   });
   await cliente.connect();
   await cliente.query("BEGIN");
-  return { cliente, tx: new OrcamentosEscritaTx(cliente as unknown as PoolClient, lados.A.empresa, true, true) };
+  return { cliente, tx: new OrcamentosEscritaTx(cliente as unknown as PoolClient, lados.A.empresa, true, true, true) };
 }
 
 /** true se a promessa ainda não terminou depois de `ms`. */

@@ -34,4 +34,7 @@ test("resumo mostra a ordem, o preferido e quando vale o padrão", () => {
     fontes: ["fornecedor", "sinapi"], fornecedor_preferido: { id: FORNECEDOR, razao_social: "Fornecedor X", ativo: true }, padrao: false,
     atualizada_em: "2026-12-08T12:00:00Z",
   })).toBe("Fornecedor → SINAPI (preferido: Fornecedor X)");
+  expect(resumoDaPolitica({
+    fontes: ["fornecedor"], fornecedor_preferido: { id: FORNECEDOR, razao_social: null, ativo: true }, padrao: false, atualizada_em: null,
+  })).toBe("Fornecedor (fornecedor preferido definido)");
 });
