@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquarePlus, PanelRightOpen, Paperclip } from "lucide-react";
+import { ArrowDown, MessageSquarePlus, PanelRightOpen, Paperclip } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState, type MouseEvent } from "react";
@@ -38,7 +38,7 @@ import { MedidasDoPedido } from "./MedidasDoPedido";
 import { AvisoDeFontes, ObrasParecidas } from "./ObrasParecidas";
 import { PerguntasDoPedido } from "./PerguntasDoPedido";
 import { SeletorDeBase } from "./SeletorDeBase";
-import { PainelDoProjeto, REFERENCIAS_PADRAO, type DadosDoProjeto } from "./PainelDoProjeto";
+import { PainelDoProjeto, REFERENCIAS_PADRAO, useTelaLarga, type DadosDoProjeto } from "./PainelDoProjeto";
 
 const ETAPAS = ["Pedido", "O que falta", "Referências", "Proposta", "Enviada"];
 
@@ -60,6 +60,20 @@ function fraseDoTurno(turno: Turno | undefined) {
     titulo: lacunas.length ? `${achou} ${lacunas.length === 1 ? "Falta 1 dado" : `Faltam ${lacunas.length} dados`} do cliente.` : achou,
     texto: "Marque as referências no painel do projeto e monte o orçamento.",
   };
+}
+
+/** O que fazer depois da resposta: fica fixo acima do campo, fora do histórico que rola. */
+function proximoPasso(turno: Turno | undefined) {
+  if (turno?.tipo !== "pronto") return null;
+  const { lacunas, revisao, semelhantes } = turno.resultado;
+  const montar = semelhantes.length ? "monte o orçamento com as referências" : "monte o orçamento pelos serviços";
+  if (revisao) return { texto: `Confira as medidas do pedido ou ${montar}.`, ancora: "Conferir medidas" };
+  if (lacunas.length) {
+    const faltam = lacunas.length === 1 ? "o dado que falta" : `os ${lacunas.length} dados que faltam`;
+    return { texto: `Responda ${faltam} ou ${montar}.`, ancora: "Ver perguntas" };
+  }
+  const texto = semelhantes.length ? "Revise as obras parecidas e monte o orçamento." : "Monte o orçamento pelos serviços do pedido.";
+  return { texto, ancora: null };
 }
 
 const EXEMPLOS = [
@@ -172,7 +186,9 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
   );
   const projeto = painel ? turnos[painel.indice] : null;
   const frase = fraseDoTurno(ultimoTurno);
-  const etapaAtual = ultimoTurno?.tipo === "pronto" ? 2 : 0;
+  const etapaAtual = ultimoTurno?.tipo === "pronto" ? (ultimoTurno.resultado.lacunas.length ? 1 : 2) : 0;
+  const passo = proximoPasso(ultimoTurno);
+  const telaLarga = useTelaLarga();
 
   const empresaId = empresa?.id;
   useEffect(() => {
@@ -246,7 +262,8 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
         erroSalvar: null,
       })));
       document.getElementById("titulo")?.focus({ preventScroll: true });
-      escrever({ projeto: String(indice) }, { modo: "push" });
+      // Em tela larga o painel abre ao lado da conversa; na estreita ele cobriria as perguntas, então só abre pelo botão.
+      if (telaLarga) escrever({ projeto: String(indice) }, { modo: "push" });
     } catch (err) {
       setTurnos((atuais) => atualizarSeMaisRecente(atuais, id, () => ({
         ...mensagem,
@@ -392,35 +409,30 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
   return (
     <>
       <title>Planejar orçamento | TRAÇO</title>
-      <div className={`flex w-full min-w-0 gap-6 max-lg:flex-col ${ultimoTurno ? "h-[calc(100dvh-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-[26rem] md:h-[calc(100dvh-4rem)]" : ""}`}>
-      <div className={`flex w-full min-w-0 max-w-3xl flex-col lg:flex-1 ${ultimoTurno ? "mx-auto" : "gap-6 pt-2 lg:mx-0"}`}>
-        <FraseGuia
-          cota={false}
-          titulo={frase.titulo}
-          texto={ultimoTurno ? undefined : frase.texto}
-          acoes={ultimoTurno ? (
-            <>
-              <button type="button" className={botao.secundario} disabled={salvando} onClick={novoChat}>
-                <MessageSquarePlus aria-hidden="true" className="size-4" />
-                Novo chat
-              </button>
-              <button
-                type="button"
-                className={botao.secundario}
-                disabled={ultimoProjeto < 0}
-                aria-haspopup="dialog"
-                onClick={(e) => abrirPainel(e, ultimoProjeto)}
-              >
-                <PanelRightOpen aria-hidden="true" className="size-4" />
-                Dados do projeto
-              </button>
-            </>
-          ) : undefined}
-        />
-        <LinhaDeCota key={etapaAtual} etapas={ETAPAS} atual={etapaAtual} rotulo="Etapas do novo orçamento" />
+      {/* Na conversa a altura é a da janela menos o espaço do .area-conteudo (tema.css): no celular, 56 px do topo,
+          20 + 96 de respiro e 16 recuperados pela margem; no desktop, 36 + 72 com 48 recuperados. */}
+      <div className={`flex w-full min-w-0 gap-6 max-lg:flex-col ${ultimoTurno ? "min-h-[26rem] max-[759px]:-mb-4 max-[759px]:h-[calc(100dvh-9.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-[760px]:-mb-12 min-[760px]:h-[calc(100dvh-3.75rem)]" : ""}`}>
+      <div className={`flex w-full min-w-0 max-w-3xl flex-col lg:flex-1 ${ultimoTurno ? "mx-auto min-h-0 max-lg:flex-1" : "gap-6 pt-2 lg:mx-0"}`}>
+        {ultimoTurno ? (
+          // Na conversa o cabeçalho encolhe: o espaço vertical é do histórico e do campo de envio.
+          <header className="flex shrink-0 items-start justify-between gap-3">
+            <h1 id="titulo" tabIndex={-1} className="min-w-0 text-lg! leading-snug! tracking-normal! text-balance outline-none sm:text-xl!">
+              {frase.titulo}
+            </h1>
+            <button type="button" className={`${botao.secundario} shrink-0`} disabled={salvando} onClick={novoChat}>
+              <MessageSquarePlus aria-hidden="true" className="size-4" />
+              <span className="max-sm:sr-only">Novo chat</span>
+            </button>
+          </header>
+        ) : (
+          <FraseGuia cota={false} titulo={frase.titulo} texto={frase.texto} />
+        )}
+        <div className={ultimoTurno ? "mt-3 shrink-0 max-md:hidden [@media(max-height:799px)]:hidden" : ""}>
+          <LinhaDeCota key={etapaAtual} etapas={ETAPAS} atual={etapaAtual} rotulo="Etapas do novo orçamento" />
+        </div>
 
         {ultimoTurno ? (
-          <div ref={conversa} role="log" aria-label="Conversa com o TRAÇO" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">
+          <div ref={conversa} role="log" aria-label="Conversa com o TRAÇO" className="relative min-h-40 flex-1 overflow-y-auto overscroll-contain py-5">
             <ol className="flex flex-col gap-7 px-1">
               {turnos.map((turno, indice) => (
                 <li key={indice} className="flex min-w-0 flex-col gap-4">
@@ -474,6 +486,7 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
                             {turno.restaurado && turno.anexos.length && turno.resultado.pendencias?.some((p) => p.tipo !== "conflito") && turno.resultado.lacunas.length ? (
                               <p className="text-sm text-muted">Os anexos não ficam salvos ao recarregar a página. Se {turno.resultado.lacunas.join(", ")} estiver em {turno.anexos.join(", ")}, anexe o arquivo de novo.</p>
                             ) : null}
+                            <div id="o-que-falta" className="scroll-mt-4">
                             {turno.resultado.revisao ? (
                               <MedidasDoPedido
                                 key={turno.resultado.revisao.revisao_id}
@@ -493,6 +506,7 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
                                 aoResponder={(respostas) => void refinar(indice, respostas)}
                               />
                             )}
+                            </div>
                           </>
                         ) : turno.resultado.lacunas.length ? (
                           <p className="text-sm text-muted">Para refinar a busca, inclua {turno.resultado.lacunas.join(", ")} com a descrição da obra.</p>
@@ -517,7 +531,7 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
                           type="button"
                           aria-haspopup="dialog"
                           onClick={(e) => abrirPainel(e, indice)}
-                          className={`${botao.primario} self-start`}
+                          className={`${botao.secundario} self-start`}
                         >
                           <PanelRightOpen aria-hidden="true" className="size-4" />
                           Revisar obras e montar orçamento
@@ -531,7 +545,39 @@ function ConversaDoProjeto({ focarPedido, aoCriarChat }: {
           </div>
         ) : null}
 
-        <div className={`flex flex-col gap-3 ${ultimoTurno ? "shrink-0 border-t border-border pt-3" : ""}`}>
+        {passo && ultimoProjeto >= 0 ? (
+          <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-3">
+            <p className="min-w-0 flex-1 basis-60 text-sm">
+              <span className="font-semibold">Próximo passo:</span> {passo.texto}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {passo.ancora ? (
+                <button
+                  type="button"
+                  className={botao.pequeno}
+                  onClick={() => document.getElementById("o-que-falta")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                >
+                  <ArrowDown aria-hidden="true" className="size-4" />
+                  {passo.ancora}
+                </button>
+              ) : null}
+              {painel ? null : (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  disabled={ocupado}
+                  onClick={(e) => abrirPainel(e, ultimoProjeto)}
+                  className={`${botao.primario} h-10`}
+                >
+                  <PanelRightOpen aria-hidden="true" className="size-4" />
+                  Montar orçamento
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        <div className={`flex flex-col gap-2 ${ultimoTurno ? "shrink-0 border-t border-border pt-3" : "gap-3"}`}>
           <SeletorDeBase base={base} semObras={semObras} desabilitado={ocupado} aoMudar={mudarBase} />
           <CampoPedido
             empresaId={empresa?.id}
