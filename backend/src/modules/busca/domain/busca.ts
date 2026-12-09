@@ -131,6 +131,31 @@ export interface ResultadoBuscaHistorico {
   registros: RegistroHistorico[];
 }
 
+/** Obra achada na busca global: só o que a lista precisa para levar à ficha. */
+export interface ObraEncontrada {
+  id: number;
+  nome: string;
+  codigo: string | null;
+  tipologia: string | null;
+  cidade: string | null;
+  uf: string | null;
+}
+
+export interface FornecedorEncontrado {
+  id: string;
+  nome: string;
+  cidade: string | null;
+  uf: string | null;
+}
+
+/** Busca global: cada grupo só aparece (não nulo) quando o perfil tem a permissão de ver aquilo. */
+export interface ResultadoBuscaGlobal {
+  obras: ObraEncontrada[] | null;
+  orcamentos: { id: string; codigo: string; titulo: string; status: string; cliente: string | null }[] | null;
+  fornecedores: FornecedorEncontrado[] | null;
+  documentos: { id: string; obra_id: number; obra_nome: string; documento_id: number; nome_arquivo: string; pagina: number | null; trecho: string }[] | null;
+}
+
 export interface OrcamentoResumo {
   id: string;
   codigo: string;

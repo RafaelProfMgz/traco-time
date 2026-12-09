@@ -18,7 +18,7 @@ type Operacao = {
 };
 type Documento = { paths: Record<string, { get?: Operacao }>; components: { schemas: Record<string, Esquema> } };
 
-const ROTAS = ["/busca/historico", "/busca/itens", "/busca/orcamentos", "/busca/textos"];
+const ROTAS = ["/busca/global", "/busca/historico", "/busca/itens", "/busca/orcamentos", "/busca/textos"];
 const ESQUEMAS = [
   "ResultadoBuscaItens", "ItemEncontrado", "ResultadoBuscaTextos", "TextoEncontrado",
   "ResultadoBuscaHistorico", "RegistroHistorico", "OrcamentoResumo",
@@ -44,7 +44,7 @@ function respostas(operacao: Operacao) {
   return Object.entries(operacao.responses).map(([status, { description }]) => [status, description]);
 }
 
-test("as 4 rotas de busca têm operação, permissão, parâmetros e respostas do legado", async () => {
+test("as 5 rotas de busca têm operação, permissão, parâmetros e respostas do contrato", async () => {
   const gerado = await gerar();
   assert.deepEqual(Object.keys(gerado.paths).sort(), ROTAS);
   for (const rota of ROTAS) {
