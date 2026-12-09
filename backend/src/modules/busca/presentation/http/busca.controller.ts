@@ -6,11 +6,11 @@ import type { Ator } from "../../../empresa/application/empresa.service";
 import { AtorAtual, EmpresaAtiva, ErroAcessoFilter, FirebaseGuard } from "../../../empresa/presentation/http/acesso.http";
 import { BuscaService } from "../../application/busca.service";
 import { BuscaIndisponivel, DETALHE_INDISPONIVEL } from "../../domain/busca";
-import { ApiBusca, consulta, filtrosDeItens, incluirPendentes, limite, obraId, offset, tipoHistorico } from "./busca.openapi";
+import { ApiBusca, ApiBuscaGlobal, consulta, filtrosDeItens, incluirPendentes, limite, obraId, offset, tipoHistorico } from "./busca.openapi";
 import {
-  OrcamentoResumo, ResultadoBuscaHistorico, ResultadoBuscaItens, ResultadoBuscaTextos,
+  OrcamentoResumo, ResultadoBuscaGlobal, ResultadoBuscaHistorico, ResultadoBuscaItens, ResultadoBuscaTextos,
 } from "./busca.response";
-import { parametrosHistorico, parametrosItens, parametrosOrcamentos, parametrosTextos } from "./parametros.http";
+import { parametrosGlobal, parametrosHistorico, parametrosItens, parametrosOrcamentos, parametrosTextos } from "./parametros.http";
 
 @Catch(BuscaIndisponivel)
 export class BuscaIndisponivelFilter implements ExceptionFilter<BuscaIndisponivel> {
@@ -28,6 +28,14 @@ type Query = Record<string, unknown>;
 @Controller("busca")
 export class BuscaController {
   constructor(private readonly busca: BuscaService) {}
+
+  @Get("global")
+  @ApiBuscaGlobal(ResultadoBuscaGlobal)
+  async global(@AtorAtual() ator: Ator, @EmpresaAtiva() empresa: string | undefined, @Query() query: Query) {
+    const acesso = await this.busca.acessar(ator, empresa, "");
+    const { q, limite } = parametrosGlobal(query);
+    return this.busca.global(ator, acesso, q, limite);
+  }
 
   @Get("itens")
   @ApiBusca({

@@ -1,12 +1,65 @@
 "use client";
 
-import { Building2, CornerDownLeft, FileUp, Monitor, Moon, Plus, Search, Settings, Sun, Upload, type LucideIcon } from "lucide-react";
+import {
+  BarChart3, Building2, CornerDownLeft, FileSearch, FileText, FileUp, LoaderCircle, Monitor, Moon, Package, Plus, Search, Settings, Smartphone,
+  Sun, Upload, type LucideIcon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { consultarAcervo } from "@/lib/api";
+import { empresaAtiva, useSessao } from "@/lib/armazenamento";
 import { FORNECEDORES, INICIO, OBRAS, ORCAMENTOS, PRECOS, REVISAO } from "@/lib/navegacao";
+import { rotas } from "@/lib/rotas";
 import { aplicarTema } from "@/lib/tema";
 
-type Comando = { id: string; rotulo: string; grupo: "Ir para" | "Criar" | "Ajustes"; icone: LucideIcon; termos?: string; executar: (ir: (href: string) => void) => void };
+type Grupo = "Obras" | "Orçamentos" | "Fornecedores" | "Documentos" | "Ir para" | "Criar" | "Ajustes";
+type Comando = {
+  id: string;
+  rotulo: string;
+  /** Linha de apoio (cidade, código, trecho do documento). */
+  detalhe?: string;
+  grupo: Grupo;
+  icone: LucideIcon;
+  termos?: string;
+  executar: (ir: (href: string) => void) => void;
+};
+
+/** Resposta de GET /busca/global: grupo nulo = o perfil não tem a permissão daquele tipo. */
+type ResultadoGlobal = {
+  obras: { id: number; nome: string; codigo: string | null; tipologia: string | null; cidade: string | null; uf: string | null }[] | null;
+  orcamentos: { id: string; codigo: string; titulo: string; status: string; cliente: string | null }[] | null;
+  fornecedores: { id: string; nome: string; cidade: string | null; uf: string | null }[] | null;
+  documentos: { id: string; obra_id: number; obra_nome: string; documento_id: number; nome_arquivo: string; pagina: number | null; trecho: string }[] | null;
+};
+
+const MINIMO_BUSCA = 2;
+const ESPERA_MS = 250;
+const juntar = (...partes: (string | null | undefined)[]) => partes.filter(Boolean).join(" · ");
+
+/** Resultados do acervo viram comandos que levam à ficha de cada registro. */
+function comandosDoAcervo(r: ResultadoGlobal): Comando[] {
+  return [
+    ...(r.obras ?? []).map<Comando>((o) => ({
+      id: `obra-${o.id}`, grupo: "Obras", icone: Building2, rotulo: o.nome,
+      detalhe: juntar(o.codigo, o.tipologia, juntar(o.cidade, o.uf).replace(" · ", "/")),
+      executar: (ir) => ir(`/obras?id=${o.id}`),
+    })),
+    ...(r.orcamentos ?? []).map<Comando>((o) => ({
+      id: `orcamento-${o.id}`, grupo: "Orçamentos", icone: FileText, rotulo: o.titulo, detalhe: juntar(o.codigo, o.cliente, o.status),
+      executar: (ir) => ir(rotas.historico(o.id)),
+    })),
+    ...(r.fornecedores ?? []).map<Comando>((f) => ({
+      id: `fornecedor-${f.id}`, grupo: "Fornecedores", icone: Package, rotulo: f.nome, detalhe: juntar(f.cidade, f.uf).replace(" · ", "/"),
+      executar: (ir) => ir(`/fornecedores?id=${encodeURIComponent(f.id)}`),
+    })),
+    ...(r.documentos ?? []).map<Comando>((d) => ({
+      id: `documento-${d.id}`, grupo: "Documentos", icone: FileSearch,
+      rotulo: `${d.nome_arquivo}${d.pagina ? `, p. ${d.pagina}` : ""}`,
+      detalhe: `${d.obra_nome}: ${d.trecho.replace(/[«»]/g, "")}`,
+      executar: (ir) => ir(`/obras?id=${d.obra_id}`),
+    })),
+  ];
+}
 
 const COMANDOS: Comando[] = [
   ...[INICIO, ORCAMENTOS, OBRAS, FORNECEDORES, PRECOS, REVISAO].map<Comando>((i) => ({
@@ -17,6 +70,9 @@ const COMANDOS: Comando[] = [
     executar: (ir) => ir(i.href),
   })),
   { id: "armazens", rotulo: "Armazéns graneleiros", grupo: "Ir para", icone: Building2, termos: "silo grãos", executar: (ir) => ir("/obras?aba=armazens") },
+  { id: "qualidade", rotulo: "Qualidade do acervo", grupo: "Ir para", icone: BarChart3, termos: "painel indicadores início", executar: (ir) => ir("/dashboard?aba=qualidade") },
+  { id: "comparar", rotulo: "Comparar obras", grupo: "Ir para", icone: Building2, termos: "comparação lado a lado", executar: (ir) => ir("/obras") },
+  { id: "instalar", rotulo: "Instalar o app", grupo: "Ir para", icone: Smartphone, termos: "celular aplicativo qr", executar: (ir) => ir("/instalar") },
   { id: "novo", rotulo: "Novo orçamento", grupo: "Criar", icone: Plus, termos: "planejar pedido cliente", executar: (ir) => ir("/projetar") },
   { id: "importar-precos", rotulo: "Importar tabela de preços", grupo: "Criar", icone: FileUp, termos: "planilha", executar: (ir) => ir("/precos?importar=1") },
   { id: "importar-fornecedores", rotulo: "Importar fornecedores", grupo: "Criar", icone: Upload, termos: "planilha", executar: (ir) => ir("/fornecedores?importar=1") },
@@ -41,7 +97,30 @@ export function PaletaComandos() {
   const campo = useRef<HTMLInputElement>(null);
   const [busca, setBusca] = useState("");
   const [ativo, setAtivo] = useState(0);
+  const [doAcervo, setDoAcervo] = useState<{ termo: string; comandos: Comando[]; erro: boolean } | null>(null);
   const idLista = useId();
+  const empresaId = empresaAtiva(useSessao())?.id;
+  const termo = busca.trim();
+  const buscarNoAcervo = Boolean(empresaId) && termo.length >= MINIMO_BUSCA;
+
+  useEffect(() => {
+    if (!buscarNoAcervo || !empresaId) return;
+    const abortar = new AbortController();
+    const espera = window.setTimeout(() => {
+      consultarAcervo<ResultadoGlobal>(empresaId, `/busca/global?q=${encodeURIComponent(termo)}&limite=5`, abortar.signal)
+        .then((r) => setDoAcervo({ termo, comandos: comandosDoAcervo(r), erro: false }))
+        .catch(() => {
+          if (!abortar.signal.aborted) setDoAcervo({ termo, comandos: [], erro: true });
+        });
+    }, ESPERA_MS);
+    return () => {
+      window.clearTimeout(espera);
+      abortar.abort();
+    };
+  }, [buscarNoAcervo, empresaId, termo]);
+
+  const atual = buscarNoAcervo && doAcervo?.termo === termo ? doAcervo : null;
+  const buscando = buscarNoAcervo && !atual;
 
   const abrir = useCallback(() => {
     const d = dialogo.current;
@@ -69,10 +148,12 @@ export function PaletaComandos() {
   }, [abrir]);
 
   const filtrados = useMemo(() => {
-    const q = normalizar(busca.trim());
+    const q = normalizar(termo);
     if (!q) return COMANDOS;
-    return COMANDOS.filter((c) => normalizar(`${c.rotulo} ${c.termos ?? ""} ${c.grupo}`).includes(q));
-  }, [busca]);
+    const comandos = COMANDOS.filter((c) => normalizar(`${c.rotulo} ${c.termos ?? ""} ${c.grupo}`).includes(q));
+    // As telas que casam com o texto vêm antes: quem digita "obras" quer a tela, não uma obra chamada assim.
+    return [...comandos, ...(atual?.comandos ?? [])];
+  }, [termo, atual]);
 
   function executar(c: Comando) {
     dialogo.current?.close();
@@ -98,6 +179,7 @@ export function PaletaComandos() {
     <dialog
       ref={dialogo}
       aria-label="Buscar ou ir para"
+      aria-busy={buscando || undefined}
       className="dialog-animado app-shell m-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-surface p-0 text-foreground shadow-2xl backdrop:bg-noite/60"
       onClick={(e) => {
         if (e.target === dialogo.current) dialogo.current?.close();
@@ -111,8 +193,8 @@ export function PaletaComandos() {
           aria-expanded="true"
           aria-controls={idLista}
           aria-activedescendant={filtrados[ativo] ? `${idLista}-${filtrados[ativo].id}` : undefined}
-          aria-label="Buscar comando ou página"
-          placeholder="Buscar ou ir para…"
+          aria-label="Buscar obra, orçamento, fornecedor, documento ou página"
+          placeholder="Buscar obra, orçamento, fornecedor ou tela…"
           value={busca}
           onChange={(e) => {
             setBusca(e.target.value);
@@ -121,11 +203,14 @@ export function PaletaComandos() {
           onKeyDown={aoTeclarNoCampo}
           className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
         />
-        <kbd className="rounded border border-border px-1.5 text-xs text-muted">Esc</kbd>
+        {buscando ? <LoaderCircle aria-label="Buscando no acervo" className="size-4 shrink-0 text-muted motion-safe:animate-spin" /> : null}
+        <kbd className="rounded border border-border px-1.5 text-xs text-muted max-[759px]:hidden">Esc</kbd>
       </div>
       <ul id={idLista} role="listbox" aria-label="Comandos" className="max-h-[min(24rem,60vh)] overflow-y-auto p-2">
         {filtrados.length === 0 ? (
-          <li className="px-3 py-8 text-center text-muted">Nada encontrado para “{busca}”.</li>
+          <li className="px-3 py-8 text-center text-muted">
+            {buscando ? "Buscando no acervo…" : `Nada encontrado para “${busca}”.`}
+          </li>
         ) : (
           filtrados.map((c, i) => {
             const cabecalho = c.grupo !== grupoAnterior ? c.grupo : null;
@@ -147,7 +232,10 @@ export function PaletaComandos() {
                   className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 ${selecionado ? "bg-primary-soft text-foreground" : "text-foreground"}`}
                 >
                   <c.icone aria-hidden="true" className={`size-5 shrink-0 ${selecionado ? "text-primary" : "text-muted"}`} strokeWidth={1.75} />
-                  <span className="flex-1">{c.rotulo}</span>
+                  <span className="flex min-w-0 flex-1 flex-col py-1.5">
+                    <span className="truncate">{c.rotulo}</span>
+                    {c.detalhe ? <span className="truncate text-xs text-muted">{c.detalhe}</span> : null}
+                  </span>
                   {selecionado ? <CornerDownLeft aria-hidden="true" className="size-4 text-muted" /> : null}
                 </div>
               </li>
@@ -155,6 +243,13 @@ export function PaletaComandos() {
           })
         )}
       </ul>
+      {atual?.erro ? (
+        <p role="status" className="border-t border-border px-4 py-2 text-xs text-muted">A busca no acervo não respondeu; as telas continuam disponíveis.</p>
+      ) : !empresaId ? null : (
+        <p className="border-t border-border px-4 py-2 text-xs text-muted max-[759px]:hidden">
+          Digite 2 letras para buscar obras, orçamentos, fornecedores e documentos. Ctrl K abre de qualquer tela.
+        </p>
+      )}
     </dialog>
   );
 }

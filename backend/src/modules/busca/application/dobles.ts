@@ -1,7 +1,7 @@
 import type { Ator } from "../../empresa/application/empresa.service";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import {
-  BuscaIndisponivel, chaveHistorico, type Acesso, type Indice, type ItemEncontrado, type OrcamentoResumo, type OrigemHistorico,
+  BuscaIndisponivel, chaveHistorico, type Acesso, type ObraEncontrada, type Indice, type ItemEncontrado, type OrcamentoResumo, type OrigemHistorico,
   type ReferenciaHistorico, type TextoEncontrado,
 } from "../domain/busca";
 import { fornecedoresParecidos, type FornecedorNome } from "../domain/nome-parecido";
@@ -74,6 +74,7 @@ export interface Tabelas {
   orcamentos?: (OrcamentoResumo & { empresa: string })[];
   fornecedores?: (FornecedorNome & { empresa: string; insumos: string[] })[];
   historico?: (ReferenciaHistorico & OrigemHistorico & { empresa: string })[];
+  obras?: (ObraEncontrada & { empresa: string })[];
 }
 
 /** Postgres em memória: toda leitura é filtrada pela empresa do acesso, como o RLS e as consultas fazem. */
@@ -89,7 +90,7 @@ export class DadosFalsos implements BuscaDados {
     if (!empresa) throw new ErroAcesso(400, "Informe a empresa no header X-Empresa-Id");
     const permissoes = this.permissoes[empresa];
     if (!permissoes) throw new ErroAcesso(403, "Você não tem acesso a esta empresa");
-    if (!permissoes.includes(permissao)) throw new ErroAcesso(403, "Sem permissão");
+    if (permissao && !permissoes.includes(permissao)) throw new ErroAcesso(403, "Sem permissão");
     return { empresa, permissoes };
   }
 
@@ -101,6 +102,20 @@ export class DadosFalsos implements BuscaDados {
       nomes: achados.map((f) => f.nome_fantasia || f.razao_social).sort(),
       insumos: [...new Set(achados.flatMap((f) => f.insumos))].sort(),
     };
+  }
+
+  async obras(_ator: Ator, acesso: Acesso, ids: number[]) {
+    this.leituras.push("obras");
+    const daEmpresa = (this.tabelas.obras ?? []).filter((o) => o.empresa === acesso.empresa);
+    return ids.flatMap((id) => daEmpresa.filter((o) => o.id === id).map(semEmpresa));
+  }
+
+  async fornecedoresEncontrados(_ator: Ator, acesso: Acesso, termo: string, limite: number) {
+    this.leituras.push("fornecedoresEncontrados");
+    return fornecedoresParecidos(termo, (this.tabelas.fornecedores ?? []).filter((f) => f.empresa === acesso.empresa))
+      .map((f) => ({ id: f.id, nome: f.nome_fantasia || f.razao_social, cidade: null, uf: null }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+      .slice(0, limite);
   }
 
   async itens(_ator: Ator, acesso: Acesso, ids: string[], filtro: FiltroItens) {

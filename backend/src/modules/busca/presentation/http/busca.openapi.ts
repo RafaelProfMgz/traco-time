@@ -85,6 +85,26 @@ interface Busca {
   lista?: boolean;
 }
 
+/** Busca global: qualquer membro da empresa; cada grupo da resposta exige a sua permissão. */
+export function ApiBuscaGlobal(resposta: Type<unknown>) {
+  return applyDecorators(
+    ApiOperation({
+      operationId: "buscar_global_busca_global_get", summary: "Buscar Global",
+      description: "**Permissão:** membro da empresa; cada grupo exige a sua (`obra:ver`, `orcamento:ver`, `fornecedor:ver`, "
+        + "`projeto:ver`) e volta nulo sem ela.\n\n"
+        + "Barra \"Buscar ou ir para\": poucas obras, orçamentos, fornecedores e trechos de documentos da empresa ativa que\n"
+        + "casam com o texto. Obras, orçamentos e trechos vêm do Meilisearch e são confirmados no Postgres; fornecedores, por\n"
+        + "nome parecido no Postgres. Os trechos são texto bruto, sem revisão humana.",
+    }),
+    ApiQuery({ name: "q", required: true, description: "Texto para buscar", schema: { description: "Texto para buscar", maxLength: 200, minLength: 1, title: "Q", type: "string" } }),
+    ApiQuery({ name: "limite", required: false, schema: { default: 5, maximum: 10, minimum: 1, title: "Limite", type: "integer" } }),
+    ApiHeaderEmpresa(),
+    ApiResponse({ status: 200, description: "Successful Response", type: resposta }),
+    ...[400, 401, 403, 503].map((status) => ApiResponse({ status, description: DESCRICAO_ERRO[status], type: Erro })),
+    ApiResposta422(),
+  );
+}
+
 export function ApiBusca({ operationId, summary, permissao, detalhe, parametros, resposta, lista }: Busca) {
   return applyDecorators(
     ApiOperation({

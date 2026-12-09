@@ -5,7 +5,7 @@ import {
   BuscaIndisponivel, CAMPOS_BUSCA_ITEM, CAMPOS_FAIXA, FATORES_FAIXA, LIMITE_CANDIDATAS, LIMITE_PAGINACAO,
   MARCA_FIM, MARCA_INICIO, MINIMO_CANDIDATAS, STATUS_HISTORICO_CONSULTAVEL, TIPOS_HISTORICO, UUID,
   chaveHistorico, type Acesso, type Indice, type Medidas, type ParametrosItensOrcados, type ResultadoBuscaHistorico,
-  type ResultadoBuscaItens, type ResultadoItensOrcados, type ResultadoBuscaTextos, type TipoHistorico, type OrcamentoResumo,
+  type ResultadoBuscaItens, type ResultadoItensOrcados, type ResultadoBuscaTextos, type TipoHistorico, type OrcamentoResumo, type ResultadoBuscaGlobal,
 } from "../domain/busca";
 import type { BuscaDados, Meili } from "./portas";
 
@@ -212,6 +212,41 @@ export class BuscaService {
     });
     if (!ids.length) return [];
     return this.dados.orcamentos(ator, acesso, ids, limite);
+  }
+
+  /**
+   * Busca global (barra "Buscar ou ir para"): obras, orçamentos, fornecedores e trechos de documentos da empresa ativa,
+   * poucos de cada. Um grupo sem a permissão do perfil volta `null` e nem é consultado. Tudo passa pelo Postgres sob
+   * RLS antes de sair: o índice só diz quais registros procurar.
+   */
+  async global(ator: Ator, acesso: Acesso, q: string, limite: number): Promise<ResultadoBuscaGlobal> {
+    const pode = (permissao: string) => acesso.permissoes.includes(permissao);
+    const [obras, orcamentos, fornecedores, documentos] = await Promise.all([
+      pode("obra:ver") ? this.obrasGlobais(ator, acesso, q, limite) : null,
+      pode("orcamento:ver")
+        ? this.orcamentos(ator, acesso, q, limite).then((lista) =>
+          lista.map(({ id, codigo, titulo, status, cliente }) => ({ id, codigo, titulo, status, cliente })))
+        : null,
+      pode("fornecedor:ver") ? this.dados.fornecedoresEncontrados(ator, acesso, q, limite) : null,
+      pode("projeto:ver")
+        ? this.textos(ator, acesso, { q, limite, offset: 0 }).then(({ textos }) =>
+          textos.map(({ id, obra_id, obra_nome, documento_id, nome_arquivo, pagina, trecho }) =>
+            ({ id, obra_id, obra_nome, documento_id, nome_arquivo, pagina, trecho })))
+        : null,
+    ]);
+    return { obras, orcamentos, fornecedores, documentos };
+  }
+
+  private async obrasGlobais(ator: Ator, acesso: Acesso, q: string, limite: number) {
+    const resposta = await this.meili.buscar("obras", {
+      q, filter: [`empresa_id = "${acesso.empresa}"`], attributesToRetrieve: ["id"], limit: limite,
+    });
+    const ids = hitsDe(resposta).map((hit) => {
+      const id = Number(idBanco(hit.id));
+      if (!Number.isSafeInteger(id)) throw invalido();
+      return id;
+    });
+    return ids.length ? this.dados.obras(ator, acesso, ids) : [];
   }
 
   async historico(ator: Ator, acesso: Acesso, p: ParametrosHistorico): Promise<ResultadoBuscaHistorico> {
