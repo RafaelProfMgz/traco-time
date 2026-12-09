@@ -25,7 +25,7 @@ const SUGESTOES = [
 const MAX_HISTORICO = 6;
 
 /** Telas com campo de envio no rodapé: o botão flutuante cobriria a ação principal. */
-const TELAS_SEM_BOTAO = ["/projetar"];
+const TELAS_SEM_BOTAO = ["/projetar", "/pranchas"];
 
 /**
  * Botões flutuantes: busca global (só no celular) e ajuda do TRAÇO. A ajuda é o botão no canto inferior direito que abre uma conversa curta sobre como usar o sistema.

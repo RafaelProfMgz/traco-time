@@ -19,6 +19,7 @@ import {
   OBRAS,
   ORCAMENTOS,
   PLANEJAR,
+  PRANCHAS,
   PRECOS,
   REVISAO,
   type ItemNavegacao,
@@ -30,7 +31,7 @@ function paginaAtiva(caminho: string, href: string) {
 }
 
 const NOVO: ItemNavegacao = { ...PLANEJAR, rotulo: "Novo orçamento", curto: "Novo", icone: Plus };
-const TRABALHO: ItemNavegacao[] = [INICIO, ORCAMENTOS];
+const TRABALHO: ItemNavegacao[] = [INICIO, ORCAMENTOS, PRANCHAS];
 const ACERVO: ItemNavegacao[] = [OBRAS, FORNECEDORES, PRECOS, REVISAO];
 
 /** Trilho recolhido (preferência salva no navegador). */
@@ -62,7 +63,7 @@ function useTrilhoRecolhido() {
   );
 }
 const ABAS: ItemNavegacao[] = [INICIO, NOVO, ORCAMENTOS, REVISAO];
-const MAIS: ItemNavegacao[] = [OBRAS, FORNECEDORES, PRECOS];
+const MAIS: ItemNavegacao[] = [OBRAS, FORNECEDORES, PRECOS, PRANCHAS];
 
 /** Quantas linhas esperam revisão. Falha em silêncio: o contador só some. */
 function usePendentesDeRevisao(naRevisao: boolean) {
