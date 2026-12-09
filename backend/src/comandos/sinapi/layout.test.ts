@@ -108,13 +108,27 @@ test("preço com texto, código inválido ou item sem insumo na aba aborta; nada
   ((codigo.ISD as LinhaFicticia[])[CABECALHO + 1] as LinhaFicticia)[1] = "10A";
   abortaCom(codigo, /aba ISD, linha 11, coluna B: código inválido/);
 
-  const orfao = abasFicticias();
-  ((orfao["Analítico"] as LinhaFicticia[])[CABECALHO + 2] as LinhaFicticia)[3] = 9999;
-  abortaCom(orfao, /insumos fora da aba ISD: 9999/);
+  const semDescricao = abasFicticias();
+  const item = (semDescricao["Analítico"] as LinhaFicticia[])[CABECALHO + 2] as LinhaFicticia;
+  item[3] = 9999;
+  item[4] = null;
+  abortaCom(semDescricao, /aba Analítico, linha 12, coluna E: insumo 9999 sem descrição/);
 
   const filha = abasFicticias();
   ((filha["Analítico"] as LinhaFicticia[])[CABECALHO + 6] as LinhaFicticia)[3] = 7777;
   abortaCom(filha, /composições filhas fora da aba CSD: 7777/);
+});
+
+test("insumo criado sem preço (só no Analítico) entra com descrição e unidade do Analítico e preço null", () => {
+  const abas = abasFicticias();
+  const item = (abas["Analítico"] as LinhaFicticia[])[CABECALHO + 2] as LinhaFicticia;
+  item[3] = 9999;
+  const p = interpretar(emMemoria(abas), MT);
+  const novo = p.insumos.find((i) => i.codigo === "9999");
+  assert.deepEqual(novo, {
+    codigo: "9999", descricao: item[4], unidade: item[5], classificacao: null, origemPreco: null, preco: null, linha: CABECALHO + 3,
+  });
+  assert.ok(p.itens.some((i) => i.tipo === "insumo" && i.codigo === "9999"));
 });
 
 test("decimal exato, sem notação científica", () => {

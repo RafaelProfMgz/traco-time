@@ -368,9 +368,15 @@ export function interpretar(abas: Map<string, LinhaSinapi[]>, pedido: Pedido): P
   if (semComposicao.length) {
     throw new LayoutInesperado(`aba ${ABA_ANALITICO}: composições fora da aba ${nomes.composicoes}: ${lista(semComposicao)}`);
   }
-  const insumosAusentes = new Set(itens.filter((i) => i.tipo === "insumo" && !codigosInsumo.has(i.codigo)).map((i) => i.codigo));
-  if (insumosAusentes.size) {
-    throw new LayoutInesperado(`aba ${ABA_ANALITICO}: insumos fora da aba ${nomes.insumos}: ${lista(insumosAusentes)}`);
+  // Insumo "criado sem preço" (relatório de Manutenções da Caixa) entra nas composições do Analítico, mas não nas abas
+  // de preço. Vira insumo com descrição e unidade do Analítico, linha do Analítico, e preço, origem e classificação null.
+  for (const i of itens) {
+    if (i.tipo !== "insumo" || codigosInsumo.has(i.codigo)) continue;
+    if (!i.descricao) throw new LayoutInesperado(`${onde(ABA_ANALITICO, i.linha, 4)}: insumo ${i.codigo} sem descrição`);
+    codigosInsumo.add(i.codigo);
+    insumos.push({
+      codigo: i.codigo, descricao: i.descricao, unidade: i.unidade, classificacao: null, origemPreco: null, preco: null, linha: i.linha,
+    });
   }
   const filhasAusentes = new Set(itens.filter((i) => i.tipo === "composicao" && !codigosComposicao.has(i.codigo)).map((i) => i.codigo));
   if (filhasAusentes.size) {
