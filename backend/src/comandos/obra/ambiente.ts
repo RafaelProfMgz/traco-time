@@ -16,6 +16,15 @@ export interface Ambiente {
   encerrar(): Promise<void>;
 }
 
+/** Cliente do serviço privado de processamento, com prazo mínimo de 60 s para os comandos. */
+export function processamentoDe(config: Config): ProcessamentoHttp {
+  return new ProcessamentoHttp({
+    url: config.processamentoUrl,
+    timeoutMs: Math.max(config.processamentoTimeoutMs, 60_000),
+    limiteBytes: config.processamentoLimiteMb * 1024 * 1024,
+  });
+}
+
 /**
  * Dados da obra vão pelo papel de runtime (sujeito ao RLS), com a empresa fixada por transação. O papel dono do banco
  * (`migration_url` do legado) só procura ou cria a empresa pelo nome, pois o RLS esconde as outras empresas do papel de runtime.
@@ -38,7 +47,7 @@ export function abrirAmbiente(env: NodeJS.ProcessEnv = process.env): Ambiente {
     config,
     transacoes: new TransacoesPostgres(postgres),
     empresas,
-    processamento: new ProcessamentoHttp({ url: config.processamentoUrl, timeoutMs: Math.max(config.processamentoTimeoutMs, 60_000) }),
+    processamento: processamentoDe(config),
     async encerrar() {
       await postgres.onApplicationShutdown();
       await empresas?.encerrar();

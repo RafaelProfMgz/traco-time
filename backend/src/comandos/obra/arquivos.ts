@@ -3,7 +3,7 @@ import { createReadStream, readdirSync, statSync } from "node:fs";
 import { join, posix, sep } from "node:path";
 import { compararPython, cortar, sufixo } from "./texto";
 
-export const EXT_PLANILHA = new Set([".xlsx", ".xlsm", ".xlsb"]);
+export const EXT_PLANILHA = new Set([".xlsx", ".xlsm", ".xlsb", ".xls"]);
 const IGNORAR_SUFIXOS = new Set([".dwl", ".dwl2"]); // arquivos de trava do AutoCAD
 
 export interface ArquivoDaObra {

@@ -265,6 +265,46 @@ function extrairDadosGc(aba: string, linhas: Linha[], ext: Extraido): boolean {
   return true;
 }
 
+/**
+ * COP, aba "Custo Det.": quadro por centro de custo (código, descrição, valor orçado e comprometido) da obra do arquivo.
+ * A obra vem do cabeçalho da aba (número e nome numa linha acima do quadro). O projetado e os saldos não têm coluna
+ * própria em `custo_centro_obra` e ficam só na forma bruta. Sem a obra no cabeçalho, nada é gravado (nada presumido).
+ */
+function extrairCustoDetCop(aba: string, linhas: Linha[], ext: Extraido): boolean {
+  const achado = acharCabecalho(linhas, ["Centro de custo", "Descrição", "Valor orçado", "Comprometido"]);
+  if (!achado) return false;
+  const { pos, mapa } = achado;
+  let ref: RefObra | null = null;
+  for (const { valores } of linhas.slice(0, pos)) {
+    const limite = Math.min(valores.length, MAX_COLUNAS - 1);
+    for (let i = 0; i < limite && !ref; i++) {
+      const numeroObra = codigo(valores[i], 6);
+      const nome = texto(celulaEm(valores, i + 1), 200);
+      if (numeroObra && /^\d+$/.test(numeroObra) && nome) ref = referenciaObra(`${numeroObra} - ${nome}`);
+    }
+    if (ref) break;
+  }
+  if (!ref) return false;
+  ext.obraDoDocumento ??= ref[0];
+  for (const { n, valores: v } of linhas.slice(pos + 1)) {
+    const cc = codigo(celula(v, mapa, "Centro de custo"));
+    const desc = texto(celula(v, mapa, "Descrição"), 255);
+    if (!cc || !desc) continue;
+    ext.adicionar(
+      "custo_centro_obra",
+      registro(aba, n, {
+        obra_referencia: ref[1],
+        centro_custo_codigo: cc,
+        centro_custo_descricao: desc,
+        orcado: numero(celula(v, mapa, "Valor orçado")),
+        comprometido: numero(celula(v, mapa, "Comprometido")),
+      }, { obra: ref }),
+    );
+    ext.adicionar("centro_custo", registro(aba, n, { codigo: cc, nome: desc }));
+  }
+  return true;
+}
+
 function extrairRelatorioCop(aba: string, linhas: Linha[], ext: Extraido): boolean {
   const achado = acharCabecalho(linhas, ["Unidade Construtiva", "Descrição Serviço", "Código GC"]);
   if (!achado) return false;
@@ -543,6 +583,8 @@ const EXTRATORES = new Map<string, Extrator>([
   ["controle orcamentos", extrairControlePropostas],
   ["banco de dados gc", extrairBancoGc],
   ["dados gc", extrairDadosGc],
+  ["gc", extrairDadosGc], // COP: conferência por centro de custo (descrição, centro de custo, especificação)
+  ["custo det", extrairCustoDetCop], // COP: "Custo Det."
   ["relatorio r01", extrairRelatorioCop],
   ["orcamento", extrairOrcamento],
   ["mc total", extrairOrcamento],

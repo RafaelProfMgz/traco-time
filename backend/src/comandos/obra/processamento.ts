@@ -1,4 +1,5 @@
 import { ProcessamentoIndisponivel } from "./erros";
+import type { Linha, Valor } from "./planilha";
 
 /** O serviço recusou a entrada (HTTP 422) com a mensagem do legado. */
 export class ArquivoRecusado extends Error {}
@@ -9,6 +10,8 @@ export class LeituraTruncada extends Error {}
 export interface ConfigProcessamento {
   url: string | undefined;
   timeoutMs: number;
+  /** Padrão: `LIMITE_ARQUIVO_BYTES` (10 MB). */
+  limiteBytes?: number;
 }
 
 export const LIMITE_ARQUIVO_BYTES = 10 * 1024 * 1024;
@@ -44,6 +47,17 @@ export interface LeitorDeDocumento {
   documento(extensao: string, conteudo: Buffer): Promise<DocumentoLido>;
 }
 
+/** Resposta de `POST /v1/planilha` (`.xls`/`.xlsb`): abas com as linhas não vazias e as células já no tipo do `.xlsx`. */
+export interface PlanilhaDoServico {
+  metodo: string;
+  abas: { nome: string; linhas: Linha[] }[];
+  truncado: boolean;
+}
+
+export interface LeitorDePlanilha {
+  planilha(extensao: string, conteudo: Buffer): Promise<PlanilhaDoServico>;
+}
+
 const FORA_DO_CONTRATO = "resposta fora do contrato";
 
 const objeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -76,20 +90,58 @@ export function lerDocumento(corpo: unknown): DocumentoLido {
   return { metodo, paginas, metadados: metadados as Record<string, string>, partes: partesOk, tabelas: tabelasOk, truncado };
 }
 
+function valorDaCelula(v: unknown): Valor {
+  if (v === null || typeof v === "boolean" || typeof v === "string") return v;
+  if (objeto(v)) {
+    if (v.tipo === "int" && typeof v.texto === "string" && /^-?\d+$/.test(v.texto)) return { tipo: "int", texto: v.texto };
+    if (v.tipo === "float" && typeof v.valor === "number" && Number.isFinite(v.valor)) return { tipo: "float", valor: v.valor };
+    if (v.tipo === "data" && typeof v.iso === "string" && v.iso) return { tipo: "data", iso: v.iso };
+  }
+  throw new ProcessamentoIndisponivel(FORA_DO_CONTRATO);
+}
+
+/** Confere o corpo de `/v1/planilha` com o contrato; qualquer desvio é falha do serviço, nunca planilha vazia. */
+export function lerPlanilhaDoServico(corpo: unknown): PlanilhaDoServico {
+  if (!objeto(corpo) || typeof corpo.metodo !== "string" || typeof corpo.truncado !== "boolean" || !Array.isArray(corpo.abas)) {
+    throw new ProcessamentoIndisponivel(FORA_DO_CONTRATO);
+  }
+  const abas = corpo.abas.map((a: unknown) => {
+    if (!objeto(a) || typeof a.nome !== "string" || !Array.isArray(a.linhas)) throw new ProcessamentoIndisponivel(FORA_DO_CONTRATO);
+    const linhas = a.linhas.map((l: unknown): Linha => {
+      if (!objeto(l) || !inteiro(l.linha) || l.linha < 1 || !Array.isArray(l.celulas)) throw new ProcessamentoIndisponivel(FORA_DO_CONTRATO);
+      return [l.linha, l.celulas.map(valorDaCelula)];
+    });
+    return { nome: a.nome, linhas };
+  });
+  return { metodo: corpo.metodo, abas, truncado: corpo.truncado };
+}
+
 /** Cliente de `POST /v1/documento` do serviço privado `workers/processamento`. Nada do arquivo vai a outro destino e nada é logado. */
-export class ProcessamentoHttp implements LeitorDeDocumento {
+export class ProcessamentoHttp implements LeitorDeDocumento, LeitorDePlanilha {
   constructor(private readonly config: ConfigProcessamento, private readonly http: typeof fetch = fetch) {}
 
   async documento(extensao: string, conteudo: Buffer): Promise<DocumentoLido> {
+    return lerDocumento(await this.enviar("v1/documento", extensao, conteudo));
+  }
+
+  /** `.xls`/`.xlsb` com as células tipadas, pelo `POST /v1/planilha`. */
+  async planilha(extensao: string, conteudo: Buffer): Promise<PlanilhaDoServico> {
+    return lerPlanilhaDoServico(await this.enviar("v1/planilha", extensao, conteudo));
+  }
+
+  private async enviar(rota: string, extensao: string, conteudo: Buffer): Promise<unknown> {
     const { url, timeoutMs } = this.config;
     if (!url) throw new ProcessamentoIndisponivel("PROCESSAMENTO_URL não configurada");
-    if (conteudo.length > LIMITE_ARQUIVO_BYTES) throw new ArquivoRecusado("arquivo maior que 10 MB (limite do serviço de processamento)");
+    const limite = this.config.limiteBytes ?? LIMITE_ARQUIVO_BYTES;
+    if (conteudo.length > limite) {
+      throw new ArquivoRecusado(`arquivo maior que ${Math.round(limite / 1024 / 1024)} MB (limite do serviço de processamento)`);
+    }
     const formulario = new FormData();
     formulario.append("arquivo", new Blob([new Uint8Array(conteudo)]), `arquivo${extensao}`);
     let resposta: Response;
     let bytes: Buffer;
     try {
-      resposta = await this.http(new URL("v1/documento", url), {
+      resposta = await this.http(new URL(rota, url), {
         method: "POST", body: formulario, signal: AbortSignal.timeout(timeoutMs), redirect: "error",
       });
       bytes = Buffer.from(await resposta.arrayBuffer());
@@ -109,6 +161,6 @@ export class ProcessamentoHttp implements LeitorDeDocumento {
       throw new ProcessamentoIndisponivel("422 fora do contrato");
     }
     if (!resposta.ok) throw new ProcessamentoIndisponivel(`resposta inesperada (HTTP ${resposta.status})`);
-    return lerDocumento(corpo);
+    return corpo;
   }
 }

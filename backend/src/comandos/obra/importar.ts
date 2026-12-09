@@ -11,6 +11,7 @@ import {
 } from "./planilha";
 import { cortar, tamanho } from "./texto";
 import { abasDoXlsx } from "./xlsx";
+import { LeituraTruncada, type LeitorDePlanilha } from "./processamento";
 
 export interface OpcoesImportacao extends IdentidadeObra {
   pasta: string;
@@ -36,6 +37,8 @@ export interface DependenciasImportacao {
   transacoes?: Transacoes;
   empresas?: { obterOuCriar(nome: string): Promise<string> };
   log?: (mensagem: string) => void;
+  /** Serviço de processamento: lê `.xls` e `.xlsb`, que o comando não lê sozinho. */
+  planilhas?: LeitorDePlanilha;
 }
 
 const ABA_MAX = 120;
@@ -50,15 +53,25 @@ export interface PlanilhaLida {
   brutas: { aba: string; linha: number; valores: string }[];
 }
 
+/** `.xls` e `.xlsb` vão ao serviço de processamento, que devolve as células com o mesmo tipo do `.xlsx`. */
+const EXT_DO_SERVICO = new Set([".xls", ".xlsb"]);
+
 /** Itens reconhecidos e linhas brutas das abas sem itens, cada um com a aba. */
-export function lerPlanilha(caminho: string): PlanilhaLida {
-  if (extensaoMinuscula(caminho) === ".xlsb") {
-    throw new FormatoNaoSuportado("formato .xlsb ainda não é lido pelo comando NestJS");
+export async function lerPlanilha(caminho: string, planilhas?: LeitorDePlanilha): Promise<PlanilhaLida> {
+  const ext = extensaoMinuscula(caminho);
+  if (!EXT_DO_SERVICO.has(ext)) {
+    return dasAbas([...abasDoXlsx(readFileSync(caminho))].map(({ nome, linhas }) => ({ nome, linhas: [...linhas] })));
   }
+  if (!planilhas) throw new FormatoNaoSuportado(`formato ${ext} precisa do serviço de processamento (PROCESSAMENTO_URL)`);
+  const lida = await planilhas.planilha(ext, readFileSync(caminho));
+  if (lida.truncado) throw new LeituraTruncada("o serviço de processamento cortou a planilha por limite de células; nada foi gravado");
+  return dasAbas(lida.abas);
+}
+
+function dasAbas(abas: { nome: string; linhas: Linha[] }[]): PlanilhaLida {
   const resultado: PlanilhaLida = { itens: [], brutas: [] };
-  for (const { nome, linhas } of abasDoXlsx(readFileSync(caminho))) {
+  for (const { nome, linhas: todas } of abas) {
     const aba = cortar(nome, ABA_MAX);
-    const todas: Linha[] = [...linhas];
     const daAba = [...extrairItens(todas)];
     if (daAba.length) {
       resultado.itens.push(...daAba.map((item) => ({ aba, item })));
@@ -124,7 +137,7 @@ export async function importar(opcoes: OpcoesImportacao, deps: DependenciasImpor
     resumo.planilhasLidas++;
     let lida: PlanilhaLida;
     try {
-      lida = lerPlanilha(arquivo.caminho);
+      lida = await lerPlanilha(arquivo.caminho, deps.planilhas);
     } catch (erro) {
       resumo.erros.push(`${arquivo.relativo}: ${descreverErro(erro)}`);
       if (transacoes && documentoId !== null) {

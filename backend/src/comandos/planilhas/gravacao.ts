@@ -217,10 +217,24 @@ export interface Documento {
   obraId: number | null;
 }
 
-export async function documento(db: Cliente, empresaId: string, caminho: string, resumo: Resumo): Promise<Documento> {
+/**
+ * Documento da planilha de gestão. Se a planilha é de uma obra (`obraId`, como o COP) e o mesmo arquivo já está
+ * catalogado nela (pelo importar-obra), reaproveita esse documento: o par empresa, obra e SHA-256 é único. Senão,
+ * reaproveita o mesmo arquivo já catalogado na empresa; só arquivo novo vira documento de gestão (sem obra).
+ */
+export async function documento(db: Cliente, empresaId: string, caminho: string, resumo: Resumo, obraId: number | null = null): Promise<Documento> {
   const sha = await sha256DoArquivo(caminho);
+  if (obraId !== null) {
+    const naObra = await db.query<{ id: number }>(
+      "SELECT id FROM documento WHERE empresa_id = $1 AND obra_id = $2 AND sha256 = $3",
+      [empresaId, obraId, sha],
+    );
+    if (naObra.rows[0]) return { id: naObra.rows[0].id, obraId };
+  }
+  // O mesmo arquivo já catalogado na empresa (de gestão ou de uma obra) é reaproveitado: nada de documento nem de
+  // linhas brutas em dobro. Preferência ao de gestão, depois ao mais antigo.
   const existente = await db.query<{ id: number; obra_id: number | null }>(
-    "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id IS NULL",
+    "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2 ORDER BY obra_id IS NOT NULL, id LIMIT 1",
     [empresaId, sha],
   );
   if (existente.rows[0]) return { id: existente.rows[0].id, obraId: existente.rows[0].obra_id };
@@ -242,11 +256,11 @@ export async function documento(db: Cliente, empresaId: string, caminho: string,
     ],
   );
   if (!rows.length) {
-    const concorrente = await db.query<Documento>(
-      "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id IS NULL",
+    const concorrente = await db.query<{ id: number }>(
+      "SELECT id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id IS NULL",
       [empresaId, sha],
     );
-    if (concorrente.rows[0]) return concorrente.rows[0];
+    if (concorrente.rows[0]) return { id: concorrente.rows[0].id, obraId: null };
     throw new Error("Documento de gestão não encontrado após catalogação");
   }
   resumo.documentosNovos += 1;
