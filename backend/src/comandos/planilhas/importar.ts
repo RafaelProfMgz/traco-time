@@ -141,7 +141,10 @@ export async function importar(
     }
     lidos.sort((a, b) => Number(a.ext.obrasComStatus.size === 0) - Number(b.ext.obrasComStatus.size === 0));
     for (const { caminho, ext } of lidos) {
-      const doc = await documento(db, empresaId, caminho, resumo);
+      // A obra do arquivo (COP) é resolvida antes de catalogar, para reaproveitar o documento que já esteja nela.
+      for (const [cod, [nome, status, classe]] of ext.obrasComStatus) await obras.criarSeFaltar(cod, nome, status, classe);
+      const obraDoArquivo = ext.obraDoDocumento ? await obras.achar(ext.obraDoDocumento) : null;
+      const doc = await documento(db, empresaId, caminho, resumo, obraDoArquivo);
       try {
         await gravar(db, empresaId, doc, ext, obras, resumo);
       } catch (erro) {
