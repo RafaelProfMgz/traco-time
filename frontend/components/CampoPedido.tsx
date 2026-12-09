@@ -256,7 +256,7 @@ export function CampoPedido({
   const iconeBotao = "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium border-border-input bg-surface text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
 
   const formulario = (
-    <form onSubmit={enviar} className="no-print flex w-full flex-col gap-2">
+    <form onSubmit={enviar} className="no-print @container flex w-full flex-col gap-2">
       <div className={`${card} flex flex-col gap-2 transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-ring focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--ring)_22%,transparent)] ${centralizado ? "campo-prancheta p-4 sm:p-5" : "p-3"}`}>
         <label htmlFor="pedido" className="sr-only">
           {centralizado ? "Pedido do cliente" : "Novo pedido ou pedido refinado"}
@@ -361,7 +361,7 @@ export function CampoPedido({
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-5">
                 <path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9" />
               </svg>
-              <span className="hidden sm:inline">Anexar</span>
+              <span className="hidden @2xl:inline">Anexar</span>
             </button>
             {gravando ? (
               <button
@@ -387,7 +387,7 @@ export function CampoPedido({
                   <rect x="9" y="3" width="6" height="11" rx="3" />
                   <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
                 </svg>
-                <span className="hidden sm:inline">Gravar áudio</span>
+                <span className="hidden @2xl:inline">Gravar áudio</span>
               </button>
             )}
             <input
@@ -409,7 +409,7 @@ export function CampoPedido({
               title="Enviar áudio (MP3, M4A, OGG ou Opus, até 5 minutos)"
             >
               <FileAudio aria-hidden="true" strokeWidth={1.75} className="size-5" />
-              <span className="hidden sm:inline">Enviar áudio</span>
+              <span className="hidden @2xl:inline">Enviar áudio</span>
             </button>
             {transcrevendo || preparando ? (
               <span role="status" className="text-xs text-muted">
@@ -425,15 +425,15 @@ export function CampoPedido({
               </>
             ) : (
               <>
-                <span className="sm:hidden">Buscar obras</span>
-                <span className="hidden sm:inline">Buscar obras semelhantes</span>
+                <span className="@2xl:hidden">Buscar obras</span>
+                <span className="hidden @2xl:inline">Buscar obras semelhantes</span>
               </>
             )}
           </button>
         </div>
       </div>
 
-      <p id="dica-pedido" className={`text-xs text-muted ${centralizado ? "sm:text-center" : ""}`}>
+      <p id="dica-pedido" className={centralizado ? "text-xs text-muted sm:text-center" : "sr-only"}>
         <span className="hidden pointer-fine:inline">Enter envia, Shift + Enter quebra a linha. </span>
         Escreva, anexe até {MAXIMO_ANEXOS} arquivos (PDF com texto selecionável, XLSX, XLS, XLSB, CSV, TXT ou MD, até 10 MB cada) ou grave um áudio: ao parar, o TRAÇO transcreve e envia o pedido.
         {" "}Um áudio enviado (MP3, M4A, OGG ou Opus, até 5 minutos) volta como texto para você revisar antes de buscar.

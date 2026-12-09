@@ -31,7 +31,7 @@ export const REFERENCIAS_PADRAO = 5;
 /** Diferença acima deste limite pede validação da engenharia (provisório, pendência 4 do plano). */
 const LIMITE_VALIDACAO_PCT = 30;
 
-const estiloDaAba = "min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6";
+const estiloDaAba = "relative min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6";
 
 const CONSULTA_TELA_LARGA = "(min-width: 1280px)";
 

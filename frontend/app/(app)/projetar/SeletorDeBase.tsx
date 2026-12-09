@@ -26,7 +26,7 @@ export function SeletorDeBase({
           {BASES.map((b) => (
             <label
               key={b}
-              className="inline-flex h-10 min-w-0 cursor-pointer items-center justify-center rounded px-3 text-sm transition-colors has-checked:bg-primary has-checked:text-primary-foreground has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-ring motion-reduce:transition-none"
+              className="inline-flex h-10 min-w-0 cursor-pointer items-center justify-center rounded px-2.5 text-sm sm:px-3 transition-colors has-checked:bg-primary has-checked:text-primary-foreground has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-ring motion-reduce:transition-none"
             >
               <input
                 type="radio"

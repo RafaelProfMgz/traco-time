@@ -189,7 +189,7 @@ export function MontadorOrcamento({
         role="region"
         aria-label="Conteúdo da calculadora"
         tabIndex={0}
-        className="@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6"
+        className="@container relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring sm:px-6"
       >
         {children}
         {temLinhas ? (
