@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BarChart3, Building2, CornerDownLeft, FileSearch, FileText, FileUp, LoaderCircle, Monitor, Moon, Package, Plus, Search, Settings, Smartphone,
+  BarChart3, Building2, PencilRuler, CornerDownLeft, FileSearch, FileText, FileUp, LoaderCircle, Monitor, Moon, Package, Plus, Search, Settings, Smartphone,
   Sun, Upload, type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -72,6 +72,7 @@ const COMANDOS: Comando[] = [
   { id: "armazens", rotulo: "Armazéns graneleiros", grupo: "Ir para", icone: Building2, termos: "silo grãos", executar: (ir) => ir("/obras?aba=armazens") },
   { id: "qualidade", rotulo: "Qualidade do acervo", grupo: "Ir para", icone: BarChart3, termos: "painel indicadores início", executar: (ir) => ir("/dashboard?aba=qualidade") },
   { id: "comparar", rotulo: "Comparar obras", grupo: "Ir para", icone: Building2, termos: "comparação lado a lado", executar: (ir) => ir("/obras") },
+  { id: "pranchas", rotulo: "Prancha editável", grupo: "Ir para", icone: PencilRuler, termos: "pdf projeto desenho medir quantitativo levantamento cad", executar: (ir) => ir("/pranchas") },
   { id: "instalar", rotulo: "Instalar o app", grupo: "Ir para", icone: Smartphone, termos: "celular aplicativo qr", executar: (ir) => ir("/instalar") },
   { id: "novo", rotulo: "Novo orçamento", grupo: "Criar", icone: Plus, termos: "planejar pedido cliente", executar: (ir) => ir("/projetar") },
   { id: "importar-precos", rotulo: "Importar tabela de preços", grupo: "Criar", icone: FileUp, termos: "planilha", executar: (ir) => ir("/precos?importar=1") },
