@@ -112,6 +112,14 @@ def test_pdf_acima_de_30_paginas_nao_busca_tabelas(client):
     assert corpo["tabelas"] == []
 
 
+def test_pdf_prancha_maior_que_a3_le_texto_sem_buscar_tabelas(client, monkeypatch):
+    # A página de teste passa a contar como prancha.
+    monkeypatch.setattr(documento, "AREA_TABELAS_MAX", 100 * 100)
+    corpo = enviar(client, "prancha.pdf", pdf_de_teste()).json()
+    assert corpo["tabelas"] == []
+    assert corpo["partes"]
+
+
 def test_texto_acima_de_20000_caracteres_nao_corta(client):
     paginas = [[chr(97 + i) * 90] * 40 for i in range(8)]
     corpo = enviar(client, "grande.pdf", pdf(paginas)).json()
