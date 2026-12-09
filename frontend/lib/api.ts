@@ -385,3 +385,24 @@ export function baixarArquivo(empresa: string, caminho: string, corpo: object): 
     body: JSON.stringify(corpo),
   }, undefined, "arquivo");
 }
+
+export type RespostaDaAjuda = {
+  resposta: string;
+  origem: "ia" | "artigos";
+  artigos: { id: string; titulo: string; rota: string | null }[];
+};
+
+/** Dúvida sobre o uso do sistema (POST /ajuda/perguntar). Não envia empresa: a ajuda não lê dados do acervo. */
+export function perguntarAjuda(
+  pergunta: string,
+  historico: { papel: "usuario" | "assistente"; texto: string }[],
+  tela: string,
+  signal?: AbortSignal,
+): Promise<RespostaDaAjuda> {
+  return api("/ajuda/perguntar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pergunta, historico, tela }),
+    signal,
+  });
+}

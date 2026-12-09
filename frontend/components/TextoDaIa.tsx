@@ -63,7 +63,7 @@ function Tabela({ cabecalho, alinhar, linhas }: { cabecalho: string[]; alinhar: 
 }
 
 /** Markdown simples que a IA escreve: títulos, listas, tabelas, citação e parágrafos. */
-function Conteudo({ texto }: { texto: string }) {
+export function Conteudo({ texto }: { texto: string }) {
   const blocos: ReactNode[] = [];
   let lista: { ordenada: boolean; itens: string[] } | null = null;
   const fecharLista = () => {
