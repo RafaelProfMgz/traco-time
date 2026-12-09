@@ -1,5 +1,6 @@
 "use client";
 
+import { AjudaFlutuante } from "@/components/app/AjudaFlutuante";
 import { Ellipsis, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -127,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <ConfiguracoesDialog />
         <PaletaComandos />
+        <AjudaFlutuante />
       </RaizDoShell>
     </div>
   );
