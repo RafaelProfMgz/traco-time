@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { PoolClient } from "pg";
-import { inserirItens, inserirLinhasBrutas } from "../../../comandos/obra/banco";
+import { inserirItens, inserirLinhasBrutas, vincularDocumentoObra } from "../../../comandos/obra/banco";
 import { EmpresaService, type Ator } from "../../empresa/application/empresa.service";
 import { ErroAcesso } from "../../empresa/domain/acesso";
 import { AcessoPostgres } from "../../empresa/infra/acesso-postgres";
@@ -43,6 +43,7 @@ export class ImportacaoObrasPostgres implements ImportacaoObrasRepositorio {
       const ordenados = [...arquivos].sort((a, b) => a.arquivo.sha256.localeCompare(b.arquivo.sha256));
       for (const pronto of ordenados) {
         const documentoId = await criarDocumento(client, id, obra.id, pronto);
+        await vincularDocumentoObra(client, id, documentoId, obra.id, ator.usuario.id);
         const aba = pronto.tabela.aba ?? "CSV";
         const origem = { empresaId: id, obraId: obra.id, documentoId };
         await inserirLinhasBrutas(client, origem, [
@@ -96,7 +97,7 @@ async function criarDocumento(client: PoolClient, empresa: string, obra: number,
     INSERT INTO documento (empresa_id, obra_id, nome_arquivo, extensao, tamanho_bytes, disciplina, revisao,
       s3_key, sha256, metadados, status)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, 'concluido')
-    ON CONFLICT (empresa_id, sha256) DO NOTHING
+    ON CONFLICT (empresa_id, obra_id, sha256) DO NOTHING
     RETURNING id
   `, [
     empresa, obra, arquivo.nome_arquivo, tabela.formato, arquivo.tamanho_bytes, arquivo.disciplina || null,

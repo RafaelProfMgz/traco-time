@@ -59,30 +59,44 @@ model armazem_graneleiro {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model campo_extraido {
-  id                                                          BigInt    @id(map: "pk_campo_extraido") @default(autoincrement())
-  empresa_id                                                  String    @db.Uuid
+  id                                                          BigInt            @id(map: "pk_campo_extraido") @default(autoincrement())
+  empresa_id                                                  String            @db.Uuid
   obra_id                                                     Int
   documento_id                                                Int
-  campo                                                       String    @db.VarChar(80)
+  campo                                                       String            @db.VarChar(80)
   valor                                                       String?
-  unidade                                                     String?   @db.VarChar(20)
+  unidade                                                     String?           @db.VarChar(20)
   pagina                                                      Int?
   trecho                                                      String?
-  confianca                                                   Decimal?  @db.Decimal(4, 3)
-  status                                                      String    @default("pendente") @db.VarChar(15)
-  revisado_por                                                String?   @db.Uuid
-  revisado_em                                                 DateTime? @db.Timestamptz(6)
-  criado_em                                                   DateTime  @default(now()) @db.Timestamptz(6)
-  atualizado_em                                               DateTime  @default(now()) @db.Timestamptz(6)
-  documento_campo_extraido_documento_idTodocumento            documento @relation("campo_extraido_documento_idTodocumento", fields: [documento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_documento_id_documento")
-  documento_campo_extraido_empresa_id_documento_idTodocumento documento @relation("campo_extraido_empresa_id_documento_idTodocumento", fields: [empresa_id, documento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_documento_id_mesma_empresa")
-  empresa                                                     empresa   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_empresa_id_empresa")
-  obra_campo_extraido_empresa_id_obra_idToobra                obra      @relation("campo_extraido_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_obra_id_mesma_empresa")
-  obra_campo_extraido_obra_idToobra                           obra      @relation("campo_extraido_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_obra_id_obra")
-  usuario                                                     usuario?  @relation(fields: [revisado_por], references: [id], onUpdate: NoAction, map: "fk_campo_extraido_revisado_por_usuario")
+  confianca                                                   Decimal?          @db.Decimal(4, 3)
+  status                                                      String            @default("pendente") @db.VarChar(15)
+  revisado_por                                                String?           @db.Uuid
+  revisado_em                                                 DateTime?         @db.Timestamptz(6)
+  criado_em                                                   DateTime          @default(now()) @db.Timestamptz(6)
+  atualizado_em                                               DateTime          @default(now()) @db.Timestamptz(6)
+  elemento_id                                                 BigInt?
+  atributo_codigo                                             String?           @db.VarChar(80)
+  tipo_valor                                                  String?           @db.VarChar(10)
+  valor_original                                              String?
+  unidade_chave                                               String            @default(dbgenerated("COALESCE(unidade, ''::character varying)")) @db.VarChar(20)
+  aba                                                         String?           @db.VarChar(120)
+  linha                                                       Int?
+  coluna                                                      String?           @db.VarChar(20)
+  valor_numerico                                              Decimal?          @default(dbgenerated("\nCASE\n    WHEN ((((tipo_valor)::text = 'numero'::text) OR ((tipo_valor IS NULL) AND (unidade IS NOT NULL))) AND (btrim(valor) ~ '^[+-]?[0-9]{1,60}([.][0-9]{1,30})?$'::text)) THEN (btrim(valor))::numeric\n    ELSE NULL::numeric\nEND")) @db.Decimal
+  atributo_tecnico                                            atributo_tecnico? @relation(fields: [empresa_id, atributo_codigo, tipo_valor, unidade_chave], references: [empresa_id, codigo, tipo, unidade_chave], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_atributo")
+  documento_campo_extraido_documento_idTodocumento            documento         @relation("campo_extraido_documento_idTodocumento", fields: [documento_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_documento_id_documento")
+  documento_campo_extraido_empresa_id_documento_idTodocumento documento         @relation("campo_extraido_empresa_id_documento_idTodocumento", fields: [empresa_id, documento_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_documento_id_mesma_empresa")
+  obra_elemento                                               obra_elemento?    @relation(fields: [empresa_id, obra_id, elemento_id], references: [empresa_id, obra_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_elemento")
+  empresa                                                     empresa           @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_empresa_id_empresa")
+  obra_campo_extraido_empresa_id_obra_idToobra                obra              @relation("campo_extraido_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_campo_extraido_obra_id_mesma_empresa")
+  obra_campo_extraido_obra_idToobra                           obra              @relation("campo_extraido_obra_idToobra", fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_campo_extraido_obra_id_obra")
+  usuario                                                     usuario?          @relation(fields: [revisado_por], references: [id], onUpdate: NoAction, map: "fk_campo_extraido_revisado_por_usuario")
 
   @@index([documento_id], map: "ix_campo_extraido_documento_id")
   @@index([empresa_id, obra_id], map: "ix_campo_extraido_empresa_obra")
+  @@index([empresa_id, atributo_codigo, valor_numerico], map: "ix_campo_extraido_atributo_valor", where: raw("((atributo_codigo IS NOT NULL) AND (valor_numerico IS NOT NULL) AND ((status)::text = ANY ((ARRAY['aprovado'::character varying, 'corrigido'::character varying])::text[])))"))
+  @@index([empresa_id, obra_id, elemento_id], map: "ix_campo_extraido_elemento", where: raw("(elemento_id IS NOT NULL)"))
+  @@index([empresa_id, obra_id, campo, id(sort: Desc)], map: "ix_campo_extraido_empresa_obra_revisado", where: raw("((status)::text = ANY ((ARRAY['aprovado'::character varying, 'corrigido'::character varying])::text[]))"))
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -391,7 +405,7 @@ model documento {
   disciplina                                                                         String?                   @db.VarChar(80)
   revisao                                                                            String?                   @db.VarChar(20)
   data_documento                                                                     DateTime?                 @db.Date
-  s3_key                                                                             String                    @unique(map: "uq_documento_s3_key") @db.VarChar(512)
+  s3_key                                                                             String                    @db.VarChar(512)
   sha256                                                                             String                    @db.VarChar(64)
   status                                                                             status_documento
   criado_em                                                                          DateTime                  @default(now()) @db.Timestamptz(6)
@@ -417,6 +431,7 @@ model documento {
   custo_centro_obra_custo_centro_obra_empresa_id_documento_idTodocumento             custo_centro_obra[]       @relation("custo_centro_obra_empresa_id_documento_idTodocumento")
   custo_insumo_referencia_custo_insumo_referencia_documento_idTodocumento            custo_insumo_referencia[] @relation("custo_insumo_referencia_documento_idTodocumento")
   custo_insumo_referencia_custo_insumo_referencia_empresa_id_documento_idTodocumento custo_insumo_referencia[] @relation("custo_insumo_referencia_empresa_id_documento_idTodocumento")
+  documento_arquivo                                                                  documento_arquivo         @relation(fields: [empresa_id, s3_key, sha256], references: [empresa_id, s3_key, sha256], onDelete: NoAction, onUpdate: NoAction, map: "fk_documento_arquivo")
   empresa                                                                            empresa                   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_documento_empresa_id_empresa")
   obra_documento_empresa_id_obra_idToobra                                            obra?                     @relation("documento_empresa_id_obra_idToobra", fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_documento_obra_id_mesma_empresa")
   obra_documento_obra_idToobra                                                       obra?                     @relation("documento_obra_idToobra", fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_documento_obra_id_obra")
@@ -438,9 +453,12 @@ model documento {
   quantitativo_servico_quantitativo_servico_empresa_id_documento_idTodocumento       quantitativo_servico[]    @relation("quantitativo_servico_empresa_id_documento_idTodocumento")
 
   @@unique([empresa_id, id], map: "uq_documento_empresa_id_id")
+  @@unique([empresa_id, obra_id, sha256], map: "uq_documento_empresa_obra_sha256")
   @@index([empresa_id], map: "ix_documento_empresa_id")
   @@index([obra_id], map: "ix_documento_obra_id")
-  @@unique([empresa_id, sha256], map: "uq_documento_empresa_sha256")
+  @@index([empresa_id, s3_key, sha256], map: "ix_documento_arquivo_vinculo")
+  @@index([empresa_id, obra_id, id(sort: Desc)], map: "ix_documento_empresa_obra_recente")
+  @@index([empresa_id, sha256, id], map: "ix_documento_empresa_sha256")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -569,6 +587,8 @@ model empresa {
   politica_preco          politica_preco?
 
   @@index([plano_id], map: "ix_empresa_plano_id")
+  atributo_tecnico        atributo_tecnico[]
+  documento_arquivo       documento_arquivo[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -886,8 +906,9 @@ model obra {
   inicio                                                                   DateTime?                 @db.Date
   fim                                                                      DateTime?                 @db.Date
   codigo                                                                   String?                   @db.VarChar(30)
-  importacao_chave                                                         String?                   @db.VarChar(64)
   indexado_em                                                              DateTime?                 @db.Timestamptz(6)
+  importacao_chave                                                         String?                   @db.VarChar(64)
+  chave_origem                                                             String?                   @db.VarChar(255)
   armazem_graneleiro_armazem_graneleiro_empresa_id_obra_idToobra           armazem_graneleiro[]      @relation("armazem_graneleiro_empresa_id_obra_idToobra")
   armazem_graneleiro_armazem_graneleiro_obra_idToobra                      armazem_graneleiro[]      @relation("armazem_graneleiro_obra_idToobra")
   campo_extraido_campo_extraido_empresa_id_obra_idToobra                   campo_extraido[]          @relation("campo_extraido_empresa_id_obra_idToobra")
@@ -911,6 +932,7 @@ model obra {
   cliente_obra_cliente_idTocliente                                         cliente?                  @relation("obra_cliente_idTocliente", fields: [cliente_id], references: [id], onUpdate: NoAction, map: "fk_obra_cliente_id_cliente")
   cliente_obra_empresa_id_cliente_idTocliente                              cliente?                  @relation("obra_empresa_id_cliente_idTocliente", fields: [empresa_id, cliente_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_obra_cliente_id_mesma_empresa")
   empresa                                                                  empresa                   @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_obra_empresa_id_empresa")
+  obra_elemento                                                            obra_elemento[]
   obra_funcionario_obra_funcionario_empresa_id_obra_idToobra               obra_funcionario[]        @relation("obra_funcionario_empresa_id_obra_idToobra")
   obra_funcionario_obra_funcionario_obra_idToobra                          obra_funcionario[]        @relation("obra_funcionario_obra_idToobra")
   obra_indicador_obra_indicador_empresa_id_obra_idToobra                   obra_indicador[]          @relation("obra_indicador_empresa_id_obra_idToobra")
@@ -930,9 +952,11 @@ model obra {
 
   @@unique([empresa_id, id], map: "uq_obra_empresa_id_id")
   @@unique([empresa_id, importacao_chave], map: "uq_obra_importacao_chave")
+  @@unique([empresa_id, chave_origem], map: "uq_obra_empresa_chave_origem")
   @@index([cliente_id], map: "ix_obra_cliente_id")
   @@index([empresa_id, tipologia], map: "ix_obra_empresa_id_tipologia")
   @@index([tipologia], map: "ix_obra_tipologia")
+  @@index([empresa_id, criado_em(sort: Desc), id(sort: Desc)], map: "ix_obra_empresa_recentemente_criada")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -1731,4 +1755,52 @@ model politica_preco {
   usuario                 usuario     @relation(fields: [atualizada_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   empresa                 empresa     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   fornecedor              fornecedor? @relation(fields: [empresa_id, fornecedor_preferido_id], references: [empresa_id, id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model atributo_tecnico {
+  empresa_id       String           @db.Uuid
+  codigo           String           @db.VarChar(80)
+  nome             String
+  tipo             String           @db.VarChar(10)
+  unidade_canonica String?          @db.VarChar(20)
+  unidade_chave    String           @default(dbgenerated("COALESCE(unidade_canonica, ''::character varying)")) @db.VarChar(20)
+  empresa          empresa          @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  campo_extraido   campo_extraido[]
+
+  @@id([empresa_id, codigo], map: "pk_atributo_tecnico")
+  @@unique([empresa_id, codigo, tipo, unidade_chave], map: "uq_atributo_tecnico_tipo")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model documento_arquivo {
+  s3_key     String      @id @db.VarChar(512)
+  empresa_id String      @db.Uuid
+  sha256     String      @db.VarChar(64)
+  documento  documento[]
+  empresa    empresa     @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([empresa_id, s3_key, sha256], map: "uq_documento_arquivo_origem")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model obra_elemento {
+  id                  BigInt           @id @default(autoincrement())
+  empresa_id          String           @db.Uuid
+  obra_id             Int
+  pai_id              BigInt?
+  codigo              String           @db.VarChar(80)
+  nome                String
+  tipo                String           @db.VarChar(80)
+  disciplina          String?          @db.VarChar(80)
+  campo_extraido      campo_extraido[]
+  obra                obra             @relation(fields: [empresa_id, obra_id], references: [empresa_id, id], onDelete: Cascade, onUpdate: NoAction, map: "fk_obra_elemento_obra")
+  obra_elemento       obra_elemento?   @relation("obra_elementoToobra_elemento", fields: [empresa_id, obra_id, pai_id], references: [empresa_id, obra_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_obra_elemento_pai")
+  other_obra_elemento obra_elemento[]  @relation("obra_elementoToobra_elemento")
+
+  @@unique([empresa_id, obra_id, codigo], map: "uq_obra_elemento_codigo")
+  @@unique([empresa_id, obra_id, id], map: "uq_obra_elemento_contexto")
+  @@index([empresa_id, obra_id, pai_id], map: "ix_obra_elemento_pai")
 }
