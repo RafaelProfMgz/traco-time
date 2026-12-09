@@ -86,3 +86,44 @@ export class OrcamentoResumo {
   @ApiProperty({ type: "integer", default: 0, required: false }) itens_sem_custo?: number;
   @ApiProperty({ type: String, nullable: true, required: false }) cliente?: string | null;
 }
+
+export class ObraGlobal {
+  @inteiro() id!: number;
+  @texto() nome!: string;
+  @texto(true) codigo!: string | null;
+  @texto(true) tipologia!: string | null;
+  @texto(true) cidade!: string | null;
+  @texto(true) uf!: string | null;
+}
+
+export class OrcamentoGlobal {
+  @ApiProperty({ type: String, format: "uuid" }) id!: string;
+  @texto() codigo!: string;
+  @texto() titulo!: string;
+  @texto() status!: string;
+  @texto(true) cliente!: string | null;
+}
+
+export class FornecedorGlobal {
+  @ApiProperty({ type: String, format: "uuid" }) id!: string;
+  @texto() nome!: string;
+  @texto(true) cidade!: string | null;
+  @texto(true) uf!: string | null;
+}
+
+export class DocumentoGlobal {
+  @texto() id!: string;
+  @inteiro() obra_id!: number;
+  @texto() obra_nome!: string;
+  @inteiro() documento_id!: number;
+  @texto() nome_arquivo!: string;
+  @inteiro(true) pagina!: number | null;
+  @ApiProperty({ type: String, description: "Trecho com o termo entre « »; texto bruto, sem revisão humana" }) trecho!: string;
+}
+
+export class ResultadoBuscaGlobal {
+  @ApiProperty({ type: [ObraGlobal], nullable: true, description: "Nulo sem `obra:ver`" }) obras!: ObraGlobal[] | null;
+  @ApiProperty({ type: [OrcamentoGlobal], nullable: true, description: "Nulo sem `orcamento:ver`" }) orcamentos!: OrcamentoGlobal[] | null;
+  @ApiProperty({ type: [FornecedorGlobal], nullable: true, description: "Nulo sem `fornecedor:ver`" }) fornecedores!: FornecedorGlobal[] | null;
+  @ApiProperty({ type: [DocumentoGlobal], nullable: true, description: "Nulo sem `projeto:ver`" }) documentos!: DocumentoGlobal[] | null;
+}

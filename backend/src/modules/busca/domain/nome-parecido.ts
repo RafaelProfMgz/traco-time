@@ -58,6 +58,6 @@ export interface FornecedorNome {
   nome_fantasia: string | null;
 }
 
-export function fornecedoresParecidos(termo: string, fornecedores: FornecedorNome[]) {
+export function fornecedoresParecidos<T extends FornecedorNome>(termo: string, fornecedores: T[]): T[] {
   return fornecedores.filter((f) => nomeParecido(termo, ` ${f.razao_social} ${f.nome_fantasia ?? ""}`));
 }

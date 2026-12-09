@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, LoaderCircle, MessageCircleQuestion, SendHorizontal, X } from "lucide-react";
+import { ArrowRight, LoaderCircle, MessageCircleQuestion, Search, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { abrirPaleta } from "@/components/app/PaletaComandos";
 import { Conteudo } from "@/components/TextoDaIa";
 import { botao } from "@/components/ui";
 import { perguntarAjuda, type RespostaDaAjuda } from "@/lib/api";
@@ -27,7 +28,7 @@ const MAX_HISTORICO = 6;
 const TELAS_SEM_BOTAO = ["/projetar"];
 
 /**
- * Ajuda do TRAÇO: botão no canto inferior direito que abre uma conversa curta sobre como usar o sistema.
+ * Botões flutuantes: busca global (só no celular) e ajuda do TRAÇO. A ajuda é o botão no canto inferior direito que abre uma conversa curta sobre como usar o sistema.
  * A resposta vem de artigos de ajuda (POST /ajuda/perguntar); nenhum dado da empresa é enviado.
  */
 export function AjudaFlutuante() {
@@ -207,6 +208,19 @@ export function AjudaFlutuante() {
           </form>
         </section>
       ) : null}
+
+      {aberta ? null : (
+        // No celular a busca global também fica à mão, acima da ajuda; no computador ela está no menu e no Ctrl K.
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={abrirPaleta}
+          className="fixed right-5 bottom-[calc(10rem+env(safe-area-inset-bottom))] z-40 grid size-12 place-items-center rounded-full border border-border bg-surface text-foreground shadow-lg hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[760px]:hidden"
+        >
+          <Search aria-hidden="true" className="size-5" />
+          <span className="sr-only">Buscar ou ir para</span>
+        </button>
+      )}
 
       <button
         ref={botaoAbrir}

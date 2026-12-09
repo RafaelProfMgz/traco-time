@@ -523,3 +523,36 @@ test("itensOrcados recusa empresa fora do formato UUID e limite ou quantidade in
   }
   assert.equal(meili.chamadas.length, 0);
 });
+
+test("global: traz cada grupo da empresa ativa, confirmado no Postgres, e nulo sem a permissão", async () => {
+  const busca = new BuscaService(
+    new MeiliFalso({
+      obras: [{ id: 7, empresa_id: A, nome: "Galpão Norte" }, { id: 8, empresa_id: B, nome: "Galpão de outra" }],
+      orcamentos: [{ id: O1, empresa_id: A, titulo: "galpão" }],
+      textos: [{ id: 1, empresa_id: A, obra_id: 1, texto: "galpão metálico" }],
+    }),
+    new DadosFalsos(
+      {
+        obras: [
+          { id: 7, nome: "Galpão Norte", codigo: null, tipologia: "Galpão", cidade: null, uf: "MT", empresa: A },
+          { id: 8, nome: "Galpão de outra", codigo: null, tipologia: null, cidade: null, uf: null, empresa: B },
+        ],
+        orcamentos: [orcamento(O1, A)],
+        textos: [texto(1, A)],
+        fornecedores: [{ id: INSUMO, razao_social: "Galpão Aço Ltda", nome_fantasia: null, empresa: A, insumos: [] }],
+      },
+      { [A]: ["obra:ver", "orcamento:ver", "fornecedor:ver", "projeto:ver"], [B]: ["obra:ver"] },
+    ),
+  );
+  const tudo = await busca.global(ATOR, await busca.acessar(ATOR, A, ""), "galpão", 5);
+  assert.deepEqual(tudo.obras?.map((o) => o.id), [7]);
+  assert.deepEqual(tudo.orcamentos, [{ id: O1, codigo: "O-01", titulo: "Galpão", status: "rascunho", cliente: null }]);
+  assert.deepEqual(tudo.fornecedores?.map((f) => f.nome), ["Galpão Aço Ltda"]);
+  assert.deepEqual(tudo.documentos?.map((d) => [d.obra_id, d.trecho]), [[1, "galpão metálico"]]);
+
+  const restrito = await busca.global(ATOR, await busca.acessar(ATOR, B, ""), "galpão", 5);
+  assert.deepEqual(restrito.obras?.map((o) => o.id), [8]);
+  assert.equal(restrito.orcamentos, null);
+  assert.equal(restrito.fornecedores, null);
+  assert.equal(restrito.documentos, null);
+});

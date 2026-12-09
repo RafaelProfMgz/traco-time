@@ -4,6 +4,7 @@ import { EmpresaService, type Ator } from "../../empresa/application/empresa.ser
 import { AcessoPostgres } from "../../empresa/infra/acesso-postgres";
 import type { BuscaDados, FiltroItens } from "../application/portas";
 import {
+  type FornecedorEncontrado, type ObraEncontrada,
   chaveHistorico, type Acesso, type ItemEncontrado, type OrcamentoResumo, type OrigemHistorico, type ReferenciaHistorico,
   type TextoEncontrado, type TipoHistorico,
 } from "../domain/busca";
@@ -123,6 +124,27 @@ export class BuscaPostgres implements BuscaDados {
         }
       }
       return confirmados;
+    });
+  }
+
+  obras(ator: Ator, acesso: Acesso, ids: number[]) {
+    return this.comContexto(ator, acesso, async (client) => {
+      const { rows } = await client.query<ObraEncontrada>(`
+        SELECT id, nome, codigo, tipologia, cidade, uf FROM obra WHERE empresa_id = $1 AND id = ANY($2::bigint[])
+      `, [acesso.empresa, ids]);
+      const porId = new Map(rows.map((row) => [inteiro(row.id), { ...row, id: inteiro(row.id) }]));
+      return ids.flatMap((id) => porId.get(id) ?? []);
+    });
+  }
+
+  fornecedoresEncontrados(ator: Ator, acesso: Acesso, termo: string, limite: number) {
+    return this.comContexto(ator, acesso, async (client) => {
+      const { rows } = await client.query<{ id: string; razao_social: string; nome_fantasia: string | null; cidade: string | null; uf: string | null }>(
+        "SELECT id, razao_social, nome_fantasia, cidade, uf FROM fornecedor WHERE empresa_id = $1 AND ativo", [acesso.empresa]);
+      return fornecedoresParecidos(termo, rows)
+        .map((f): FornecedorEncontrado => ({ id: f.id, nome: f.nome_fantasia || f.razao_social, cidade: f.cidade, uf: f.uf }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+        .slice(0, limite);
     });
   }
 

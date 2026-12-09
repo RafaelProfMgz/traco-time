@@ -184,6 +184,13 @@ export function parametrosOrcamentos(query: Record<string, unknown>) {
   return parametros;
 }
 
+export function parametrosGlobal(query: Record<string, unknown>) {
+  const c = new Consulta(query);
+  const parametros = { q: c.consulta("q"), limite: c.inteiro("limite", { ge: 1, le: 10 }, 5) };
+  c.concluir();
+  return parametros;
+}
+
 export function parametrosHistorico(query: Record<string, unknown>): ParametrosHistorico {
   const c = new Consulta(query);
   const parametros = {

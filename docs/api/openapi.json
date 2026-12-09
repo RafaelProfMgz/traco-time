@@ -12439,6 +12439,187 @@
         "required": [
           "detail"
         ]
+      },
+      "ObraGlobal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "nullable": false
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": true
+          },
+          "tipologia": {
+            "type": "string",
+            "nullable": true
+          },
+          "cidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "uf": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "codigo",
+          "tipologia",
+          "cidade",
+          "uf"
+        ]
+      },
+      "OrcamentoGlobal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigo": {
+            "type": "string",
+            "nullable": false
+          },
+          "titulo": {
+            "type": "string",
+            "nullable": false
+          },
+          "status": {
+            "type": "string",
+            "nullable": false
+          },
+          "cliente": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "titulo",
+          "status",
+          "cliente"
+        ]
+      },
+      "FornecedorGlobal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "cidade": {
+            "type": "string",
+            "nullable": true
+          },
+          "uf": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "cidade",
+          "uf"
+        ]
+      },
+      "DocumentoGlobal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": false
+          },
+          "obra_id": {
+            "type": "integer",
+            "nullable": false
+          },
+          "obra_nome": {
+            "type": "string",
+            "nullable": false
+          },
+          "documento_id": {
+            "type": "integer",
+            "nullable": false
+          },
+          "nome_arquivo": {
+            "type": "string",
+            "nullable": false
+          },
+          "pagina": {
+            "type": "integer",
+            "nullable": true
+          },
+          "trecho": {
+            "type": "string",
+            "description": "Trecho com o termo entre « »; texto bruto, sem revisão humana"
+          }
+        },
+        "required": [
+          "id",
+          "obra_id",
+          "obra_nome",
+          "documento_id",
+          "nome_arquivo",
+          "pagina",
+          "trecho"
+        ]
+      },
+      "ResultadoBuscaGlobal": {
+        "type": "object",
+        "properties": {
+          "obras": {
+            "nullable": true,
+            "description": "Nulo sem `obra:ver`",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObraGlobal"
+            }
+          },
+          "orcamentos": {
+            "nullable": true,
+            "description": "Nulo sem `orcamento:ver`",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrcamentoGlobal"
+            }
+          },
+          "fornecedores": {
+            "nullable": true,
+            "description": "Nulo sem `fornecedor:ver`",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FornecedorGlobal"
+            }
+          },
+          "documentos": {
+            "nullable": true,
+            "description": "Nulo sem `projeto:ver`",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoGlobal"
+            }
+          }
+        },
+        "required": [
+          "obras",
+          "orcamentos",
+          "fornecedores",
+          "documentos"
+        ]
       }
     },
     "securitySchemes": {
@@ -22194,6 +22375,130 @@
         "summary": "Perguntar À Ajuda",
         "tags": [
           "Ajuda"
+        ]
+      }
+    },
+    "/busca/global": {
+      "get": {
+        "description": "**Permissão:** membro da empresa; cada grupo exige a sua (`obra:ver`, `orcamento:ver`, `fornecedor:ver`, `projeto:ver`) e volta nulo sem ela.\n\nBarra \"Buscar ou ir para\": poucas obras, orçamentos, fornecedores e trechos de documentos da empresa ativa que\ncasam com o texto. Obras, orçamentos e trechos vêm do Meilisearch e são confirmados no Postgres; fornecedores, por\nnome parecido no Postgres. Os trechos são texto bruto, sem revisão humana.",
+        "operationId": "buscar_global_busca_global_get",
+        "parameters": [
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "description": "Texto para buscar",
+            "schema": {
+              "description": "Texto para buscar",
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 5,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "x-empresa-id",
+            "in": "header",
+            "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Empresa-Id",
+              "description": "Empresa ativa. Opcional se o usuário pertence a uma só empresa."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoBuscaGlobal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-Empresa-Id` ausente quando o usuário tem várias empresas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem vínculo com a empresa ou sem a permissão exigida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Autenticação não configurada no servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Buscar Global",
+        "tags": [
+          "Busca"
         ]
       }
     }
