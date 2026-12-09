@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import type { PostgresService } from "../../infra/database/postgres.service";
 import { origemDoLote, semValores } from "../erro-banco";
 import { LOTE, type Item } from "./planilha";
+import { ErroDeUso } from "./erros";
 
 export interface Cliente {
   query(sql: string, valores?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
@@ -41,18 +42,44 @@ export interface NovoDocumento {
   sha256: string;
 }
 
-export async function obterObra(c: Cliente, empresaId: string, nome: string): Promise<number> {
-  const existente = await c.query("SELECT id FROM obra WHERE empresa_id = $1 AND nome = $2 ORDER BY id LIMIT 1", [empresaId, nome]);
-  if (existente.rows[0]) return existente.rows[0].id as number;
+export interface IdentidadeObra {
+  obraId?: number;
+  chaveObra?: string;
+  tipologia?: string;
+  statusObra?: string;
+}
+
+export async function obterObra(c: Cliente, empresaId: string, nome: string, opcoes: IdentidadeObra): Promise<number> {
+  if (opcoes.chaveObra) {
+    const nova = await c.query(
+      `INSERT INTO obra (empresa_id, nome, tipologia, status, chave_origem) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (empresa_id, chave_origem) DO NOTHING RETURNING id`,
+      [empresaId, nome, opcoes.tipologia ?? "não identificado", opcoes.statusObra ?? "planejada", opcoes.chaveObra],
+    );
+    if (nova.rows[0]) return nova.rows[0].id as number;
+    const id = await buscarObra(c, empresaId, nome, opcoes);
+    if (id !== null) return id;
+    throw new ErroDeUso("A obra da chave de origem deixou de existir. Tente novamente.");
+  }
+
+  if (!opcoes.obraId) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))", [empresaId, nome]);
+  }
+  const existente = await buscarObra(c, empresaId, nome, opcoes);
+  if (existente !== null) return existente;
+  if (opcoes.obraId) throw new ErroDeUso("Obra não encontrada na empresa.");
   const nova = await c.query(
-    "INSERT INTO obra (empresa_id, nome, tipologia) VALUES ($1, $2, $3) RETURNING id",
-    [empresaId, nome, "não identificado"],
+    "INSERT INTO obra (empresa_id, nome, tipologia, status) VALUES ($1, $2, $3, $4) RETURNING id",
+    [empresaId, nome, opcoes.tipologia ?? "não identificado", opcoes.statusObra ?? "planejada"],
   );
   return (nova.rows[0] as { id: number }).id;
 }
 
-export async function buscarObra(c: Cliente, empresaId: string, nome: string): Promise<number | null> {
-  const r = await c.query("SELECT id FROM obra WHERE empresa_id = $1 AND nome = $2 ORDER BY id LIMIT 1", [empresaId, nome]);
+export async function buscarObra(c: Cliente, empresaId: string, nome: string, { obraId, chaveObra }: IdentidadeObra): Promise<number | null> {
+  const coluna = obraId ? "id" : chaveObra ? "chave_origem" : "nome";
+  const r = await c.query(`SELECT id FROM obra WHERE empresa_id = $1 AND ${coluna} = $2 ORDER BY id LIMIT 2`,
+    [empresaId, obraId ?? chaveObra ?? nome]);
+  if (r.rows.length > 1) throw new ErroDeUso("Há mais de uma obra com este nome. Informe --obra-id ou --chave-obra.");
   return r.rows[0] ? (r.rows[0].id as number) : null;
 }
 
@@ -61,19 +88,38 @@ export async function empresaVisivel(c: Cliente, empresaId: string): Promise<boo
   return r.rows.length > 0;
 }
 
-export async function buscarDocumentoPorHash(c: Cliente, empresaId: string, sha256: string): Promise<number | null> {
-  const r = await c.query("SELECT id FROM documento WHERE empresa_id = $1 AND sha256 = $2", [empresaId, sha256]);
+export async function buscarDocumentoPorHash(c: Cliente, empresaId: string, sha256: string, obraId: number): Promise<number | null> {
+  const r = await c.query("SELECT id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id = $3", [empresaId, sha256, obraId]);
   return r.rows[0] ? (r.rows[0].id as number) : null;
 }
 
-export async function criarDocumento(c: Cliente, d: NovoDocumento): Promise<number> {
+export async function chaveDeArquivoExistente(c: Cliente, empresaId: string, sha256: string): Promise<string | undefined> {
+  const r = await c.query(`SELECT s3_key FROM documento WHERE empresa_id = $1 AND sha256 = $2
+    ORDER BY (status = 'concluido' AND s3_key NOT LIKE 'local/%') DESC, id LIMIT 1`, [empresaId, sha256]);
+  return r.rows[0]?.s3_key as string | undefined;
+}
+
+export async function vincularDocumentoObra(c: Cliente, empresaId: string, documentoId: number, obraId: number, usuarioId?: string) {
+  await c.query(`INSERT INTO documento_vinculo (empresa_id, documento_id, obra_id, criado_por) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (documento_id, obra_id) WHERE obra_id IS NOT NULL DO NOTHING`, [empresaId, documentoId, obraId, usuarioId ?? null]);
+}
+
+export async function criarDocumento(c: Cliente, d: NovoDocumento): Promise<number | null> {
   const r = await c.query(
     `INSERT INTO documento (empresa_id, obra_id, nome_arquivo, caminho_relativo, extensao, tamanho_bytes,
-                            disciplina, revisao, s3_key, sha256, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'na_fila') RETURNING id`,
+                            disciplina, revisao, s3_key, sha256, status, metadados)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+       CASE WHEN $9 NOT LIKE 'local/%' AND fonte.id IS NOT NULL THEN 'concluido' ELSE 'na_fila' END::status_documento,
+       CASE WHEN fonte.metadados ? 'content_type' THEN jsonb_build_object('content_type', fonte.metadados->'content_type') END
+     FROM (SELECT 1) base LEFT JOIN LATERAL (
+       SELECT id, metadados FROM documento
+       WHERE empresa_id = $1 AND s3_key = $9 AND sha256 = $10 AND status = 'concluido'
+       ORDER BY id LIMIT 1
+     ) fonte ON true
+     ON CONFLICT (empresa_id, obra_id, sha256) DO NOTHING RETURNING id`,
     [d.empresaId, d.obraId, d.nomeArquivo, d.caminhoRelativo, d.extensao, d.tamanhoBytes, d.disciplina, d.revisao, d.s3Key, d.sha256],
   );
-  return (r.rows[0] as { id: number }).id;
+  return r.rows[0] ? (r.rows[0].id as number) : null;
 }
 
 export async function marcarDocumento(c: Cliente, documentoId: number, status: StatusDocumento): Promise<void> {

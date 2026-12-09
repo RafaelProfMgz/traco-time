@@ -73,7 +73,7 @@ function bancoFalso(): Fake {
         const id = documentos.get(valores[1] as string);
         return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0 };
       }
-      if (sql.startsWith("INSERT INTO documento")) {
+      if (sql.startsWith("INSERT INTO documento (")) {
         documentos.set(valores[9] as string, ++proximo);
         return { rows: [{ id: proximo }], rowCount: 1 };
       }
@@ -117,7 +117,7 @@ test("importação grava com a empresa do contexto, deduplica por conteúdo e ma
   assert.equal(resumo.duplicados.length, 1);
   assert.equal(resumo.itens, 2);
   assert.ok(banco.contextos.every((c) => c === EMPRESA));
-  const documentos = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento"));
+  const documentos = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento ("));
   const porCaminho = Object.fromEntries(documentos.map((d) => [d.valores[3], d.valores]));
   const orcamento = porCaminho["Orcamento/Rev/Orcamento_R03.xlsx"] as unknown[];
   assert.equal(orcamento[6], "Rev");
@@ -137,10 +137,10 @@ test("reimportar a mesma pasta não cria documentos novos", async () => {
   const banco = bancoFalso();
   const opcoes = { pasta: pastaDaObra(), empresaId: EMPRESA, nomeObra: "Obra", dryRun: false };
   await importar(opcoes, { transacoes: banco.transacoes });
-  const antes = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento")).length;
+  const antes = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento (")).length;
   const segunda = await importar(opcoes, { transacoes: banco.transacoes });
   assert.equal(segunda.documentosNovos, 0);
-  assert.equal(banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento")).length, antes);
+  assert.equal(banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento (")).length, antes);
 });
 
 test("exige empresa fora do dry-run e rejeita identificador inválido", async () => {

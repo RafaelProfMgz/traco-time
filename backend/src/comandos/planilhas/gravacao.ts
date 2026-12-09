@@ -220,7 +220,7 @@ export interface Documento {
 export async function documento(db: Cliente, empresaId: string, caminho: string, resumo: Resumo): Promise<Documento> {
   const sha = await sha256DoArquivo(caminho);
   const existente = await db.query<{ id: number; obra_id: number | null }>(
-    "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2",
+    "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id IS NULL",
     [empresaId, sha],
   );
   if (existente.rows[0]) return { id: existente.rows[0].id, obraId: existente.rows[0].obra_id };
@@ -229,7 +229,8 @@ export async function documento(db: Cliente, empresaId: string, caminho: string,
   const { rows } = await db.query<{ id: number }>(
     `INSERT INTO documento
        (empresa_id, obra_id, nome_arquivo, caminho_relativo, extensao, tamanho_bytes, disciplina, s3_key, sha256, status)
-     VALUES ($1, NULL, $2, $3, $4, $5, 'Gestão', $6, $7, 'concluido') RETURNING id`,
+     VALUES ($1, NULL, $2, $3, $4, $5, 'Gestão', $6, $7, 'concluido')
+     ON CONFLICT (empresa_id, obra_id, sha256) DO NOTHING RETURNING id`,
     [
       empresaId,
       cortar(nome, 255),
@@ -240,6 +241,14 @@ export async function documento(db: Cliente, empresaId: string, caminho: string,
       sha,
     ],
   );
+  if (!rows.length) {
+    const concorrente = await db.query<Documento>(
+      "SELECT id, obra_id FROM documento WHERE empresa_id = $1 AND sha256 = $2 AND obra_id IS NULL",
+      [empresaId, sha],
+    );
+    if (concorrente.rows[0]) return concorrente.rows[0];
+    throw new Error("Documento de gestão não encontrado após catalogação");
+  }
   resumo.documentosNovos += 1;
   return { id: (rows[0] as { id: number }).id, obraId: null };
 }

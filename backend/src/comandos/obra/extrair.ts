@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { semValores } from "../erro-banco";
-import { buscarObra, inserirItens, inserirLinhasBrutas, type Cliente, type LinhaBruta, type Transacoes } from "./banco";
+import { buscarObra, inserirItens, inserirLinhasBrutas, type Cliente, type IdentidadeObra, type LinhaBruta, type Transacoes } from "./banco";
 import { EXT_PLANILHA } from "./arquivos";
 import { camposTecnicos, type Campo } from "./campos-tecnicos";
 import { ErroDeUso, ProcessamentoIndisponivel, descreverErro } from "./erros";
@@ -9,7 +9,7 @@ import { COM_CAMPOS, LIDOS, ABA_MAX, ler, type Leitores, type Leitura } from "./
 import { extrairItens, jsonDaLinha, linhaBruta, LOTE, type Item } from "./planilha";
 import { cortar } from "./texto";
 
-export interface OpcoesExtracao {
+export interface OpcoesExtracao extends IdentidadeObra {
   pasta: string;
   empresa: string;
   nomeObra: string;
@@ -135,7 +135,7 @@ export async function gravarLeitura(
     leitura: { metodo: leitura.metodo, partes, itens: itens.length, em: agora.toISOString().replace(/\.\d{3}Z$/, "+00:00") },
   };
   await c.query(
-    "UPDATE documento SET paginas = $2, metadados = $3::jsonb, atualizado_em = now() WHERE id = $1",
+    "UPDATE documento SET paginas = $2, metadados = coalesce(metadados, '{}'::jsonb) || $3::jsonb, atualizado_em = now() WHERE id = $1",
     [o.documentoId, leitura.paginas, JSON.stringify(metadados)],
   );
   return { partes, itens: itens.length, campos };
@@ -147,7 +147,7 @@ export async function extrair(opcoes: OpcoesExtracao, deps: DependenciasExtracao
   const log = deps.log ?? (() => undefined);
   const empresaId = await deps.empresas.buscar(opcoes.empresa);
   if (!empresaId) throw new ErroDeUso(`Empresa '${opcoes.empresa}' não encontrada.`);
-  const obraId = await transacoes.transacao(empresaId, (c) => buscarObra(c, empresaId, opcoes.nomeObra));
+  const obraId = await transacoes.transacao(empresaId, (c) => buscarObra(c, empresaId, opcoes.nomeObra, opcoes));
   if (obraId === null) throw new ErroDeUso(`Obra '${opcoes.nomeObra}' não encontrada. Rode o importar-obra antes.`);
 
   // Propostas (PTC) têm os campos gravados pelo leitor de propostas: não sobrescrever.

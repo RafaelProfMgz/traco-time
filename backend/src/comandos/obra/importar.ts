@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import {
-  buscarDocumentoPorHash, contarDaObra, criarDocumento, empresaVisivel, inserirItens, inserirLinhasBrutas,
-  marcarDocumento, obterObra, type Transacoes,
+  buscarDocumentoPorHash, chaveDeArquivoExistente, contarDaObra, criarDocumento, empresaVisivel, inserirItens, inserirLinhasBrutas,
+  marcarDocumento, obterObra, vincularDocumentoObra, type IdentidadeObra, type Transacoes,
 } from "./banco";
 import { EXT_PLANILHA, disciplinaDoCaminho, extensaoMinuscula, listarArquivos, revisaoDoNome, sha256DoArquivo, type ArquivoDaObra } from "./arquivos";
 import { ErroDoBanco, ehErroDoPg } from "../erro-banco";
@@ -12,7 +12,7 @@ import {
 import { cortar, tamanho } from "./texto";
 import { abasDoXlsx } from "./xlsx";
 
-export interface OpcoesImportacao {
+export interface OpcoesImportacao extends IdentidadeObra {
   pasta: string;
   empresaId?: string;
   criarEmpresa?: string;
@@ -95,7 +95,7 @@ export async function importar(opcoes: OpcoesImportacao, deps: DependenciasImpor
   if (!opcoes.dryRun) {
     if (!transacoes) throw new Error("Banco de dados não configurado");
     empresaId = await resolverEmpresa(opcoes, deps, transacoes);
-    obraId = await transacoes.transacao(empresaId, (c) => obterObra(c, empresaId, opcoes.nomeObra));
+    obraId = await transacoes.transacao(empresaId, (c) => obterObra(c, empresaId, opcoes.nomeObra, opcoes));
   }
 
   for (const [indice, arquivo] of arquivos.entries()) {
@@ -178,14 +178,18 @@ async function resolverEmpresa(opcoes: OpcoesImportacao, deps: DependenciasImpor
   return deps.empresas.obterOuCriar(opcoes.criarEmpresa as string);
 }
 
-/** Documento achado pelo hash do conteúdo (por empresa); novo só quando ainda não existe. */
+/** Cada obra tem seu próprio documento e revisão. O objeto original pode ser compartilhado. */
 async function catalogar(
   transacoes: Transacoes, empresaId: string, obraId: number, arquivo: ArquivoDaObra, sha: string,
 ): Promise<{ id: number; novo: boolean } | "longo"> {
   return transacoes.transacao(empresaId, async (c) => {
-    const existente = await buscarDocumentoPorHash(c, empresaId, sha);
-    if (existente !== null) return { id: existente, novo: false };
-    const s3Key = `local/${empresaId}/obra-${obraId}/${arquivo.relativo}`;
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':arquivo:' || $2::text, 0))", [empresaId, sha]);
+    const existente = await buscarDocumentoPorHash(c, empresaId, sha, obraId);
+    if (existente !== null) {
+      await vincularDocumentoObra(c, empresaId, existente, obraId);
+      return { id: existente, novo: false };
+    }
+    const s3Key = await chaveDeArquivoExistente(c, empresaId, sha) ?? `local/${empresaId}/obra-${obraId}/${arquivo.relativo}`;
     if (tamanho(s3Key) > S3_KEY_MAX || tamanho(arquivo.nome) > NOME_MAX) return "longo" as const;
     const id = await criarDocumento(c, {
       empresaId,
@@ -199,7 +203,10 @@ async function catalogar(
       s3Key,
       sha256: sha,
     });
-    return { id, novo: true };
+    const documentoId = id ?? await buscarDocumentoPorHash(c, empresaId, sha, obraId);
+    if (documentoId === null) throw new Error("Documento não encontrado após catalogação");
+    await vincularDocumentoObra(c, empresaId, documentoId, obraId);
+    return { id: documentoId, novo: id !== null };
   });
 }
 

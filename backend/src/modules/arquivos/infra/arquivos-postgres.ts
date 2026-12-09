@@ -56,7 +56,9 @@ export class ArquivosTx implements ArquivosTransacao {
 
   async documentoPorSha(sha256: string) {
     const { rows: [documento] } = await this.client.query<DocumentoRegistro>(
-      `SELECT ${COLUNAS} FROM documento d WHERE d.empresa_id = $1 AND d.sha256 = $2`, [this.empresa, sha256]);
+      `SELECT ${COLUNAS} FROM documento d WHERE d.empresa_id = $1 AND d.sha256 = $2
+       ORDER BY (d.status = 'concluido' AND d.s3_key NOT LIKE 'local/%') DESC, d.id
+       LIMIT 1`, [this.empresa, sha256]);
     return documento;
   }
 
