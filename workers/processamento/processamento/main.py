@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from processamento import audio, documento, leitura
+from processamento import audio, documento, leitura, planilha_tipada
 from processamento.config import configuracao
 from processamento.ocr import Aviso, Pagina
 
@@ -118,6 +118,12 @@ def texto(arquivo: Annotated[UploadFile, File()]) -> TextoDoPedido:
 def documento_com_origem(arquivo: Annotated[UploadFile, File()]) -> documento.Documento:
     conteudo = arquivo.file.read(leitura.TAMANHO_MAXIMO + 1)
     return documento.ler_documento(arquivo.filename or "", conteudo)
+
+
+@app.post("/v1/planilha", response_model=planilha_tipada.Planilha)
+def planilha(arquivo: Annotated[UploadFile, File()]) -> planilha_tipada.Planilha:
+    conteudo = arquivo.file.read(leitura.TAMANHO_MAXIMO + 1)
+    return planilha_tipada.ler_planilha(arquivo.filename or "", conteudo)
 
 
 @app.post("/v1/audio/pcm", response_class=Response)

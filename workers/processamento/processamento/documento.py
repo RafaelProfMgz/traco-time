@@ -30,6 +30,9 @@ LIMITE_CARACTERES = 2_000_000  # `TEXTO_MAX` do legado; o `/v1/texto` segue em 2
 BLOCO = 4000  # caracteres por parte nos formatos sem página
 ABA_MAX = 120
 PAGINAS_TABELAS_MAX = 30  # tabelas só em PDFs curtos; plantas são longas e a detecção é lenta
+# Tabelas só em páginas até A3 (com folga). Prancha A2–A0 é desenho: centenas de milhares de
+# vetores que o pdfplumber leva minutos para abrir. O texto da prancha segue lido pelo pdfium.
+AREA_TABELAS_MAX = 842 * 1191 * 1.05
 LINHAS_TABELA_MAX = 20000
 METADADO_MAX = 300
 
@@ -142,6 +145,7 @@ def _ler_pdf(conteudo: bytes) -> Documento:
     import pypdfium2 as pdfium
 
     nativos: list[str] = []
+    grandes: set[int] = set()
     try:
         pdf = pdfium.PdfDocument(conteudo)
     except Exception as exc:  # pypdfium2 levanta PdfiumError e ValueError conforme o defeito
@@ -153,6 +157,9 @@ def _ler_pdf(conteudo: bytes) -> Documento:
         for indice in range(min(total, LIMITE_PAGINAS_PDF)):
             pagina = pdf[indice]
             try:
+                largura, altura = pagina.get_size()
+                if largura * altura > AREA_TABELAS_MAX:
+                    grandes.add(indice + 1)
                 pagina_texto = pagina.get_textpage()
                 try:
                     texto = _limpar(pagina_texto.get_text_range())
@@ -170,7 +177,9 @@ def _ler_pdf(conteudo: bytes) -> Documento:
     lidas = [p.model_copy(update={"texto": _limpar(p.texto)}) for p in lidas]
     textos = [(p.numero, p.texto) for p in lidas if p.texto]
     com_itens = [
-        p.numero for p in lidas if p.fonte == "nativo" and _CABECALHO_ITENS.search(p.texto)
+        p.numero
+        for p in lidas
+        if p.fonte == "nativo" and p.numero not in grandes and _CABECALHO_ITENS.search(p.texto)
     ]
     tabelas = (
         _tabelas_do_pdf(conteudo, com_itens) if com_itens and total <= PAGINAS_TABELAS_MAX else []

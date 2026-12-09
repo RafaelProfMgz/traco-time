@@ -7,6 +7,7 @@ não vão para serviços externos.
 import csv
 import io
 import logging
+import os
 import zipfile
 from pathlib import PurePath
 
@@ -15,7 +16,10 @@ from processamento.ocr import Aviso, Pagina, completar_paginas, limitar_paginas
 logger = logging.getLogger(__name__)
 
 FORMATOS_ACEITOS = (".pdf", ".xlsx", ".xls", ".xlsb", ".csv", ".txt", ".md")
-TAMANHO_MAXIMO = 10 * 1024 * 1024  # 10 MB
+# 10 MB. `PROCESSAMENTO_TAMANHO_MAXIMO_MB` sobe o limite só onde o serviço atende a importação
+# local do acervo: a API confere os 10 MB dos envios dos usuários por conta própria.
+TAMANHO_MAXIMO_MB = int(os.environ.get("PROCESSAMENTO_TAMANHO_MAXIMO_MB", "10"))
+TAMANHO_MAXIMO = TAMANHO_MAXIMO_MB * 1024 * 1024
 LIMITE_CARACTERES = 20_000  # mesmo limite de pedido_texto no orçamento
 LIMITE_LINHAS_PLANILHA = 500
 LINHAS_VAZIAS_MAX = 1000  # para de ler a aba após tantas linhas vazias seguidas
@@ -151,7 +155,9 @@ def validar_arquivo(nome: str, conteudo: bytes) -> str:
         aceitos = ", ".join(f.removeprefix(".").upper() for f in FORMATOS_ACEITOS)
         raise ArquivoInvalido(f"Formato {extensao or 'desconhecido'} não aceito. Envie {aceitos}.")
     if len(conteudo) > TAMANHO_MAXIMO:
-        raise ArquivoInvalido("Arquivo maior que 10 MB. Envie um arquivo menor ou cole o texto.")
+        raise ArquivoInvalido(
+            f"Arquivo maior que {TAMANHO_MAXIMO_MB} MB. Envie um arquivo menor ou cole o texto."
+        )
     if extensao in (".xlsx", ".xlsb"):
         _conferir_zip(conteudo)
     return extensao

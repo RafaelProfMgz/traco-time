@@ -61,3 +61,31 @@ test("arquivo acima de 10 MB é recusado sem chamar o serviço", async () => {
   await assert.rejects(cliente.documento(".pdf", Buffer.alloc(10 * 1024 * 1024 + 1)), ArquivoRecusado);
   assert.equal(chamou, false);
 });
+
+test("planilha: envia a /v1/planilha e devolve as linhas com as células no tipo do .xlsx", async () => {
+  let url = "";
+  const corpo = {
+    metodo: "xlsb",
+    truncado: false,
+    abas: [{ nome: "Itens", linhas: [{ linha: 4, celulas: ["Aço", { tipo: "int", texto: "3" }, { tipo: "float", valor: 1.5 }, null, true] }] }],
+  };
+  const http = (async (u: URL) => {
+    url = String(u);
+    return resposta(corpo);
+  }) as unknown as typeof fetch;
+  const cliente = new ProcessamentoHttp({ url: "http://processamento:8002/", timeoutMs: 1000 }, http);
+  assert.deepEqual(await cliente.planilha(".xlsb", Buffer.from("x")), {
+    metodo: "xlsb",
+    truncado: false,
+    abas: [{ nome: "Itens", linhas: [[4, ["Aço", { tipo: "int", texto: "3" }, { tipo: "float", valor: 1.5 }, null, true]]] }],
+  });
+  assert.equal(url, "http://processamento:8002/v1/planilha");
+});
+
+test("planilha: célula fora do contrato nunca vira valor vazio", async () => {
+  for (const celula of [{ tipo: "int", texto: "1.5" }, { tipo: "float", valor: "1" }, { tipo: "data" }, 3]) {
+    const corpo = { metodo: "xls", truncado: false, abas: [{ nome: "A", linhas: [{ linha: 1, celulas: [celula] }] }] };
+    const cliente = new ProcessamentoHttp({ url: "http://p/", timeoutMs: 1000 }, (async () => resposta(corpo)) as unknown as typeof fetch);
+    await assert.rejects(cliente.planilha(".xls", Buffer.from("x")), ProcessamentoIndisponivel);
+  }
+});

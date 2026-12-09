@@ -1,0 +1,12 @@
+{
+  "_comentario": "Copie para FORA do repositório (ex.: ~/.local/share/traco-time/acervo.json) e preencha. Caminhos e IDs reais não entram no git.",
+  "empresa_id": "00000000-0000-0000-0000-000000000000",
+  "empresa_nome": "EMPRESA",
+  "acervo": "/caminho/do/acervo",
+  "triagem": "/caminho/fora/do/repo/triagem.csv",
+  "trabalho": "/caminho/fora/do/repo/lotes",
+  "obras": {
+    "100": { "obra_id": 1, "raiz": "/caminho/do/acervo", "prefixo": "" },
+    "200": { "obra_id": 2, "raiz": "/caminho/do/acervo/200 - Obra B", "prefixo": "200 - Obra B/" }
+  }
+}

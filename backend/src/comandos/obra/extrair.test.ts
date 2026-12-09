@@ -89,12 +89,12 @@ const deps = (banco: ReturnType<typeof bancoFalso>, leitor: LeitorDeDocumento = 
 test("lê cada formato, grava com a origem e deixa tudo pendente", async () => {
   const banco = bancoFalso();
   const resumo = await extrair({ pasta, empresa: "BDR", nomeObra: "Obra", refazer: false }, deps(banco));
-  assert.equal(resumo.documentos, 12);
+  assert.equal(resumo.documentos, 11, ".xls é planilha: fica com o importar-obra");
   assert.equal(resumo.pulados, 1);
   assert.equal(resumo.lidos, 9);
   assert.deepEqual(resumo.porMetodo, { csv: 2, docx: 1, dwg: 1, dxf: 1, html: 1, pdf: 2, txt: 1 });
   assert.equal(resumo.semTexto, 1);
-  assert.deepEqual(resumo.erros.map((e) => e.split(":")[0]), ["antiga.xls", "ausente.txt"]);
+  assert.deepEqual(resumo.erros.map((e) => e.split(":")[0]), ["ausente.txt"]);
   assert.equal(resumo.processamentoIndisponivel, false);
   assert.ok(resumo.erros.every((e) => !e.includes("fictício")));
 
@@ -194,10 +194,10 @@ test("PDF cortado por limite do serviço é erro do arquivo e nada dele é grava
   assert.equal(codigoDeSaida(resumo), 1);
 });
 
-test("código de saída: 0 sem erro, 1 com erro de arquivo (inclusive .xls sem leitor), 2 se o serviço falhou", async () => {
+test("código de saída: 0 sem erro, 1 com erro de arquivo, 2 se o serviço falhou", async () => {
   const banco = bancoFalso();
   const resumo = await extrair({ pasta, empresa: "BDR", nomeObra: "Obra", refazer: false }, deps(banco));
-  assert.ok(resumo.erros.some((e) => e.startsWith("antiga.xls: FormatoNaoSuportado")));
+  assert.ok(resumo.erros.some((e) => e.startsWith("ausente.txt: ")));
   assert.equal(codigoDeSaida(resumo), 1);
   assert.equal(codigoDeSaida({ erros: [], processamentoIndisponivel: false }), 0);
   assert.equal(codigoDeSaida({ erros: ["x"], processamentoIndisponivel: true }), 2);

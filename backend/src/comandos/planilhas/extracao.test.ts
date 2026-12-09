@@ -108,3 +108,39 @@ test("COP: a obra do documento liga quantitativos, orçamento e Sienge", () => {
   assert.equal(sienge?.custo_total, "5500.55");
   assert.equal(sienge?.item, "01.01");
 });
+
+test("COP: GC vira descrição de centro de custo e Custo Det. vira custo por centro, com a obra do cabeçalho", () => {
+  const ext = extrair(new Map([
+    ["GC", [
+      { n: 1, valores: [null, "CONFERÊNCIA POR CENTRO DE CUSTO", null, null, "DESCRIÇÃO", "CENTRO DE CUSTO", "ESPECIFICAÇÃO"] },
+      { n: 2, valores: [null, null, "Valor total do contrato:", 100, "Alimentação", 102, "Alimentação"] },
+    ]],
+    ["Custo Det.", [
+      { n: 2, valores: [null, 901, "OBRA FICTÍCIA"] },
+      { n: 3, valores: [null, "Valor Total do Contrato:", 100] },
+      { n: 11, valores: [null, "Centro de custo", "Descrição", null, "Valor orçado", null, "Comprometido", "Saldo", null, "Projetado", null, "Comprometido"] },
+      { n: 13, valores: [null, 102, "Alimentação", null, 1000.5, null, 250, 750.5, null, 900, null, 999] },
+      { n: 14, valores: [null, 104, "Controle tecnológico", null, null, null, 0] },
+      { n: 15, valores: [null, null, "Total"] },
+    ]],
+  ]));
+  const gc = tabela(ext, "centro_custo_descricao");
+  assert.deepEqual(gc.map((r) => [r.campos.descricao, r.campos.centro_custo_codigo]), [["Alimentação", "102"]]);
+  assert.equal(ext.obraDoDocumento, "901");
+  const custos = tabela(ext, "custo_centro_obra");
+  assert.equal(custos.length, 2);
+  assert.deepEqual(custos[0]?.obra, ["901", "901 - OBRA FICTÍCIA"]);
+  assert.equal(custos[0]?.campos.orcado, "1000.5");
+  assert.equal(custos[0]?.campos.comprometido, "250"); // o primeiro "Comprometido", não o da comparação
+  assert.equal(custos[1]?.campos.orcado, null); // vazio fica null, nunca zero
+  assert.equal(custos[1]?.campos.comprometido, "0");
+  assert.deepEqual(tabela(ext, "centro_custo").map((r) => r.campos.codigo), ["102", "104"]);
+});
+
+test("COP: Custo Det. sem a obra no cabeçalho não grava custo (nada presumido)", () => {
+  const ext = extrair(new Map([["Custo Det.", [
+    { n: 11, valores: [null, "Centro de custo", "Descrição", null, "Valor orçado", null, "Comprometido"] },
+    { n: 13, valores: [null, 102, "Alimentação", null, 10, null, 5] },
+  ]]]));
+  assert.equal(tabela(ext, "custo_centro_obra").length, 0);
+});

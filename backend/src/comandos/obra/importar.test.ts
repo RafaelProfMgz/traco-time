@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Cliente, Transacoes } from "./banco";
 import { criarXlsx } from "./fabrica-teste";
-import { codigoDeSaida, importar, lerPlanilha, resumoImportacao } from "./importar";
+import { FormatoNaoSuportado, codigoDeSaida, importar, lerPlanilha, resumoImportacao } from "./importar";
+import { LeituraTruncada, type LeitorDePlanilha } from "./processamento";
 
 const raiz = mkdtempSync(join(tmpdir(), "importar-obra-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
@@ -35,9 +36,9 @@ function pastaDaObra(): string {
   return pasta;
 }
 
-test("lerPlanilha reconhece itens e guarda as linhas das demais abas, com origem de aba e linha", () => {
+test("lerPlanilha reconhece itens e guarda as linhas das demais abas, com origem de aba e linha", async () => {
   const pasta = pastaDaObra();
-  const { itens, brutas } = lerPlanilha(join(pasta, "Orcamento", "Rev", "Orcamento_R03.xlsx"));
+  const { itens, brutas } = await lerPlanilha(join(pasta, "Orcamento", "Rev", "Orcamento_R03.xlsx"));
   assert.deepEqual(
     itens.map(({ aba, item }) => [aba, item.linha, item.codigo, item.descricao, item.unidade, item.quantidade, item.custoUnitario, item.custoTotal]),
     [
@@ -50,6 +51,37 @@ test("lerPlanilha reconhece itens e guarda as linhas das demais abas, com origem
     { aba: "Cronograma", linha: 2, valores: '["Fundação","2023-03-15T12:00:00"]' },
     { aba: "Cronograma", linha: 4, valores: '["Estrutura",true]' },
   ]);
+});
+
+test(".xls e .xlsb vêm do serviço de processamento com as células tipadas e seguem o mesmo reconhecimento do .xlsx", async () => {
+  const pasta = pastaDaObra();
+  const pedidos: string[] = [];
+  const servico: LeitorDePlanilha = {
+    async planilha(extensao) {
+      pedidos.push(extensao);
+      return {
+        metodo: extensao.slice(1),
+        truncado: false,
+        abas: [
+          { nome: "Itens", linhas: [
+            [3, ["Item", "Descrição", "Unid", "Quant", "Preço Unit", "Total"]],
+            [4, ["1.1", "Cimento CP-II", "sc", { tipo: "int", texto: "10" }, { tipo: "float", valor: 32.5 }, { tipo: "int", texto: "325" }]],
+          ] },
+          { nome: "Notas", linhas: [[2, ["Emissão", { tipo: "data", iso: "2024-03-05T00:00:00" }]]] },
+        ],
+      };
+    },
+  };
+  const { itens, brutas } = await lerPlanilha(join(pasta, "Orcamento", "antiga.xlsb"), servico);
+  assert.deepEqual(pedidos, [".xlsb"]);
+  assert.deepEqual(itens.map(({ aba, item }) => [aba, item.linha, item.codigo, item.descricao, item.unidade, item.quantidade]), [
+    ["Itens", 4, "1.1", "Cimento CP-II", "sc", "10.0000"],
+  ]);
+  assert.deepEqual(brutas, [{ aba: "Notas", linha: 2, valores: '["Emissão","2024-03-05T00:00:00"]' }]);
+
+  const cortada: LeitorDePlanilha = { planilha: async () => ({ metodo: "xls", truncado: true, abas: [] }) };
+  await assert.rejects(lerPlanilha(join(pasta, "Orcamento", "antiga.xlsb"), cortada), LeituraTruncada);
+  await assert.rejects(lerPlanilha(join(pasta, "Orcamento", "antiga.xlsb")), FormatoNaoSuportado);
 });
 
 interface Fake {
@@ -73,7 +105,7 @@ function bancoFalso(): Fake {
         const id = documentos.get(valores[1] as string);
         return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0 };
       }
-      if (sql.startsWith("INSERT INTO documento")) {
+      if (sql.startsWith("INSERT INTO documento (")) {
         documentos.set(valores[9] as string, ++proximo);
         return { rows: [{ id: proximo }], rowCount: 1 };
       }
@@ -102,7 +134,7 @@ test("dry-run lê tudo sem tocar no banco", async () => {
   assert.equal(resumo.itens, 2);
   assert.equal(resumo.linhasBrutas, 3);
   assert.equal(resumo.erros.length, 1);
-  assert.equal(codigoDeSaida(resumo), 1, ".xlsb sem leitor é erro do arquivo");
+  assert.equal(codigoDeSaida(resumo), 1, ".xlsb sem o serviço de processamento é erro do arquivo");
   assert.equal(codigoDeSaida({ erros: [] }), 0);
   assert.match(resumoImportacao(resumo, true), /^\nDRY-RUN: arquivos: 4 \| documentos novos: 0 \| duplicados por conteúdo: 1\n/);
 });
@@ -117,7 +149,7 @@ test("importação grava com a empresa do contexto, deduplica por conteúdo e ma
   assert.equal(resumo.duplicados.length, 1);
   assert.equal(resumo.itens, 2);
   assert.ok(banco.contextos.every((c) => c === EMPRESA));
-  const documentos = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento"));
+  const documentos = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento ("));
   const porCaminho = Object.fromEntries(documentos.map((d) => [d.valores[3], d.valores]));
   const orcamento = porCaminho["Orcamento/Rev/Orcamento_R03.xlsx"] as unknown[];
   assert.equal(orcamento[6], "Rev");
@@ -137,10 +169,10 @@ test("reimportar a mesma pasta não cria documentos novos", async () => {
   const banco = bancoFalso();
   const opcoes = { pasta: pastaDaObra(), empresaId: EMPRESA, nomeObra: "Obra", dryRun: false };
   await importar(opcoes, { transacoes: banco.transacoes });
-  const antes = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento")).length;
+  const antes = banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento (")).length;
   const segunda = await importar(opcoes, { transacoes: banco.transacoes });
   assert.equal(segunda.documentosNovos, 0);
-  assert.equal(banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento")).length, antes);
+  assert.equal(banco.consultas.filter((c) => c.sql.startsWith("INSERT INTO documento (")).length, antes);
 });
 
 test("exige empresa fora do dry-run e rejeita identificador inválido", async () => {

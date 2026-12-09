@@ -309,8 +309,6 @@ export async function ler(caminho: string, leitores: Leitores): Promise<Leitura>
     case ".html":
     case ".htm":
       return lerHtml(caminho);
-    case ".xls":
-      throw new FormatoNaoSuportado("formato .xls ainda não é lido pelo comando NestJS");
     default:
       throw new FormatoNaoSuportado(`extensão ${ext} sem leitor`);
   }

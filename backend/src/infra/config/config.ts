@@ -200,6 +200,8 @@ export function readConfig(env = process.env, searchKeyFile = MEILI_SEARCH_KEY_F
     similaridadeMaxRespostaBytes: integer(env, "SIMILARIDADE_MAX_RESPOSTA_BYTES", 262_144, 16_777_216),
     processamentoUrl: urlBase(env.PROCESSAMENTO_URL, "PROCESSAMENTO_URL"),
     processamentoTimeoutMs: integer(env, "PROCESSAMENTO_TIMEOUT_MS", 30_000, 1_800_000),
+    /** Limite dos arquivos que os comandos de importação mandam ao processamento (o serviço precisa do mesmo limite). */
+    processamentoLimiteMb: integer(env, "PROCESSAMENTO_LIMITE_MB", 10, 512),
     s3EndpointPublico: optionalUrl("S3_ENDPOINT_PUBLICO"),
     bedrockModelo: textoOpcional(env, "BEDROCK_MODELO", "us.amazon.nova-2-lite-v1:0", BEDROCK_MODELO),
     bedrockRegion: textoOpcional(env, "BEDROCK_REGION", "us-east-1", REGIAO_AWS),

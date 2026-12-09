@@ -187,7 +187,7 @@ test("PostgreSQL real: a aprovação em lote deixa as linhas com alerta pendente
   assert.deepEqual(resultado, { resultado: { documento_id: A.documento, aba: "Orçamento", aprovadas: 31, ignoradas_com_alerta: 5 } });
   const { rows } = await dono.query(`
     SELECT linha, status, revisado_por, revisado_em IS NOT NULL AS revisado FROM item_planilha
-    WHERE empresa_id = $1 AND aba = 'Orçamento' ORDER BY linha`, [A.empresa]);
+    WHERE empresa_id = $1 AND documento_id = $2 AND aba = 'Orçamento' ORDER BY linha`, [A.empresa, A.documento]);
   const porLinha = new Map(rows.map((r) => [r.linha, r]));
   for (const linha of [...Array(30).keys()].map((n) => n + 1).concat([35])) {
     assert.equal(porLinha.get(linha).status, "aprovado", `linha ${linha}`);

@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import {
-  buscarDocumentoPorHash, contarDaObra, criarDocumento, empresaVisivel, inserirItens, inserirLinhasBrutas,
-  marcarDocumento, obterObra, type Transacoes,
+  buscarDocumentoPorHash, chaveDeArquivoExistente, contarDaObra, criarDocumento, empresaVisivel, inserirItens, inserirLinhasBrutas,
+  marcarDocumento, obterObra, vincularDocumentoObra, type IdentidadeObra, type Transacoes,
 } from "./banco";
 import { EXT_PLANILHA, disciplinaDoCaminho, extensaoMinuscula, listarArquivos, revisaoDoNome, sha256DoArquivo, type ArquivoDaObra } from "./arquivos";
 import { ErroDoBanco, ehErroDoPg } from "../erro-banco";
@@ -11,8 +11,9 @@ import {
 } from "./planilha";
 import { cortar, tamanho } from "./texto";
 import { abasDoXlsx } from "./xlsx";
+import { LeituraTruncada, type LeitorDePlanilha } from "./processamento";
 
-export interface OpcoesImportacao {
+export interface OpcoesImportacao extends IdentidadeObra {
   pasta: string;
   empresaId?: string;
   criarEmpresa?: string;
@@ -36,6 +37,8 @@ export interface DependenciasImportacao {
   transacoes?: Transacoes;
   empresas?: { obterOuCriar(nome: string): Promise<string> };
   log?: (mensagem: string) => void;
+  /** Serviço de processamento: lê `.xls` e `.xlsb`, que o comando não lê sozinho. */
+  planilhas?: LeitorDePlanilha;
 }
 
 const ABA_MAX = 120;
@@ -50,15 +53,25 @@ export interface PlanilhaLida {
   brutas: { aba: string; linha: number; valores: string }[];
 }
 
+/** `.xls` e `.xlsb` vão ao serviço de processamento, que devolve as células com o mesmo tipo do `.xlsx`. */
+const EXT_DO_SERVICO = new Set([".xls", ".xlsb"]);
+
 /** Itens reconhecidos e linhas brutas das abas sem itens, cada um com a aba. */
-export function lerPlanilha(caminho: string): PlanilhaLida {
-  if (extensaoMinuscula(caminho) === ".xlsb") {
-    throw new FormatoNaoSuportado("formato .xlsb ainda não é lido pelo comando NestJS");
+export async function lerPlanilha(caminho: string, planilhas?: LeitorDePlanilha): Promise<PlanilhaLida> {
+  const ext = extensaoMinuscula(caminho);
+  if (!EXT_DO_SERVICO.has(ext)) {
+    return dasAbas([...abasDoXlsx(readFileSync(caminho))].map(({ nome, linhas }) => ({ nome, linhas: [...linhas] })));
   }
+  if (!planilhas) throw new FormatoNaoSuportado(`formato ${ext} precisa do serviço de processamento (PROCESSAMENTO_URL)`);
+  const lida = await planilhas.planilha(ext, readFileSync(caminho));
+  if (lida.truncado) throw new LeituraTruncada("o serviço de processamento cortou a planilha por limite de células; nada foi gravado");
+  return dasAbas(lida.abas);
+}
+
+function dasAbas(abas: { nome: string; linhas: Linha[] }[]): PlanilhaLida {
   const resultado: PlanilhaLida = { itens: [], brutas: [] };
-  for (const { nome, linhas } of abasDoXlsx(readFileSync(caminho))) {
+  for (const { nome, linhas: todas } of abas) {
     const aba = cortar(nome, ABA_MAX);
-    const todas: Linha[] = [...linhas];
     const daAba = [...extrairItens(todas)];
     if (daAba.length) {
       resultado.itens.push(...daAba.map((item) => ({ aba, item })));
@@ -95,7 +108,7 @@ export async function importar(opcoes: OpcoesImportacao, deps: DependenciasImpor
   if (!opcoes.dryRun) {
     if (!transacoes) throw new Error("Banco de dados não configurado");
     empresaId = await resolverEmpresa(opcoes, deps, transacoes);
-    obraId = await transacoes.transacao(empresaId, (c) => obterObra(c, empresaId, opcoes.nomeObra));
+    obraId = await transacoes.transacao(empresaId, (c) => obterObra(c, empresaId, opcoes.nomeObra, opcoes));
   }
 
   for (const [indice, arquivo] of arquivos.entries()) {
@@ -124,7 +137,7 @@ export async function importar(opcoes: OpcoesImportacao, deps: DependenciasImpor
     resumo.planilhasLidas++;
     let lida: PlanilhaLida;
     try {
-      lida = lerPlanilha(arquivo.caminho);
+      lida = await lerPlanilha(arquivo.caminho, deps.planilhas);
     } catch (erro) {
       resumo.erros.push(`${arquivo.relativo}: ${descreverErro(erro)}`);
       if (transacoes && documentoId !== null) {
@@ -178,14 +191,18 @@ async function resolverEmpresa(opcoes: OpcoesImportacao, deps: DependenciasImpor
   return deps.empresas.obterOuCriar(opcoes.criarEmpresa as string);
 }
 
-/** Documento achado pelo hash do conteúdo (por empresa); novo só quando ainda não existe. */
+/** Cada obra tem seu próprio documento e revisão. O objeto original pode ser compartilhado. */
 async function catalogar(
   transacoes: Transacoes, empresaId: string, obraId: number, arquivo: ArquivoDaObra, sha: string,
 ): Promise<{ id: number; novo: boolean } | "longo"> {
   return transacoes.transacao(empresaId, async (c) => {
-    const existente = await buscarDocumentoPorHash(c, empresaId, sha);
-    if (existente !== null) return { id: existente, novo: false };
-    const s3Key = `local/${empresaId}/obra-${obraId}/${arquivo.relativo}`;
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':arquivo:' || $2::text, 0))", [empresaId, sha]);
+    const existente = await buscarDocumentoPorHash(c, empresaId, sha, obraId);
+    if (existente !== null) {
+      await vincularDocumentoObra(c, empresaId, existente, obraId);
+      return { id: existente, novo: false };
+    }
+    const s3Key = await chaveDeArquivoExistente(c, empresaId, sha) ?? `local/${empresaId}/obra-${obraId}/${arquivo.relativo}`;
     if (tamanho(s3Key) > S3_KEY_MAX || tamanho(arquivo.nome) > NOME_MAX) return "longo" as const;
     const id = await criarDocumento(c, {
       empresaId,
@@ -199,7 +216,10 @@ async function catalogar(
       s3Key,
       sha256: sha,
     });
-    return { id, novo: true };
+    const documentoId = id ?? await buscarDocumentoPorHash(c, empresaId, sha, obraId);
+    if (documentoId === null) throw new Error("Documento não encontrado após catalogação");
+    await vincularDocumentoObra(c, empresaId, documentoId, obraId);
+    return { id: documentoId, novo: id !== null };
   });
 }
 
