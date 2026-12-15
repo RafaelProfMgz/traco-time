@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { consultarAcervo } from "@/lib/api";
 import { empresaAtiva, useSessao } from "@/lib/armazenamento";
-import { FORNECEDORES, INICIO, OBRAS, ORCAMENTOS, PRECOS, REVISAO } from "@/lib/navegacao";
+import { FORNECEDORES, INICIO, INTEGRACOES, OBRAS, ORCAMENTOS, PRECOS, REVISAO } from "@/lib/navegacao";
 import { rotas } from "@/lib/rotas";
 import { aplicarTema } from "@/lib/tema";
 
@@ -79,6 +79,7 @@ const COMANDOS: Comando[] = [
   { id: "importar-fornecedores", rotulo: "Importar fornecedores", grupo: "Criar", icone: Upload, termos: "planilha", executar: (ir) => ir("/fornecedores?importar=1") },
   { id: "conta", rotulo: "Configurações da conta", grupo: "Ajustes", icone: Settings, termos: "senha perfil", executar: (ir) => ir("?config=conta") },
   { id: "empresa", rotulo: "Configurações da empresa", grupo: "Ajustes", icone: Building2, termos: "equipe membros", executar: (ir) => ir("?config=empresa") },
+  { id: "integracoes", rotulo: INTEGRACOES.rotulo, grupo: "Ajustes", icone: INTEGRACOES.icone, termos: "google microsoft onedrive drive sinapi agenda email whatsapp", executar: (ir) => ir(INTEGRACOES.href) },
   { id: "tema-claro", rotulo: "Usar tema claro", grupo: "Ajustes", icone: Sun, executar: () => aplicarTema("claro") },
   { id: "tema-escuro", rotulo: "Usar tema escuro", grupo: "Ajustes", icone: Moon, executar: () => aplicarTema("escuro") },
   { id: "tema-sistema", rotulo: "Seguir o tema do sistema", grupo: "Ajustes", icone: Monitor, executar: () => aplicarTema("sistema") },

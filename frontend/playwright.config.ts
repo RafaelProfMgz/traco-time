@@ -25,6 +25,7 @@ export default defineConfig({
     env: {
       NEXT_TELEMETRY_DISABLED: "1",
       NEXT_PUBLIC_API_URL: "http://api.traco.e2e",
+      NEXT_PUBLIC_MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-000000000001",
       NEXT_PUBLIC_FIREBASE_API_KEY: "chave-e2e",
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: "traco-e2e",
     },

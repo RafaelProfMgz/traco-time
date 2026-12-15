@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import type { PoolClient } from "pg";
 import { PostgresService } from "../../../infra/database/postgres.service";
 import { logger } from "../../../infra/logging/log";
-import type { EmpresaDetalhe, Origem, RepositorioAcesso, TransacaoAcesso } from "../application/portas";
+import type { EmpresaDetalhe, Origem, RepositorioAcesso, TransacaoAcesso, VinculoComLogins } from "../application/portas";
 import { ErroAcesso, type Conta, type Empresa, type Membro, type NovaEmpresa, type Plano, type Sessao, type Usuario, type Vinculo } from "../domain/acesso";
 
 @Injectable()
@@ -80,10 +80,14 @@ class AcessoTransacao implements TransacaoAcesso {
     return result.rows;
   }
 
-  async vinculos(usuarioId: string, empresaId?: string) {
-    const result = await this.client.query<Vinculo>(`
+  async vinculos(usuarioId: string, empresaId?: string, integracoesLogin?: readonly string[]) {
+    const consultaIntegracoes = integracoesLogin ? `, ARRAY(
+               SELECT i.integracao_id FROM integracao_empresa i
+               WHERE i.empresa_id = e.id AND i.integracao_id = ANY($3::varchar[]) AND NOT i.ativa
+             ) AS logins_bloqueados` : "";
+    const result = await this.client.query<VinculoComLogins>(`
       SELECT e.id, e.nome, g.codigo AS grupo,
-             COALESCE(array_agg(p.codigo ORDER BY p.codigo COLLATE "C") FILTER (WHERE p.codigo IS NOT NULL), '{}') AS permissoes
+             COALESCE(array_agg(p.codigo ORDER BY p.codigo COLLATE "C") FILTER (WHERE p.codigo IS NOT NULL), '{}') AS permissoes${consultaIntegracoes}
       FROM membro m
       JOIN empresa e ON e.id = m.empresa_id
       JOIN grupo g ON g.id = m.grupo_id
@@ -92,7 +96,7 @@ class AcessoTransacao implements TransacaoAcesso {
       WHERE m.usuario_id = $1 AND m.ativo AND e.ativa AND ($2::uuid IS NULL OR e.id = $2)
       GROUP BY e.id, g.codigo
       ORDER BY e.nome
-    `, [usuarioId, empresaId ?? null]);
+    `, integracoesLogin ? [usuarioId, empresaId ?? null, integracoesLogin] : [usuarioId, empresaId ?? null]);
     return result.rows;
   }
 
@@ -132,7 +136,7 @@ class AcessoTransacao implements TransacaoAcesso {
       endereco?.cidade?.trim() || null, endereco?.uf, termos, usuarioId]);
     const empresa = result.rows[0];
     if (!empresa) throw new ErroAcesso(400, "CNPJ já cadastrado");
-    await this.auditar(id, usuarioId, "criar", "empresa", id, null, { nome: empresa.nome, plano: dados.plano });
+    await auditar(this.client, id, usuarioId, "criar", "empresa", id, null, { nome: empresa.nome, plano: dados.plano });
     return empresa;
   }
 
@@ -192,21 +196,22 @@ class AcessoTransacao implements TransacaoAcesso {
     `, [empresaId, usuario.id, grupoId]);
     const membro = result.rows[0];
     if (!membro) throw new ErroAcesso(409, "Este usuário já faz parte da empresa.");
-    await this.auditar(empresaId, adminId, anterior ? "alterar" : "criar", "membro", membro.id,
+    await auditar(this.client, empresaId, adminId, anterior ? "alterar" : "criar", "membro", membro.id,
       anterior ? { grupo_id: anterior.grupo_id, ativo: false } : null,
       { usuario_id: usuario.id, grupo, ...(adminId !== usuario.id && { ativo: true }) });
     return { id: membro.id, usuario_id: usuario.id, nome: usuario.nome, email: usuario.email, grupo, ativo: true };
   }
 
-  private async auditar(
-    empresaId: string, usuarioId: string, acao: string, entidade: string, entidadeId: string,
-    antes: object | null, depois: object,
-  ) {
-    await this.client.query(`
-      INSERT INTO log_auditoria (empresa_id, usuario_id, acao, entidade, entidade_id, dados_antes, dados_depois)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
-    `, [empresaId, usuarioId, acao, entidade, entidadeId, antes, depois]);
-  }
+}
+
+export async function auditar(
+  client: PoolClient, empresaId: string, usuarioId: string, acao: string, entidade: string, entidadeId: string,
+  antes: object | null, depois: object,
+) {
+  await client.query(`
+    INSERT INTO log_auditoria (empresa_id, usuario_id, acao, entidade, entidade_id, dados_antes, dados_depois)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+  `, [empresaId, usuarioId, acao, entidade, entidadeId, antes, depois]);
 }
 
 function ipValido(ip?: string) {

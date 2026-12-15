@@ -4,6 +4,7 @@ import { Cloud } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { botao } from "@/components/ui";
+import { useIntegracoes } from "@/lib/integracoes";
 import { baixarItem, detalharItem, mensagemDeErroMicrosoft, oneDriveConfigurado, validarItem } from "@/lib/onedrive";
 
 type Props = {
@@ -21,7 +22,13 @@ type Props = {
  */
 export function BotaoOneDrive(props: Props) {
   if (!oneDriveConfigurado) return null;
-  return <BotaoOneDriveConfigurado {...props} />;
+  return <BotaoOneDriveDaEmpresa {...props} />;
+}
+
+function BotaoOneDriveDaEmpresa(props: Props) {
+  const consulta = useIntegracoes();
+  const ligada = consulta && "dados" in consulta && consulta.dados.integracoes.some((item) => item.id === "onedrive" && item.ativa);
+  return ligada ? <BotaoOneDriveConfigurado {...props} /> : null;
 }
 
 function BotaoOneDriveConfigurado({ multiplo, aceitos, desativado = false, aoEscolher, aoErrar }: Props) {

@@ -7,9 +7,10 @@ import { FraseGuia } from "@/components/guia/FraseGuia";
 import { LinhaDeCota } from "@/components/guia/LinhaDeCota";
 import { PainelMetricas } from "@/components/painel/PainelMetricas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
-import { botao, card, NaoIdentificado, SeloSituacao } from "@/components/ui";
+import { Alerta, botao, card, NaoIdentificado, SeloSituacao } from "@/components/ui";
 import { rotuloStatus, useConsultaAcervo, type OrcamentoDoAcervo, type OrcamentosRecentes } from "@/lib/acervo";
-import { empresaAtiva, useSessao } from "@/lib/armazenamento";
+import { LOGIN_BLOQUEADO_NA_EMPRESA } from "@/lib/api";
+import { empresaAtiva, sair, useSessao } from "@/lib/armazenamento";
 import { ABERTAS, GANHAS, PERDIDAS, prazoMedioDias, taxaConversao } from "@/lib/comercial/metrics";
 import { daApi, type PropostaDaApi, type PropostaDetalhada } from "@/lib/comercial/proposal-details";
 import { formatarData, formatarMoeda, formatarNumero, formatarPct } from "@/lib/formato";
@@ -140,6 +141,17 @@ function InicioInterno() {
       <div className="flex flex-col gap-6">
         <title>Início | TRAÇO</title>
         <FraseGuia titulo="Entre numa empresa para ver o início." />
+      </div>
+    );
+  }
+
+  if (recentes && "erro" in recentes && recentes.erro === LOGIN_BLOQUEADO_NA_EMPRESA) {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <title>Acesso à empresa | TRAÇO</title>
+        <FraseGuia titulo="Acesso à empresa bloqueado" />
+        <Alerta tom="danger" titulo={recentes.erro} />
+        <button type="button" className={botao.primario} onClick={sair}>Entrar com outro método</button>
       </div>
     );
   }

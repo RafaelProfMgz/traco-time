@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { DetalheDoServico } from "@/components/DetalheDoServico";
 import { Alerta, botao, campo } from "@/components/ui";
@@ -23,9 +24,11 @@ import {
   type ServicoCalculado,
 } from "@/lib/calculo";
 import { formatarNumeroLivre } from "@/lib/formato";
+import { useIntegracoes } from "@/lib/integracoes";
 import type { PedidoRevisavel } from "@/lib/tipos";
 
 type LinhaDoPedido = { id: number; codigo: string; medicao: Medicao | "" };
+type PreferenciasSinapi = { ativo: boolean; uf: string; regime: RegimeSinapi };
 
 let ultimaLinha = 0;
 const novaLinha = (codigo = "", medicao: Medicao | "" = "area_x_espessura"): LinhaDoPedido => ({ id: ++ultimaLinha, codigo, medicao });
@@ -60,11 +63,18 @@ export function ServicosDoPedido({
     Object.fromEntries((noRascunho?.servicos ?? []).flatMap((s) => (s.ajuste_manual ? [[s.codigo, s.ajuste_manual]] : []))),
   );
   const [dataBase, setDataBase] = useState(() => noRascunho?.data_base ?? dataDeHoje());
-  const [sinapi, setSinapi] = useState<{ ativo: boolean; uf: string; regime: RegimeSinapi }>({
-    ativo: false,
-    uf: revisao?.campos.uf?.valor ?? "",
-    regime: "nao_desonerado",
-  });
+  const integracoes = useIntegracoes();
+  const integracaoSinapi = integracoes && "dados" in integracoes
+    ? integracoes.dados.integracoes.find((item) => item.id === "sinapi")
+    : undefined;
+  const consultandoIntegracoes = Boolean(empresaId) && integracoes === null;
+  const [preferenciasSinapi, setPreferenciasSinapi] = useState<Partial<PreferenciasSinapi>>({});
+  const ufPadrao = integracaoSinapi?.configuracao.uf_padrao;
+  const sinapi: PreferenciasSinapi = {
+    ativo: integracaoSinapi?.ativa === true && (preferenciasSinapi.ativo ?? true),
+    uf: preferenciasSinapi.uf ?? (revisao?.campos.uf?.valor || (typeof ufPadrao === "string" ? ufPadrao : "")),
+    regime: preferenciasSinapi.regime ?? (integracaoSinapi?.configuracao.regime_padrao === "desonerado" ? "desonerado" : "nao_desonerado"),
+  };
   const [calculo, setCalculo] = useState<CalculoDeServicos | null>(noRascunho);
   const [calculando, setCalculando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -96,7 +106,7 @@ export function ServicosDoPedido({
   const naoCalculado = calculo === null;
 
   async function calcular(comAjustes = ajustes) {
-    if (emAndamento.current || !empresaId) return;
+    if (emAndamento.current || !empresaId || consultandoIntegracoes) return;
     if (!preenchidas.length) {
       setErro("Informe o código de pelo menos uma composição.");
       return;
@@ -235,11 +245,21 @@ export function ServicosDoPedido({
               <input
                 type="checkbox"
                 checked={sinapi.ativo}
-                onChange={(e) => setSinapi((s) => ({ ...s, ativo: e.target.checked }))}
+                disabled={integracaoSinapi?.ativa !== true}
+                onChange={(e) => setPreferenciasSinapi((s) => ({ ...s, ativo: e.target.checked }))}
                 className="size-5 accent-[var(--primary)]"
               />
               Usar o SINAPI depois da tabela própria e dos fornecedores
             </label>
+            {integracaoSinapi?.ativa === false ? (
+              <p className="text-sm text-muted">
+                SINAPI desligado em <Link href="/integracoes?id=sinapi" className="font-medium text-primary-text underline">Integrações</Link>.
+              </p>
+            ) : null}
+            {consultandoIntegracoes ? <p role="status" className="text-sm text-muted">Consultando integração SINAPI…</p> : null}
+            {integracoes && !integracaoSinapi ? (
+              <p className="text-sm text-muted">Não foi possível consultar a integração SINAPI.</p>
+            ) : null}
             {sinapi.ativo ? (
               <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
                 <label className="sr-only" htmlFor={`${id}-uf`}>UF do SINAPI</label>
@@ -248,14 +268,14 @@ export function ServicosDoPedido({
                   value={sinapi.uf}
                   maxLength={2}
                   placeholder="UF"
-                  onChange={(e) => setSinapi((s) => ({ ...s, uf: e.target.value }))}
+                  onChange={(e) => setPreferenciasSinapi((s) => ({ ...s, uf: e.target.value }))}
                   className={`${campo} h-11`}
                 />
                 <label className="sr-only" htmlFor={`${id}-regime`}>Regime do SINAPI</label>
                 <select
                   id={`${id}-regime`}
                   value={sinapi.regime}
-                  onChange={(e) => setSinapi((s) => ({ ...s, regime: e.target.value as RegimeSinapi }))}
+                  onChange={(e) => setPreferenciasSinapi((s) => ({ ...s, regime: e.target.value as RegimeSinapi }))}
                   className={`${campo} h-11`}
                 >
                   <option value="nao_desonerado">Não desonerado</option>
@@ -269,7 +289,7 @@ export function ServicosDoPedido({
         {erro ? <Alerta tom="danger" titulo="Cálculo não concluído"><p>{erro}</p></Alerta> : null}
 
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={calculando || !empresaId} className={naoCalculado ? botao.primario : botao.secundario}>
+          <button type="submit" disabled={calculando || !empresaId || consultandoIntegracoes} className={naoCalculado ? botao.primario : botao.secundario}>
             {calculando ? "Calculando…" : naoCalculado ? "Calcular serviços" : "Recalcular"}
           </button>
           {calculo ? (

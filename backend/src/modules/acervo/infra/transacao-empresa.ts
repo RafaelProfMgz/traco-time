@@ -8,7 +8,7 @@ export async function naEmpresa<T>(
   empresas: EmpresaService,
   ator: Ator,
   empresa: string | undefined,
-  permissao: string,
+  permissao: string | undefined,
   executar: (client: PoolClient, vinculo: Vinculo) => Promise<T>,
 ): Promise<T> {
   const resultado = await acesso.transacaoComCliente(async (tx, client) => {
