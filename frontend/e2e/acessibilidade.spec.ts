@@ -11,6 +11,8 @@ const PUBLICAS = ["/", "/login", "/cadastro"];
 const APP = [
   "/dashboard", "/dashboard?aba=qualidade", "/projetar", "/historicos", "/historicos/1", "/obras", "/obras?id=1",
   "/obras?comparar=1,2", "/fornecedores", "/fornecedores?id=1", "/precos", "/revisao", "/dashboard?config=empresa", "/dashboard?config=conta",
+  "/integracoes", "/integracoes?id=sinapi",
+  "/integracoes", "/integracoes?id=sinapi",
 ];
 
 async function auditar(page: Page, rotulo: string, achados: string[]) {

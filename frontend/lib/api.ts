@@ -77,6 +77,8 @@ export class ApiErro extends Error {
   }
 }
 
+export const LOGIN_BLOQUEADO_NA_EMPRESA = "Sua empresa não permite entrar com esta conta. Use outro método de login.";
+
 async function api<T>(
   caminho: string,
   opcoes: RequestInit = {},
@@ -100,6 +102,8 @@ async function api<T>(
     throw new ApiErro(401, "Sessão expirada. Entre novamente.");
   }
   if (resposta.status === 403) {
+    const corpo = (await resposta.json().catch(() => null)) as { detail?: unknown } | null;
+    if (corpo?.detail === LOGIN_BLOQUEADO_NA_EMPRESA) throw new ApiErro(403, LOGIN_BLOQUEADO_NA_EMPRESA);
     const gravacao = (opcoes.method ?? "GET").toUpperCase() !== "GET";
     throw new ApiErro(
       403,

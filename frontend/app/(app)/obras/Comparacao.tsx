@@ -224,7 +224,7 @@ export function Comparacao({ valor }: { valor: string }) {
                       {obras.map((o) => (
                         <th key={o.id} scope="col" className="px-3 py-2 align-top">
                           <span className="flex items-start justify-between gap-2">
-                            <Link href={rotas.obras({ id: o.id })} scroll={false} className="flex min-h-10 items-center font-semibold text-primary-text hover:underline">
+                            <Link href={rotas.obras({ id: o.id })} scroll={false} className="flex min-h-10 items-center font-semibold text-foreground underline decoration-primary-text underline-offset-4">
                               {o.nome}
                             </Link>
                             <button

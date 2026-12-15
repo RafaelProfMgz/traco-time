@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { entrar, simularApi } from "./api-simulada";
 
-// O build do e2e não define NEXT_PUBLIC_MICROSOFT_CLIENT_ID: o OneDrive fica desligado.
-test("sem configuração da Microsoft, nenhum botão do OneDrive e o envio do computador continua", async ({ page }) => {
-  const chamadas = await simularApi(page);
+import { apiDeIntegracoes } from "./integracoes-api";
+
+test("com OneDrive desligado, nenhum botão do OneDrive e o envio do computador continua", async ({ page }) => {
+  const chamadas = await simularApi(page, [apiDeIntegracoes({ estados: { onedrive: { ativa: false } } })]);
   await entrar(page);
   await page.goto("/precos?importar=1");
 

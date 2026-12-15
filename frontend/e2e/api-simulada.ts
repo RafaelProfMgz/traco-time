@@ -1,5 +1,7 @@
 import { expect, type Page, type Request, type Route } from "@playwright/test";
 
+import { apiDeIntegracoes } from "./integracoes-api";
+
 /** Dados fictícios: nenhuma obra, arquivo ou pessoa real. */
 export const API = "http://api.traco.e2e";
 export const EMPRESA = { id: "0a1b2c3d-0000-4000-8000-00000000000a", nome: "Construtora Fictícia" };
@@ -51,11 +53,12 @@ export type Rota = (r: Request, url: URL) => Resposta | undefined;
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type, x-empresa-id",
-  "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+  "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
 function rotasPadrao(): Rota[] {
   return [
+    apiDeIntegracoes(),
     (r, u) => (u.pathname === "/auth/me" ? { json: { usuario: USUARIO, empresas: [EMPRESA] } } : undefined),
     (r, u) => (u.pathname === "/referencias" ? { json: OBRAS.map(({ id, nome, tipologia, cidade, uf, ano, area_m2, status }) => ({ id, nome, tipologia, cidade, uf, ano, area_m2, status })) } : undefined),
     (r, u) => {

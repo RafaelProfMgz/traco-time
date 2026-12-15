@@ -16,6 +16,7 @@ import {
   ADMIN,
   FORNECEDORES,
   INICIO,
+  INTEGRACOES,
   OBRAS,
   ORCAMENTOS,
   PLANEJAR,
@@ -63,7 +64,7 @@ function useTrilhoRecolhido() {
   );
 }
 const ABAS: ItemNavegacao[] = [INICIO, NOVO, ORCAMENTOS, REVISAO];
-const MAIS: ItemNavegacao[] = [OBRAS, FORNECEDORES, PRECOS, PRANCHAS];
+const MAIS: ItemNavegacao[] = [OBRAS, FORNECEDORES, PRECOS, PRANCHAS, INTEGRACOES];
 
 /** Quantas linhas esperam revisão. Falha em silêncio: o contador só some. */
 function usePendentesDeRevisao(naRevisao: boolean) {
@@ -327,6 +328,7 @@ function Trilho({ caminho, pendentes, admin }: { caminho: string; pendentes: num
 
       <div className="trilho-fim">
         {admin ? <ItemLink item={ADMIN} caminho={caminho} /> : null}
+        <ItemLink item={INTEGRACOES} caminho={caminho} />
         <Link href="?config=empresa" scroll={false} aria-haspopup="dialog" className="item-menu">
           <Settings aria-hidden="true" strokeWidth={1.75} />
           <span className="rotulo">Configurações</span>
