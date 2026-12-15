@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { LOGINS_FEDERADOS } from "../../integracoes/domain/catalogo";
 import { ErroAcesso, TERMOS_VERSAO, type NovaEmpresa, type Usuario, type Vinculo } from "../domain/acesso";
 import type { Identidade, Origem, RepositorioAcesso, TransacaoAcesso } from "./portas";
 
-export type Ator = { uid: string; usuario: Usuario; origem: Origem };
+export type Ator = { uid: string; usuario: Usuario; origem: Origem; metodo?: string };
 
 export class EmpresaService {
   constructor(private readonly identidade: Identidade, private readonly repositorio: RepositorioAcesso) {}
@@ -18,7 +19,7 @@ export class EmpresaService {
       await tx.registrarLogin(sessao, usuario.id, origem);
       return usuario;
     });
-    return { uid: sessao.uid, usuario, origem };
+    return { uid: sessao.uid, usuario, origem, metodo: sessao.metodo };
   }
 
   perfil(ator: Ator) {
@@ -121,10 +122,16 @@ export class EmpresaService {
       return { erro: new ErroAcesso(403, "Você não tem acesso a esta empresa") };
     }
     await tx.contexto(ator.uid, ator.usuario.id, escolhido.id);
-    const [empresa] = await tx.vinculos(ator.usuario.id, escolhido.id);
-    if (!empresa) {
+    const integracao = ator.metodo === "google.com" || ator.metodo === "microsoft.com" ? LOGINS_FEDERADOS[ator.metodo] : undefined;
+    const [vinculo] = await tx.vinculos(ator.usuario.id, escolhido.id, integracao ? Object.values(LOGINS_FEDERADOS) : undefined);
+    if (!vinculo) {
       await tx.registrarNegado(ator.uid, ator.usuario.id, escolhido.id, "sem_vinculo", ator.origem.ip);
       return { erro: new ErroAcesso(403, "Você não tem acesso a esta empresa") };
+    }
+    const { logins_bloqueados, ...empresa } = vinculo;
+    if (integracao && logins_bloqueados?.includes(integracao)) {
+      await tx.registrarNegado(ator.uid, ator.usuario.id, empresa.id, `login_desligado:${integracao}`, ator.origem.ip);
+      return { erro: new ErroAcesso(403, "Sua empresa não permite entrar com esta conta. Use outro método de login.") };
     }
     if (permissao && !empresa.permissoes.includes(permissao)) {
       await tx.registrarNegado(ator.uid, ator.usuario.id, empresa.id, `sem_permissao:${permissao}`, ator.origem.ip);

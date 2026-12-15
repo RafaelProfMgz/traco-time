@@ -23,6 +23,7 @@ O Prisma é o executor de migrações (substituiu o Alembic, que saiu do reposit
 | `migrations/9e_forcar_rls_politica_preco/migration.sql` | `FORCE ROW LEVEL SECURITY` em `politica_preco`: o dono da tabela também só vê e grava a empresa de `app.empresa_id`. Nenhum comando ou job lê a tabela como dono; a exclusão em cascata pela empresa não passa pelo RLS. |
 | `migrations/9f_indice_quantidade/migration.sql` | Reenfileira itens após mudança de quantidade, recupera os itens já consultáveis e adiciona índices para obras recentes, documentos por obra e medidas revisadas. |
 | `migrations/9g_acervo_multiempresa/migration.sql` | Identidade de obra por chave de origem, documento independente por obra, registro compartilhável da chave do objeto e vínculos retroativos. Adiciona componentes, catálogo de atributos por empresa e valores numéricos com unidade e evidência. As tabelas novas usam RLS. |
+| `migrations/9h_integracoes_empresa/migration.sql` | Estado e configuração das integrações por empresa. Sem registro prevalece o padrão do catálogo da API. RLS forçado por empresa, com leitura, inserção e atualização para `traco_app`. |
 | `migrar.mjs` e `Dockerfile` | Serviço `migrate` do Compose: `prisma migrate deploy` e senhas dos papéis do app e do indexador. |
 
 Os papéis `traco_app` e `traco_indexador` são criados sem senha, porque o Git não guarda segredo. Quem define as

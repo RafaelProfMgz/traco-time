@@ -20,6 +20,7 @@ class BancoFalso implements RepositorioAcesso {
   contextos: [string?, string?, string?][] = [];
   vinculosAtivos: Vinculo[] = [];
   vinculosSobContexto?: Vinculo[];
+  loginsBloqueados: string[] = [];
 
   async transacao<T>(executar: (tx: TransacaoAcesso) => Promise<T>): Promise<T> {
     const pendentes: Negado[] = [];
@@ -41,12 +42,14 @@ class BancoFalso implements RepositorioAcesso {
         assert.equal(usuarioId, USUARIO.id);
         return this.vinculosAtivos.map(({ id, nome }) => ({ id, nome }));
       },
-      vinculos: async (usuarioId, empresaId) => {
+      vinculos: async (usuarioId, empresaId, integracoesLogin) => {
         assert.equal(usuarioId, USUARIO.id);
         const contexto = this.contextos.at(-1)?.[2];
         const grupoVisivel = (v: Vinculo) => (GRUPOS as readonly string[]).includes(v.grupo) || v.id === contexto;
         const base = empresaId ? (this.vinculosSobContexto ?? this.vinculosAtivos) : this.vinculosAtivos;
-        return base.filter((v) => (!empresaId || v.id === empresaId) && grupoVisivel(v));
+        return base.filter((v) => (!empresaId || v.id === empresaId) && grupoVisivel(v))
+          .map((v) => integracoesLogin
+            ? { ...v, logins_bloqueados: this.loginsBloqueados.filter((id) => integracoesLogin.includes(id)) } : v);
       },
       membros: async () => [],
       sincronizar: naoUsado, registrarLogin: naoUsado, planos: naoUsado, planoAtivo: naoUsado, grupoPadrao: naoUsado,
@@ -152,6 +155,27 @@ describe("EmpresaService.autorizar", () => {
     assert.deepEqual(await autorizar(banco, service, A, "membro:gerenciar"),
       { empresa: vinculo(A, "Alfa", ["membro:gerenciar"]) });
     assert.deepEqual(banco.logAcesso, []);
+  });
+
+  test("aplica o bloqueio só ao método de login federado que a empresa desligou", async () => {
+    const alfa = vinculo(A, "Alfa");
+    const { banco, service } = montar([alfa]);
+    const entrar = (metodo: string) =>
+      banco.transacao((tx) => service.autorizar(tx, { ...ATOR, metodo }, A));
+
+    for (const [metodo, id, outro] of [
+      ["google.com", "login-google", "microsoft.com"],
+      ["microsoft.com", "login-microsoft", "google.com"],
+    ]) {
+      banco.loginsBloqueados = [id];
+      assert.deepEqual(erro(await entrar(metodo)),
+        [403, "Sua empresa não permite entrar com esta conta. Use outro método de login."]);
+      assert.deepEqual(banco.logAcesso.at(-1), negado(A, `login_desligado:${id}`));
+      assert.deepEqual(await entrar("password"), { empresa: alfa });
+      assert.deepEqual(await entrar(outro), { empresa: alfa });
+      banco.loginsBloqueados = [];
+      assert.deepEqual(await entrar(metodo), { empresa: alfa });
+    }
   });
 
   test("grupo personalizado da empresa: lê o grupo só depois de fixar a empresa no contexto", async () => {
