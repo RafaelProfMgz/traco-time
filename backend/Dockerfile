@@ -2,7 +2,7 @@
 
 # Cliente do MinIO, usado só pelo serviço minio-init do Compose (cria o bucket local).
 FROM cgr.dev/chainguard/minio-client@sha256:d2817986e3aae7ba8d7e2bbbd39f190a08efa787183dedac8b027aa4e614a453 AS minio-client
-FROM alpine:3.24 AS minio-init
+FROM alpine:3.25 AS minio-init
 COPY --from=minio-client /usr/bin/mc /usr/bin/mc
 
 FROM node:26-bookworm-slim AS build
